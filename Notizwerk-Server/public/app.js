@@ -85,7 +85,7 @@ const art =
   '<img class="art" src="/aqua/notebook.svg" alt=""><img class="art modernMark" src="/aqua/modern.svg" alt="">';
 const design = $("#design");
 function applyDesign(value) {
-  const kind = value === "classic" ? "classic" : "modern";
+  const kind = ["classic","revu"].includes(value) ? value : "modern";
   document.documentElement.dataset.design = kind;
   design.value = kind;
   const file = kind === "classic" ? "/aqua/notebook.svg" : "/aqua/modern.svg";
@@ -99,13 +99,16 @@ try {
 }
 design.onchange = () => {
   applyDesign(design.value);
+  appearance(mode);
   try {
     localStorage.setItem("nwDesign", design.value);
   } catch {}
 };
 const theme = $("#theme");
 function appearance(mode) {
-  document.documentElement.dataset.theme = mode;
+  const revu = design.value === "revu";
+  theme.hidden = revu;
+  document.documentElement.dataset.theme = revu ? "dark" : mode;
   theme.innerHTML = ico(mode === "dark" ? "sun" : "moon");
   theme.title = mode === "dark" ? "Helle Ansicht" : "Dunkle Ansicht";
 }

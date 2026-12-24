@@ -1092,3 +1092,56 @@ nav:not(:empty) + .styles {
     }
   }
 }
+
+/* Revu – graphite workstation, independent of the Aqua brightness setting. */
+@media screen {
+  :root[data-design="revu"] {
+    --ink: #f3f4f6;
+    --dim: #c1c6cc;
+    --bg: #202022;
+    --card: #303033;
+    --field: #242426;
+    --edge: #626267;
+    --rule: #49494e;
+    --sidebar: #2b2b2d;
+    --hover: #404045;
+    --link: #8ed4ff;
+    --chrome: #303033;
+    --panel: var(--card);
+    --shade: none;
+    --gel: #145a84;
+    --glint: transparent;
+    & body {background: var(--bg); font-size: 14px; accent-color: #239ddd}
+    & :is(.glyph,.art:not(.modernMark),#theme) {display:none}
+    & :is(header,button,select,input,textarea,.filter,.login label span,article,aside,.tools,.paper,.entrance,.scene,.row,.card) {
+      border-radius: 2px; box-shadow:none; text-shadow:none;
+    }
+    & header {background:#121214; min-height:46px; padding:5px 2vw; border-bottom:1px solid #060607}
+    & header b {color:white; text-shadow:none; font-size:18px}
+    & :is(button,#design) {background:#323235; color:var(--ink); padding:7px 10px}
+    & button:hover {background:#45454a}
+    & :is(button.active,button.primary,nav button.active,.row.active) {
+      background:#155982; color:white; box-shadow:inset 0 -2px #18aaff;
+    }
+    & .entrance {display:block; width:min(402px,100%); background:var(--card); padding:28px; border-top:3px solid #139bde}
+    & .scene {background:none; padding:0; color:white; text-shadow:none}
+    & .scene .art {width:52px}
+    & .login {padding:10px 0; background:none}
+    & .paper {background:#505054; padding:12px}
+    & article {padding:14px}
+    & aside {background:var(--sidebar); border-right:1px solid #111}
+    @media (min-width: 960px) {
+      & article:has(.paper) {display:grid; grid-template-columns:minmax(0,1fr) auto}
+      & :is(#body,article:has(.paper)>label) {grid-column:1/-1}
+      & .paper {grid-column:1; grid-row:2; margin:0 0 12px}
+      & .tools {
+        grid-column:2; grid-row:2; align-self:start; flex-flow:column nowrap;
+        top:6px; max-height:85vh; overflow:auto; padding:6px; min-width:106px;
+        border:1px solid #171719;
+      }
+      & .tools button {width:100%; flex-shrink:0; font-size:13px; border-color:transparent}
+      & .tools input {flex-shrink:0}
+      & #insertText {width:185px}
+    }
+  }
+}
