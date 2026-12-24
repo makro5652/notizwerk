@@ -7,7 +7,19 @@ Native macOS-App in Swift und selbst gehosteter Kursserver mit Browsereditor. Di
 - [Kursserver, Sicherung und Unterrichtsablauf](Notizwerk-Server/README.md)
 - [Funktionsumfang](Funktionsvergleich.md)
 
-## Hostinger · Erstinstallation mit einem Befehl
+## Hostinger mit vorhandenem Traefik
+
+Für Linux AMD64 mit Docker Compose, einem Traefik-Container im Host-Netzwerk, aktivem Docker-Provider, den Einstiegspunkten web und websecure sowie dem Zertifikatsresolver letsencrypt. Vorab eine eigene Subdomain auf die VPS-IP richten. Im Root-Terminal die Beispieldomain im folgenden Befehl ersetzen.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/makro5652/notizwerk/main/install.sh -o /root/notizwerk-install.sh && bash /root/notizwerk-install.sh --traefik kurse.example.org
+```
+
+Das Skript prüft die Traefik-Startparameter und startet ausschließlich den Kursserver. Die Router für die gewählte Subdomain werden über [Traefik-Labels](https://doc.traefik.io/traefik/reference/routing-configuration/other-providers/docker/) bereitgestellt. HTTP wird auf HTTPS weitergeleitet. Der lokale Port 18746 ist an 127.0.0.1 gebunden. Es gibt keinen zweiten Proxy und keinen Neustart von Traefik.
+
+Die Zugangsdaten bestehen aus dem Kontonamen admin und dem bei der Installation gewählten Passwort. Wenn HTTPS noch nicht bereit ist, zuerst die lokale Erreichbarkeit mit `curl -fsS http://127.0.0.1:18746/health` prüfen. Anschließend DNS, Zertifikat und Traefik-Protokoll kontrollieren. Die Installation nicht wiederholen, wenn bereits ein Datenvolume besteht. Für Sicherungen unter `/opt/notizwerk` die [Serveranleitung](Notizwerk-Server/README.md) verwenden.
+
+## Hostinger ohne vorhandenen Proxy · Erstinstallation
 
 Für einen Linux-VPS mit x86_64, Bash, curl, Docker und aktuellem Docker Compose. Vorher eine Subdomain per DNS auf den VPS richten und die Ports 80 und 443 freihalten. Im VPS-Terminal als root ausführen.
 
