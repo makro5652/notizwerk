@@ -1,0 +1,496 @@
+import AVFoundation
+import PDFKit
+import SwiftUI
+
+let teal = Color(red: 0.02, green: 0.46, blue: 0.43)
+@main struct Notizwerk: App {
+  #if TEST_APP
+    @StateObject var m = Board(
+      root: FileManager.default.temporaryDirectory.appendingPathComponent(
+        "Notizwerk-Tests-" + UUID().uuidString))
+  #else
+    @StateObject var m = Board()
+  #endif
+  var body: some Scene {
+    Window("Notizwerk", id: "board") {
+      Desk(m: m).frame(minWidth: 960, minHeight: 620).tint(teal)
+        .onReceive(
+          NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
+        ) { _ in
+          m.finishInline()
+          m.finishRecording()
+          m.save()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in
+          m.save()
+        }
+    }.defaultSize(width: 1270, height: 830).commands {
+      CommandGroup(replacing: .newItem) {
+        Group {
+          Button("Neue Seite") { m.add(Sheet(book: m.page.book)) }.keyboardShortcut("n")
+          Button("Sichern") { m.save() }.keyboardShortcut("s")
+          Button("Probestunde laden") { m.example() }
+          Button("PDF importieren …") { m.choose(.pdf) }.keyboardShortcut("o")
+          Button("PDF exportieren …") { m.export([m.page]) }.keyboardShortcut("e")
+          Button("Bibliothek sichern …") { m.backup() }
+          Button("Sicherung als Kopie laden …") { m.importBackup() }
+        }
+      }
+      CommandGroup(replacing: .undoRedo) {
+        Button("Rückgängig") { m.performUndo(false) }.keyboardShortcut("z").disabled(
+          (m.past.isEmpty && m.writing == nil && m.spreadsheet == nil) || m.editor != nil)
+        Button("Wiederholen") { m.performUndo(true) }.keyboardShortcut(
+          "z", modifiers: [.shift, .command]
+        )
+        .disabled((m.future.isEmpty && m.writing == nil && m.spreadsheet == nil) || m.editor != nil)
+      }
+      CommandMenu("Tafel") {
+        Group {
+          Button("Präsentationsfenster") { m.present() }.keyboardShortcut(
+            "p", modifiers: [.command, .shift])
+          Button("Vorige Seite") { m.neighbor(-1) }.keyboardShortcut(
+            .leftArrow, modifiers: [.command, .option])
+          Button("Nächste Seite") { m.neighbor(1) }.keyboardShortcut(
+            .rightArrow, modifiers: [.command, .option])
+          Button("Fokusmodus") { m.toggleFocus() }.keyboardShortcut(
+            "f", modifiers: [.command, .shift])
+          Button("Gruppieren") { m.groupSelection(true) }.keyboardShortcut("g").disabled(
+            m.selected.count < 2)
+          Button("Gruppe lösen") { m.groupSelection(false) }.keyboardShortcut(
+            "g", modifiers: [.command, .shift]
+          ).disabled(!m.grouped)
+          Button("Auswahl einpassen") { m.focusSelection() }.keyboardShortcut("2").disabled(
+            m.selected.isEmpty)
+          Button("Alles zeigen") { m.fit() }.keyboardShortcut("0")
+          Button("Duplizieren") { m.duplicate() }.keyboardShortcut("d").disabled(
+            m.selection.isEmpty)
+          Button("Bild einfügen …") { m.choose(.image) }.keyboardShortcut(
+            "i", modifiers: [.command, .shift])
+          Button("Audio einfügen …") { m.choose(.audio) }
+          Button("Link einfügen …") { m.link() }.keyboardShortcut("k")
+          Button("Aus Zwischenablage einfügen") { m.paste() }
+        }.disabled(m.writing != nil || m.spreadsheet != nil)
+      }
+    }
+    Settings {
+      StorageSettings(m: m)
+    }
+  }
+}
+struct EditBox: View {
+  let editor: Editor
+  @State var text: String
+  let done: () -> Void
+  @FocusState var focus: Bool
+  init(_ e: Editor, done: @escaping () -> Void) {
+    editor = e
+    self.done = done
+    _text = State(initialValue: e.text)
+  }
+  func submit() {
+    let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !value.isEmpty else { return }
+    done()
+    editor.apply(value)
+  }
+  var body: some View {
+    HStack {
+      Text(editor.title).bold().lineLimit(1)
+      TextField(editor.title, text: $text, axis: .vertical).lineLimit(1...4).textFieldStyle(
+        .roundedBorder
+      ).focused($focus).onAppear { focus = true }.onSubmit { submit() }
+      Button("Abbrechen") { done() }.keyboardShortcut(.cancelAction)
+      Button("Übernehmen") { submit() }.buttonStyle(.borderedProminent)
+    }.padding(.horizontal, 16).padding(.vertical, 8)
+  }
+}
+struct Desk: View {
+  @ObservedObject var m: Board
+  @StateObject var school = School()
+  @State var courses = false
+  @State var preview: PDFDocument?
+  @State var stars = false
+  @AppStorage("Seitenvorschau") var previews = true
+  @FocusState var searching: Bool
+  @State var query = ""
+  @State var settings = false
+  @State var help = false
+  var body: some View {
+    VStack(spacing: 0) {
+      if !m.focusMode {
+        top
+        Divider()
+      }
+      HStack(spacing: 0) {
+        if m.showSide && !m.privacy && !m.focusMode {
+          side.frame(width: previews ? 256 : 226)
+          Divider()
+        }
+        VStack(spacing: 0) {
+          if !m.focusMode {
+            ribbon
+            Divider()
+          } else {
+            focusTools
+            Divider()
+          }
+          if let editor = m.editor { EditBox(editor) { m.editor = nil }.id(editor.id) }
+          if let pending = m.incoming.first {
+            HStack {
+              Image(systemName: "doc.richtext")
+              Text(pending.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+              Spacer()
+              Button("Als Objekt") { m.resolvePDF(true) }.buttonStyle(.borderedProminent)
+              Button("Als neue Seiten") { m.resolvePDF(false) }
+              Button("Abbrechen") { m.incoming.removeFirst() }
+            }.padding(.horizontal, 16).padding(.vertical, 8).background(teal.opacity(0.1))
+          }
+          Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+          Divider()
+          bottom
+        }
+      }
+    }.background(Color(nsColor: .windowBackgroundColor))
+      .overlay {
+        if courses {
+          SchoolView(m: m, school: school, show: $courses).background(
+            Color(nsColor: .windowBackgroundColor))
+        }
+        if let preview {
+          VStack {
+            HStack {
+              Text("PDF-Vorschau · " + String(preview.pageCount) + " Blatt").font(.headline)
+              Spacer()
+              Button("Exportieren …") { m.export([m.page]) }
+              Button("Schließen") { self.preview = nil }
+            }
+            PDFPreview(doc: preview)
+          }.padding().background(Color(nsColor: .windowBackgroundColor))
+        }
+      }
+      .sheet(isPresented: $m.study) { StudyPanel(m: m) }
+      .sheet(item: $m.clip) { PlayerSheet(clip: $0) }
+
+      .alert(
+        "Notizwerk",
+        isPresented: Binding(get: { m.error != nil }, set: { if !$0 { m.error = nil } })
+      ) {
+        Button("OK") { m.error = nil }
+      } message: {
+        Text(m.error ?? "")
+      }
+      .onChange(of: m.current) { _, _ in
+        if !m.page.matches(query) { query = "" }
+        if m.page.star != true { stars = false }
+      }
+      .onChange(of: m.tool) { _, t in
+        if t != .select { m.selection = [] }
+        if ![Tool.pen, .marker, .felt, .erase, .hand].contains(t) { m.annotationID = nil }
+      }
+      .onReceive(Timer.publish(every: 0.4, on: .main, in: .common).autoconnect()) { _ in
+        if m.replay && m.player != nil { m.canvas?.needsDisplay = true }
+        if m.playing != nil && m.player?.isPlaying != true { m.playing = nil }
+      }
+  }
+  func icon(_ name: String, _ hint: String, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Image(systemName: name).font(.system(size: 15, weight: .medium)).frame(width: 25, height: 26)
+        .contentShape(Rectangle())
+    }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
+  }
+  var top: some View {
+    HStack(spacing: 13) {
+      icon("sidebar.left", "Seitenleiste") { m.showSide.toggle() }
+      Image(systemName: "square.and.pencil").font(.title2).foregroundStyle(teal)
+      Text("Notizwerk").font(.system(size: 17, weight: .bold, design: .rounded))
+      Divider().frame(height: 20)
+      if !m.privacy {
+        Button(m.page.name) { rename() }.buttonStyle(.plain).font(.headline).lineLimit(1)
+      }
+      Spacer()
+      if !m.privacy {
+        Button {
+          m.finishInline()
+          courses = true
+        } label: {
+          Label("Kurse", systemImage: "person.3.fill")
+        }
+      }
+      icon("arrow.uturn.backward", "Rückgängig") { m.performUndo(false) }.disabled(m.past.isEmpty)
+      icon("arrow.uturn.forward", "Wiederholen") { m.performUndo(true) }.disabled(m.future.isEmpty)
+      Menu {
+        Button("Probestunde laden") {
+          query = ""
+          m.example()
+        }
+        Divider()
+        Button("Bild …") { m.choose(.image) }
+        Button("Audio …") { m.choose(.audio) }
+        Button("Tabelle") { m.table() }
+        chemistry
+        Button("PDF als Objekt oder Seiten …") { m.choose(.pdf) }
+        Button("Link / YouTube …") { m.link() }
+        Button("Zwischenablage") { m.paste() }
+      } label: {
+        Label("Einfügen", systemImage: "plus.circle")
+      }.fixedSize()
+      Button {
+        m.finishInline()
+        m.selection = []
+        m.incoming = []
+        m.editor = nil
+        m.privacy.toggle()
+        m.stop()
+      } label: {
+        Label(
+          m.privacy ? "Ansicht beenden" : "Klassenansicht",
+          systemImage: m.privacy ? "eye.slash" : "display")
+      }.fixedSize()
+      Menu {
+        Button("PDF-Vorschau") {
+          m.finishInline()
+          do { preview = try m.document([m.page]) } catch { m.error = error.localizedDescription }
+        }
+        Button("Seite als PDF … (\(m.printRects(m.page).count) Blatt)") { m.export([m.page]) }
+        Button("Abgeflachtes PDF …") { m.export([m.page], flat: true) }
+        Button("Seite ohne Raster …") { m.export([m.page], grid: false) }
+        Button("Heft als abgeflachtes PDF …") {
+          m.export(m.lib.pages.filter { $0.book == m.page.book }, flat: true)
+        }
+        Button("Ganzes Heft als PDF …") { m.export(m.lib.pages.filter { $0.book == m.page.book }) }
+        Divider()
+        Button("Bibliothek sichern …") { m.backup() }
+        Button("Sicherung als Kopie laden …") { m.importBackup() }
+      } label: {
+        Label("Export", systemImage: "square.and.arrow.up")
+      }.fixedSize().controlSize(.large)
+    }.padding(.horizontal, 16).frame(height: 52)
+  }
+  func rename() { m.prompt("Seite umbenennen", m.page.name) { s in m.edit { $0.name = s } } }
+  var side: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 5) {
+        TextField("Seiten durchsuchen", text: $query).textFieldStyle(.roundedBorder).focused(
+          $searching)
+        if !query.isEmpty { icon("xmark.circle", "Suche löschen") { query = "" } }
+        icon(stars ? "star.fill" : "star", "Nur Favoriten") { stars.toggle() }.foregroundStyle(
+          stars ? Color.orange : .secondary)
+        icon(previews ? "list.bullet" : "rectangle.stack", "Vorschauen umschalten") {
+          previews.toggle()
+        }
+      }
+      HStack {
+        Text("NOTIZHEFTE").font(.caption.bold()).foregroundStyle(.secondary)
+        Spacer()
+        icon("folder.badge.plus", "Neues Heft") {
+          m.prompt("Neues Heft") { s in m.add(Sheet(book: s)) }
+        }
+      }
+      libraryList
+      Button {
+        m.study = true
+      } label: {
+        Label("Lernkarten", systemImage: "rectangle.stack")
+      }.buttonStyle(.plain).padding(.leading, 6)
+      Button {
+        query = ""
+        m.example()
+      } label: {
+        Label("Probestunde laden", systemImage: "sparkles")
+      }.buttonStyle(.plain).foregroundStyle(teal).padding(.leading, 6)
+      Menu {
+        ForEach(Paper.allCases, id: \.self) { p in
+          Button(p.rawValue) {
+            query = ""
+            stars = false
+            m.add(Sheet(book: m.page.book, paper: p))
+          }
+        }
+      } label: {
+        Label("Neue Seite", systemImage: "plus")
+      }.controlSize(.large)
+    }.padding(14).background(Color(nsColor: .controlBackgroundColor).opacity(0.65))
+  }
+  var tools: some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: 4) {
+        ForEach(
+          [
+            Tool.select, .lasso, .hand, .pen, .felt, .marker, .erase, .text, .line, .arrow, .rect,
+            .oval, .hexagon, .space, .laser, .frame,
+          ], id: \.self
+        ) { t in
+          Button {
+            m.chooseTool(t)
+          } label: {
+            Image(systemName: t.icon).font(.system(size: 17, weight: .medium)).frame(
+              width: 30, height: 33
+            ).foregroundStyle(t == m.tool ? Color.white : Color.primary).background(
+              t == m.tool ? teal : .clear, in: RoundedRectangle(cornerRadius: 9)
+            ).contentShape(Rectangle())
+          }.buttonStyle(.plain).help(t.rawValue).accessibilityLabel(t.rawValue)
+        }
+        Divider().frame(height: 22).padding(.horizontal, 4)
+        Menu(m.autoShapes ? "Formen ✓" : "Formen") {
+          Toggle("Freihand erkennen", isOn: $m.autoShapes)
+          ForEach([Tool.triangle, .square, .pentagon, .hexagon], id: \.self) { shape in
+            Button(shape.rawValue) { m.tool = shape }
+          }
+        }.fixedSize()
+        chemistry
+        icon("photo", "Bild importieren") { m.choose(.image) }
+        icon("waveform", "Audio importieren") { m.choose(.audio) }
+        icon("doc.badge.plus", "PDF importieren") { m.choose(.pdf) }
+        Spacer()
+        Menu(m.page.paper.rawValue) {
+          ForEach(Paper.allCases, id: \.self) { p in
+            Button(p.rawValue) {
+              m.edit { $0.paper = p }
+              m.fit()
+            }
+          }
+        }.fixedSize()
+        Menu {
+          ForEach(Grid.allCases, id: \.self) { g in Button(g.rawValue) { m.edit { $0.grid = g } } }
+        } label: {
+          Image(systemName: "square.grid.3x3")
+        }.menuStyle(.borderlessButton).fixedSize().help("Papier")
+      }.fixedSize().padding(.horizontal, 12).frame(height: 52)
+    }.frame(height: 52)
+  }
+  var options: some View {
+    HStack(spacing: 10) {
+      ForEach(["202B3C", "194B98", "00877A", "D33548", "E88F14", "814BB7", "FFE044"], id: \.self) {
+        hex in
+        Button {
+          m.ink.color = hex
+        } label: {
+          Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 19, height: 19).padding(3)
+            .overlay(
+              Circle().stroke(m.ink.color == hex ? Color.primary : Color.clear, lineWidth: 1.4))
+        }.buttonStyle(.plain).accessibilityLabel("Farbe " + hex)
+      }
+      ColorPicker("", selection: color(\.color), supportsOpacity: false).labelsHidden()
+      Divider().frame(height: 18)
+      if m.tool == .text {
+        Slider(value: $m.fontSize, in: 10...80).frame(width: 110)
+        Text("\(Int(m.fontSize)) pt")
+      } else {
+        Slider(value: $m.ink.width, in: 0.5...16).frame(width: 94)
+        Text(String(format: "%.1f pt", m.ink.width)).monospacedDigit()
+      }
+      Button {
+        settings.toggle()
+      } label: {
+        Label("Stift", systemImage: "slider.horizontal.3")
+      }.popover(isPresented: $settings) { penSettings }
+      Menu("Favoriten") {
+        Button("Aktuellen Stift speichern …") {
+          m.prompt("Stiftname") { s in
+            m.checkpoint()
+            m.lib.presets[s] = m.ink
+            m.changed()
+          }
+        }
+        ForEach(m.lib.presets.keys.sorted(), id: \.self) { s in
+          Button(s) {
+            if let ink = m.lib.presets[s] {
+              m.ink = ink
+              m.tool = .pen
+            }
+          }
+        }
+      }.fixedSize()
+      Spacer()
+    }.padding(.horizontal, 15).frame(height: 42)
+  }
+  func color(_ key: WritableKeyPath<Ink, String>) -> Binding<Color> {
+    Binding(
+      get: { Color(nsColor: NSColor(hex: m.ink[keyPath: key])) },
+      set: { m.ink[keyPath: key] = NSColor($0).hex })
+  }
+  var penSettings: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      Text("Stifteinstellungen").font(.headline)
+      HStack {
+        ForEach([0.25, 0.35, 0.5, 0.7, 1.0], id: \.self) { width in
+          Button(String(format: "%g", width)) { m.ink.width = width * 72 / 25.4 }
+        }
+        Text("mm")
+      }
+      Toggle("Formen erkennen", isOn: $m.autoShapes)
+      Toggle("Grafiktablett · Stiftdruck", isOn: $m.pressure)
+      Toggle("Glättung", isOn: $m.ink.enabled)
+      HStack {
+        Slider(value: $m.ink.smooth, in: 0...100)
+        Text("\(Int(m.ink.smooth)) %").monospacedDigit()
+      }.disabled(!m.ink.enabled)
+      Divider()
+      Toggle("Farbverlauf", isOn: $m.ink.gradient)
+      HStack {
+        ColorPicker("Start", selection: color(\.color), supportsOpacity: false)
+        ColorPicker("Ende", selection: color(\.end), supportsOpacity: false)
+      }
+      Capsule().fill(
+        LinearGradient(
+          colors: [
+            color(\.color).wrappedValue, color(m.ink.gradient ? \.end : \.color).wrappedValue,
+          ], startPoint: .leading, endPoint: .trailing)
+      ).frame(height: m.ink.width)
+    }.padding(20).frame(width: 340)
+  }
+  var bottom: some View {
+    HStack {
+      if m.focusMode && m.recording {
+        Button("● Stopp") { m.finishRecording() }.foregroundStyle(.red)
+      }
+
+      if m.copying { ProgressView().controlSize(.small).help("Bibliothek wird kopiert") }
+      if m.projector != nil {
+        Button(m.blackout ? "Einblenden" : "Abdunkeln") {
+          m.blackout.toggle()
+          m.projector?.contentView?.needsDisplay = true
+        }
+      }
+      if let job = m.page.assignment {
+        Text(job.body).lineLimit(1).help(job.body).frame(maxWidth: 170)
+      }
+      icon("chevron.left", "Vorige Seite") { m.neighbor(-1) }
+      icon("chevron.right", "Nächste Seite") { m.neighbor(1) }
+      Text(m.tool.rawValue).bold()
+      if m.player == nil {
+        let ids = m.lib.pages.filter { $0.book == m.page.book }.map { $0.id }
+        Text("\((ids.firstIndex(of:m.page.id) ?? 0)+1) / \(ids.count)").monospacedDigit()
+          .foregroundStyle(.secondary)
+      }
+      if let player = m.player {
+        icon(player.isPlaying ? "pause.fill" : "play.fill", "Wiedergabe") {
+          if player.isPlaying {
+            player.pause()
+            m.playing = nil
+          } else {
+            player.play()
+            m.playing =
+              m.page.items.first { $0.kind == .audio && $0.asset == player.url?.lastPathComponent }?
+              .id
+          }
+        }
+        AudioControls(m: m, player: player)
+        Toggle("Verlauf", isOn: $m.replay).toggleStyle(.button)
+        icon("stop.fill", "Audio beenden") { m.stop() }
+      }
+      Spacer()
+      LessonClock()
+      if m.player == nil { Text(m.status).foregroundStyle(.secondary) }
+      icon("minus", "Verkleinern") { m.zoom(0.8) }
+      Button("\(Int(m.scale*100)) %") { m.zoom(1 / m.scale) }.buttonStyle(.plain).monospacedDigit()
+      icon("plus", "Vergrößern") { m.zoom(1.25) }
+      icon("arrow.up.left.and.arrow.down.right", "Alles zeigen") { m.fit() }
+      icon("questionmark.circle", "Kurzhilfe") { help.toggle() }.popover(isPresented: $help) {
+        Text(
+          "Auswahl · Kreis zum Drehen, ⇧ rastet alle 15° ein.\nEcken skalieren, Seiten strecken.\n\nB  Stift     M  Marker     E  Radierer     T  Text\nV  Auswahl     H  Hand     L  Laser\n\nLeertaste halten und ziehen zum Verschieben.\nTrackpad zum Zoomen oder ⌘ + Scrollen.\nMit Auswahl ziehen oder ⇧ für mehrere Objekte.\nDoppelklick auf Text, Audio oder Weblink.\nDruckrahmen bestimmen den PDF-Ausschnitt.\nPrivate Objekte fehlen in Klassenansicht und PDF."
+        ).padding(20)
+      }
+    }.font(.callout).padding(.horizontal, 16).frame(height: 36)
+  }
+}

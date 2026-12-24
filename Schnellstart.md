@@ -1,0 +1,92 @@
+# Notizwerk 0.6 · Mac-Unterrichtspilot
+
+Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
+
+## Neu in 0.6
+
+**Speicherort** · Mit ⌘, die Einstellungen öffnen. „Speicherordner wählen“ legt im gewählten Ziel einen neuen Unterordner **Notizwerk-Bibliothek** an. Notizwerk kopiert Hefte, Medien und gespeicherte Stände im Hintergrund und prüft die Kopien. Bis zum Abschluss bleibt der vorige Speicherort aktiv. Warten, bis „Kopie geprüft“ erscheint. Bestehende Bibliotheken werden nicht überschrieben. Die alte Kopie bleibt stehen. Beim Einsatz eines externen Laufwerks dieses vor dem Start verbinden. Die bisherigen Daten unter Application Support/Tafelwerk werden bei der Umbenennung weiterverwendet.
+
+**Kursnotizbücher** · Die [Serveranleitung](Notizwerk-Server/README.md) beschreibt den lokalen Test und Docker. Nach dem Start des Servers zuerst im Browser Konten und Kurs einrichten. Am Mac oben **Kurse** wählen und die gleiche Adresse eintragen. Ein Rechtsklick auf eine Seite ordnet sie einem lokalen Abschnitt zu. Gleich benannte Abschnitte desselben Hefts lassen sich zusammen als Paket bereitstellen. Vor dem Verteilen die Druckansicht prüfen. Lernende holen eine lokale Kopie und senden sie später über **Kurse** zurück. Beim Herunterladen entsteht immer eine zusätzliche Kopie. Die Anzeige in der Seitenleiste hilft beim Wiederfinden.
+
+**Unterricht** · Seitenvorschau und Favoriten erleichtern den Wechsel. Notizwerk merkt sich beim Speichern auch Tabs, Ausschnitt und Zoom. Mehrfachauswahl mit ⌘G gruppieren, mit ⇧⌘G lösen. Das Menü Chemie fügt unter anderem Benzolringe und Gleichgewichtspfeile ein. Unter Export zeigt die PDF-Vorschau die Druckblätter der aktuellen Seite. Im Präsentationsbetrieb blendet „Abdunkeln“ den Inhalt im separaten Klassenfenster aus. Der Fokusmodus behält eine kompakte Werkzeugleiste.
+
+## Direkt im Dokument arbeiten
+
+**Text.** Unter Zeichnen das Textwerkzeug wählen, auf die Seite klicken und schreiben. Bei vorhandenem Text mit dem Auswahlpfeil doppelklicken oder mit dem Textwerkzeug an die gewünschte Stelle klicken. Wörter und Absätze mit der Maus markieren. Die Formatierung steht direkt oben im Menüband. Ein Klick auf freie Fläche oder „Fertig“ beendet die Eingabe. Änderungen werden bereits beim Tippen gesichert.
+
+- Schriftart, Punktgröße, Fett, Kursiv, Unterstreichen, Durchstreichen, Schriftfarbe, Hervorhebung sowie Hoch- und Tiefstellung wirken auf die Markierung. Ohne Markierung gilt das Format für die nächste Eingabe. Für H₂O die 2 markieren und „Tiefgestellt“ anklicken.
+- Aufzählung, Nummerierung oder Aufgaben auf markierte Absätze anwenden. Return führt die Liste fort. Return auf einem leeren Listenpunkt beendet sie. Tab und ⇧Tab ändern den Einzug im Listenabsatz. Für neue Listen gibt es zusätzlich „Start → Listen“.
+- Absatz ausrichten und Zeilenabstand einstellen. Der Breitenregler bestimmt den Zeilenumbruch. „Suchen & ersetzen“ arbeitet im aktiven Textfeld. Absatzstile und Listen sind einfache Formatierungen. Es gibt keinen automatischen seitenübergreifenden Umbruch und keinen DOCX-Editor.
+
+**Tabellen.** „Einfügen → Tabelle“ setzt ein 3 × 3-Raster in die aktuelle Ansicht. Der Cursor steht in A1. Zum Weiterarbeiten mit dem Auswahlpfeil in eine Zelle klicken. Über „Format für“ zwischen Zelle, Zeile, Spalte und Tabelle wechseln. Schrift, Größe, Ausrichtung, Farbe, Hintergrund und Spaltenbreite im Menüband einstellen.
+
+| Taste | Wirkung in der Tabelle |
+|---|---|
+| Tab | Nach rechts, am Zeilenende in die nächste Zeile, nach der letzten Zelle eine neue Zeile |
+| ⇧Tab | Eine Zelle zurück |
+| ⌥Tab | Rechts eine neue Spalte einfügen |
+| Return | Eine Zelle tiefer, bei Bedarf neue Zeile |
+
+„Tab am Ende → Spalte“ ergänzt in der letzten Spalte direkt eine weitere Spalte. „+ Zeile“ und „+ Spalte“ ergänzen unter bzw. rechts der aktuellen Zelle. Über „Entfernen“ löschst du die aktuelle Zeile oder Spalte. Zum Verschieben die Bearbeitung beenden und den äußeren Rand ziehen. Bei gedrehten Inhalten erscheint die direkte Bearbeitung vorübergehend aufrecht.
+
+**Bild und PDF.** Nach der Dateiauswahl oder nach Drag-and-drop erscheint bei PDFs eine Leiste über der Tafel. „Als neue Seiten“ legt pro Blatt eine feste A4-Seite an. „Als Objekt“ fügt ein einziges verschiebbares PDF ein. Die Pfeile am ausgewählten Objekt wechseln das Blatt. Im PDF-Export erscheint nur das aktuell angezeigte Blatt dieses Objekts.
+
+Ein Bild oder PDF-Objekt auswählen und „Beschriften“ drücken oder doppelklicken. Plus und Minus verändern die Ansicht. Stift, Marker und Radierer arbeiten auf dem Medium. Die Markierungen sind pro Blatt gespeichert und bewegen sich mit dem Objekt. „Fertig“ führt zur Auswahl zurück. Die Lupen am ausgewählten Objekt verändern seine tatsächliche Größe. Normale Tafelstriche außerhalb des Beschriftungsmodus bleiben unabhängig vom Bild. Anmerkungen teilen die Sichtbarkeit des jeweiligen Objekts.
+
+**Chemie und Geometrie.** Unter „Zeichnen“ das Sechseck direkt wählen oder unter „Formen“ Dreieck, Quadrat, Fünfeck oder Sechseck auswählen. Vom Mittelpunkt nach außen ziehen. Die Richtung bestimmt die Drehung in 15°-Schritten. Ein Klick setzt eine Standardgröße. Für frei gezeichnete Vielecke „Formen → Freihand erkennen“ aktivieren und mit dem normalen Stift einen geschlossenen Umriss in einem Zug zeichnen. Die Erkennung versucht auch unregelmäßige Vierecke und gedrehte Formen nachzuvollziehen.
+
+## In fünf Minuten ausprobieren
+
+1. **Bild drehen.** Klicke unter Zeichnen auf den Auswahlpfeil und dann auf das kleine Bild über dem Testton. Ziehe den blauen Kreis am oberen Rand. Halte ⇧ für Schritte von 15°. Unter „Transformieren“ kannst du eine relative Gradzahl eingeben, spiegeln oder die ursprüngliche Größe und Drehung wiederherstellen.
+2. **Zeichnung verändern.** Zeichne einige Striche und umrande sie mit dem Lasso. Alternativ mit dem Pfeil von einer freien Stelle aus einen Rahmen ziehen oder mit ⇧ einzelne Objekte anklicken. Ziehe innen zum Verschieben und an einer Ecke zum proportionalen Skalieren. Bei einem einzelnen Objekt strecken die mittleren Griffe nur eine Achse. Die Mehrfachauswahl bleibt bis zum nächsten Abwählen zusammen. ⌘Z nimmt eine Änderung zurück.
+3. **Audio testen.** Mit dem Auswahlpfeil auf ▶ der Audiokarte klicken. Unten erscheinen Pause, Abspielposition und Stopp. Der mitgelieferte Testton dauert zwei Sekunden. Eigene Dateien über „Einfügen → Audio“ oder per Drag-and-drop laden. „Aufnahme“ fragt beim ersten Mal nach Mikrofonzugriff. Mit der roten Stopptaste abschließen. „Verlauf“ blendet während der Aufnahme neu gezeichnete Striche zeitversetzt bei der Wiedergabe ein. Für den ersten Versuch auf einer Seite bleiben.
+4. **Arbeitsblatt bearbeiten.** ⌘O öffnet den PDF-Import. „Als neue Seiten“ wählen, um jedes Originalblatt als gesperrten A4-Hintergrund einzupassen. Mit dem Stift darüber schreiben, mit dem Textwerkzeug klicken oder eine Tabelle einfügen. Mit dem Auswahlpfeil Text doppelt anklicken oder direkt in eine Tabellenzelle klicken.
+5. **Ausgeben.** Oben rechts unter Export die Seite oder das ganze Heft wählen. Das normale PDF erhält soweit möglich Text und Vektorpfade. „Abgeflachtes PDF“ gibt das sichtbare Ergebnis als Bild je Seite aus. Beide Varianten lassen explizit private Objekte und ausgeblendete Ebenen weg. Audio und Anhänge sind im PDF beschriftete Karten. Weblinks sind im normalen PDF anklickbar.
+
+## Unterricht
+
+- **Klassenansicht** blendet private Objekte und die Navigation im Hauptfenster aus. Markiere eine Auswahl mit dem durchgestrichenen Auge als privat. Auf der Lehrkraftansicht kennzeichnet ein orangefarbener Rahmen solche Objekte. Bei der Probestunde ist die Lösung privat.
+- **Ansicht → Präsentieren** oder ⇧⌘P öffnet ein separates Klassenfenster. Nur dieses Fenster auf den erweiterten Bildschirm legen oder in der Konferenz teilen. Prüfe vor der Stunde, welches Fenster tatsächlich zu sehen ist. Bei Spiegelung des ganzen Bildschirms kann auch die Lehrkraftansicht erscheinen. Der Timer bleibt im Hauptfenster.
+- **Ebenen** erreichst du über „Notizen“ rechts neben den Registerkarten. Wähle die aktive Ebene oder verschiebe eine Auswahl. Ein gefüllter Punkt kennzeichnet sichtbare Ebenen. Die Ebene „Lösungen“ ist nicht automatisch privat. Vertrauliche Informationen immer explizit privat markieren. Gesperrte Elemente über das Ebenenmenü wieder entsperren.
+- **Datenschutz.** Das Übermalen eines Textes entfernt diesen im normalen PDF nicht. Für solche Fälle eine abgeflachte Kopie erzeugen und jede Seite prüfen. Kommentare, Titel, Mediennamen und versehentlich öffentlich gezeichnete Inhalte ebenfalls kontrollieren. Eine Bibliothekssicherung enthält private Inhalte und alle Medien. Sie ist kein Schülerhandout.
+- **Vor der nächsten Klasse** die Seite per Rechtsklick duplizieren oder über Ansicht eine Vorlage speichern. Unter Radierer lassen sich nach Rückfrage bestimmte Inhaltstypen pro Seite oder Heft entfernen. Vorher eine Sicherung erstellen.
+- **Vorlesen und Texterkennung** stehen unter Ansicht. Die lokale Erkennung verarbeitet die Auswahl oder die Seite und öffnet einen Korrekturdialog. Handschrift und Formeln bitte prüfen. Lernkarten werden pro Heft von Hand erstellt.
+- **Links und Video.** Unter Einfügen eine vollständige Adresse hinterlegen. Ein Doppelklick mit dem Auswahlpfeil öffnet YouTube in einer separaten, temporären WebKit-Ansicht. Erst dabei wird eine Verbindung zu YouTube hergestellt. Bei gesperrter Einbettung die Browser-Schaltfläche verwenden. Andere Weblinks öffnen extern. Die App-Oberfläche und die Leinwand sind nativ.
+
+## Stift, Papier und Navigation
+
+- „Stift“ neben der Palette öffnet Glättung, Breiten in mm, Farbübergang, optionale Formerkennung und Grafiktablettdruck. Unter Favoriten eigene Kombinationen sichern. Der Druck wirkt bei unterstützten Tablett-Ereignissen auf den normalen einfarbigen Stift. Der Schalter „Formen erkennen“ versucht Linien, Rechtecke und Ellipsen nach dem Abheben zu erkennen.
+- Zum nachträglichen Glätten erst den Stift einstellen, dann die Striche auswählen und „Anordnen → Nur Glättung anwenden“ nutzen. Beim Teilradieren entstehen neue Strichsegmente mit fester Breite und eigener Verlaufslänge.
+- Die freie Tafel wächst in alle Richtungen. Mit der Hand oder Leertaste und Ziehen bewegen. Trackpad-Geste oder ⌘ und Scrollen ändern den Zoom. Über ⌘0 findest du den gesamten Inhalt wieder. Mit „Platz einfügen“ senkrecht ziehen. Objekte unterhalb des Startpunkts wandern mit.
+- Auf der freien Tafel erzeugt das Druckersymbol per Klick A4-Hochformatrahmen. Mit dem Pfeil am Rand verschieben. Sobald Rahmen vorhanden sind, werden nur deren Ausschnitte exportiert. Ohne Rahmen wird die freie Tafel auf ein Blatt eingepasst. Bei sehr großen Tafeln zusätzliche Rahmen setzen.
+- Auf festen A4-Seiten können Objekte am Rand abgeschnitten werden. Mit „Endlos“ findest du den Außenbereich wieder. Ein Wechsel des Papierformats ordnet die Inhalte nicht automatisch neu an.
+- Die Stecknadel legt Seitentabs für die laufende Sitzung an. Vorige und nächste Seite behalten Zoom und Position. Im Kontextmenü der Seite findest du Verschieben, Umbenennen, Duplizieren und Löschen. Gelöschte Seiten unter Ansicht → Papierkorb wiederherstellen. Seitenversionen sind manuelle Schnappschüsse und werden als Kopie geöffnet.
+
+| Taste | Funktion |
+|---|---|
+| V / B / M / E | Auswahl, Stift, Textmarker, Radierer |
+| T / H / L | Text, Hand, Laser |
+| ⌘C / ⌘X / ⌘V | Objekte innerhalb der App kopieren, ausschneiden, einsetzen |
+| ⌘D / Rücktaste | Auswahl duplizieren oder löschen |
+| ⌘Z / ⇧⌘Z | Rückgängig oder Wiederholen |
+| ⌘N / ⌘O / ⌘I / ⌘E | Neue Seite, PDF laden, Bild laden, PDF ausgeben |
+| ⌥⌘← / ⌥⌘→ | Seitenwechsel im Heft |
+
+Für die Werkzeugtasten zuerst auf die Zeichenfläche klicken. Bei schmalem Fenster ist das Menüband seitlich scrollbar.
+
+## Speichern und Grenzen
+
+Notizwerk speichert standardmäßig unter ~/Library/Application Support/Tafelwerk. Beim ersten Öffnen einer bestehenden Bibliothek mit dieser Version wird der bisherige Datenstand einmal als Stand-vor-0.6.json im selben Ordner kopiert. Die Bibliothek liegt in Bibliothek.json, die Originaldateien im Unterordner Medien. ⌘S speichert sofort. Warte vor dem Beenden auf „Gesichert“. Über Export → Bibliothek sichern einen separaten Ordner wählen. „Sicherung als Kopie laden“ fügt die aktiven Seiten und Lernkarten hinzu. Historische Versionen, Vorlagen und Papierkorb des Backups werden bei diesem Import nicht zusammengeführt. Bewahre die komplette Sicherung auf. Medien können auch nach Entfernen einer Seite im lokalen Ordner verbleiben.
+
+Die vorliegende Version ist für einen begleiteten Pilotversuch gedacht. Für wichtige Stunden Originalunterlagen und ein zusätzliches PDF bereithalten. Keine produktive Synchronisation, keine automatische Freigabe, keine verschlüsselte Bibliothek und kein garantierter Schutz vor Bildschirmspiegelung. Die App ist lokal signiert und nicht für die öffentliche Verteilung notarisiert.
+
+### Was geprüft ist
+
+- 0.6 wurde mit temporären Bibliotheken und Testkonten geprüft. Die Tests decken den Wechsel des Speicherorts während einer Änderung, Swift-Server-Austausch, Rollentrennung, Abgabe, Rückgabe, Versionskonflikte, Neustart, Webformulare im simulierten Browser und eine Datenbanksicherung ab. Der Docker-Start und echte Browser mit Stifteingabe stehen noch aus.
+
+- 0.5 wurde mit einer getrennten Testbibliothek geprüft. Im Fenster wurden Tab, ⌥Tab, Zellformatierung, Tiefstellung, Nummerierung, Listenfortsetzung, erneutes Bearbeiten und PDF-Blattwechsel getestet. Automatische Tests prüfen zusätzlich Speicherung, Export, am Objekt befestigte Striche und 80 synthetische Vielecke mit unterschiedlichen Winkeln und leichtem Zittern. Die Erkennung echter Handschrift kann abweichen.
+
+- Automatische Tests mit PNG, WAV, zwei PDF-Seiten, Hoch- und Querformat, Textsuche im Export, ausgeblendeten Inhalten, abgeflachtem PDF, Link, Wiederöffnen und Sicherungskopie.
+- Modelltests für Gruppenrotation, Skalierung, Treffererkennung, geteilten Strich, Ebenen, Versionen und Papierkorb. Die gemeinsame Drehung um 37° wurde im gerenderten PDF zusätzlich visuell geprüft.
+- Im laufenden Fenster wurden Werkzeugleisten, Probestunde, Bildauswahl, Drehbefehl, Griffinteraktion, Undo, Wiedergabestatus, Klassenansicht und Neustart geprüft. Die App meldete Wiedergabe. Die Tonausgabe wurde nicht akustisch abgehört.
+- Noch offen sind Tests mit echtem Grafiktablett, Mikrofon, externem Beamer, Onlinevideo, OCR-Qualität, großen Unterrichtsbibliotheken und längerem Dauereinsatz.

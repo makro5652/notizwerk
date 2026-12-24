@@ -1,0 +1,14 @@
+*.app/
+*.zip
+.DS_Store
+.build/
+.swiftpm/
+xcuserdata/
+.env
+.env.*
+!.env.example
+data/
+node_modules/
+*.sqlite*
+*.log
+work/

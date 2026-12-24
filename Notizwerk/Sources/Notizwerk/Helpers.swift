@@ -1,0 +1,203 @@
+import AppKit
+
+struct WorkspaceState: Codable {
+  struct Position: Codable {
+    var zoom: Double
+    var origin: CGPoint
+  }
+  var current: UUID
+  var views: [UUID: Position]
+  var tabs: [UUID]
+  var ink: Ink
+  var collapsed: Set<String>
+}
+
+enum Arrange: String, CaseIterable {
+  case left = "Links"
+  case center = "Horizontal zentrieren"
+  case right = "Rechts"
+  case top = "Oben"
+  case middle = "Vertikal zentrieren"
+  case bottom = "Unten"
+  case horizontal = "Horizontal verteilen"
+  case vertical = "Vertikal verteilen"
+}
+
+enum Chemistry: String, CaseIterable {
+  case ring = "Benzol · Kreis"
+  case kekule = "Benzol · Doppelbindungen"
+  case cyclohexane = "Cyclohexan"
+  case pentagon = "Fünfring"
+  case double = "Doppelbindung"
+  case triple = "Dreifachbindung"
+  case equilibrium = "Gleichgewichtspfeil"
+  func objects(at p: CGPoint, ink: Ink) -> [Item] {
+    let group = UUID()
+    var items = [Item]()
+    var style = ink
+    style.enabled = false
+    func line(_ path: [CGPoint], _ arrow: Bool = false) {
+      var t = Item(kind: arrow ? .arrow : .line, ink: style, points: path)
+      t.finish()
+      items.append(t)
+    }
+    func point(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: p.x + x, y: p.y + y) }
+    switch self {
+    case .double, .triple:
+      for y in self == .double ? [-4.0, 4.0] : [-8.0, 0, 8.0] {
+        line([point(-35, y), point(35, y)])
+      }
+    case .equilibrium:
+      line([point(-58, -6), point(58, -6)], true)
+      line([point(58, 6), point(-58, 6)], true)
+    default:
+      let n = self == .pentagon ? 5 : 6
+      line(Polygons.regular(n, p, 70, n == 5 ? -.pi / 2 : 0))
+      if self == .ring {
+        items.append(
+          Item(
+            kind: .oval, box: CGRect(x: p.x - 39, y: p.y - 39, width: 78, height: 78), ink: style))
+      }
+      if self == .kekule {
+        let inner = Polygons.regular(6, p, 57, 0)
+        for i in [0, 2, 4] { line([inner[i], inner[i + 1]]) }
+      }
+    }
+    if items.count > 1 { for i in items.indices { items[i].group = group } }
+    return items
+  }
+}
+extension Board {
+  var workspaceFile: URL { root.appendingPathComponent("Fenster.json") }
+  func keepWorkspace() {
+    guard !damaged else { return }
+    positions[page.id] = (scale, offset)
+    let ids = Set(lib.pages.map { $0.id })
+    let state = WorkspaceState(
+      current: page.id,
+      views: positions.filter { ids.contains($0.key) }.mapValues {
+        .init(zoom: $0.0, origin: $0.1)
+      }, tabs: tabs.filter { ids.contains($0) }, ink: ink, collapsed: collapsed)
+    do { try JSONEncoder().encode(state).write(to: workspaceFile, options: .atomic) } catch {
+      status = "Ansicht nicht gesichert"
+    }
+  }
+  func resumeWorkspace() {
+    guard let data = try? Data(contentsOf: workspaceFile),
+      let state = try? JSONDecoder().decode(WorkspaceState.self, from: data)
+    else { return }
+    positions = state.views.mapValues { (max(0.001, min(12, $0.zoom)), $0.origin) }
+    tabs = state.tabs.filter { id in lib.pages.contains { $0.id == id } }
+    current = lib.pages.firstIndex { $0.id == state.current } ?? 0
+    if let v = positions[page.id] {
+      scale = v.0
+      offset = v.1
+    }
+    ink = state.ink
+    collapsed = state.collapsed
+  }
+  func addChemistry(_ kind: Chemistry) {
+    finishInline()
+    let items = kind.objects(at: middle, ink: ink).map { newItem($0) }
+    edit { s in
+      s.off?.removeAll { $0 == layer }
+      s.items += items
+    }
+    selection = Set(items.map { $0.id })
+    tool = .select
+    canvas?.window?.makeFirstResponder(canvas)
+  }
+  func expandGroups(_ ids: Set<UUID>) -> Set<UUID> {
+    let groups = Set(page.items.compactMap { ids.contains($0.id) ? $0.group : nil })
+    if groups.isEmpty { return ids }
+    return ids.union(
+      page.items.compactMap { t in
+        guard let group = t.group, groups.contains(group), !t.locked, page.visible(t),
+          !privacy || !t.hidden
+        else { return nil }
+        return t.id
+      })
+  }
+  func groupSelection(_ together: Bool) {
+    guard !selected.isEmpty else { return }
+    let id = together ? UUID() : nil
+    changeSelected { $0.group = id }
+  }
+  var grouped: Bool { selected.contains { $0.group != nil } }
+  func uniqueGroups(_ list: [Item]) -> [Item] {
+    var map = [UUID: UUID]()
+    return list.map { t in
+      var copy = t
+      if let g = t.group {
+        let new = map[g] ?? UUID()
+        map[g] = new
+        copy.group = new
+      }
+      return copy
+    }
+  }
+  func nudge(_ dx: Double, _ dy: Double) {
+    guard !selected.isEmpty else { return }
+    changeSelected { $0.box = $0.box.offsetBy(dx: dx, dy: dy) }
+  }
+  var units: [UUID: CGRect] {
+    Dictionary(grouping: selected, by: { $0.group ?? $0.id }).mapValues {
+      $0.reduce(CGRect.null) { $0.union($1.bounds) }
+    }
+  }
+  func arrange(_ kind: Arrange) {
+    let blocks = units
+    guard blocks.count > 1 else { return }
+    let all = blocks.values.reduce(CGRect.null) { $0.union($1) }
+    var shifts = [UUID: CGPoint]()
+    if kind == .horizontal || kind == .vertical {
+      let horizontal = kind == .horizontal
+      let order = blocks.sorted {
+        horizontal ? $0.value.midX < $1.value.midX : $0.value.midY < $1.value.midY
+      }
+      let lengths = order.reduce(0.0) { $0 + (horizontal ? $1.value.width : $1.value.height) }
+      let gap = ((horizontal ? all.width : all.height) - lengths) / Double(order.count - 1)
+      var position = horizontal ? all.minX : all.minY
+      for (id, r) in order {
+        shifts[id] =
+          horizontal ? CGPoint(x: position - r.minX, y: 0) : CGPoint(x: 0, y: position - r.minY)
+        position += (horizontal ? r.width : r.height) + gap
+      }
+    } else {
+      for (id, r) in blocks {
+        var p = CGPoint.zero
+        switch kind {
+        case .left: p.x = all.minX - r.minX
+        case .center: p.x = all.midX - r.midX
+        case .right: p.x = all.maxX - r.maxX
+        case .top: p.y = all.minY - r.minY
+        case .middle: p.y = all.midY - r.midY
+        case .bottom: p.y = all.maxY - r.maxY
+        default: break
+        }
+        shifts[id] = p
+      }
+    }
+    changeSelected { t in
+      if let p = shifts[t.group ?? t.id] { t.box = t.box.offsetBy(dx: p.x, dy: p.y) }
+    }
+  }
+  func focusSelection() {
+    let r = selected.reduce(CGRect.null) { $0.union($1.bounds) }
+    guard !r.isNull, let size = canvas?.bounds.size else { return }
+    scale = max(
+      0.001, min(8, (size.width - 100) / max(1, r.width), (size.height - 100) / max(1, r.height)))
+    offset = CGPoint(x: size.width / 2 - r.midX * scale, y: size.height / 2 - r.midY * scale)
+  }
+  func chooseTool(_ t: Tool) {
+    finishInline()
+    tool = t
+    if !focusMode { ribbon = "Zeichnen" }
+    canvas?.window?.makeFirstResponder(canvas)
+  }
+  func toggleFocus() {
+    finishInline()
+    focusMode.toggle()
+    canvas?.window?.makeFirstResponder(canvas)
+  }
+}

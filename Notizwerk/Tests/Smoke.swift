@@ -1,0 +1,286 @@
+import AVFoundation
+import AppKit
+import PDFKit
+
+@main struct Smoke {
+  static func main() throws {
+    let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+    let tmp = cwd.appendingPathComponent("../../work/" + UUID().uuidString)
+    let folder = cwd.appendingPathComponent("../Testmaterial")
+    let m = Board(root: tmp)
+    let img = folder.appendingPathComponent("Farbprobe.png")
+    let pdf = folder.appendingPathComponent("Arbeitsblatt.pdf")
+    let sound = folder.appendingPathComponent("Testton.wav")
+    func png(_ n: Int, _ url: URL) throws {
+      let rep = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: n, pixelsHigh: n, bitsPerSample: 8, samplesPerPixel: 4,
+        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+      )!
+      NSGraphicsContext.saveGraphicsState()
+      NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+      let ctx = NSGraphicsContext.current!.cgContext
+      ctx.scaleBy(x: CGFloat(n) / 100, y: CGFloat(n) / 100)
+      NSColor(hex: "007D74").setFill()
+      NSBezierPath(roundedRect: CGRect(x: 5, y: 5, width: 90, height: 90), xRadius: 21, yRadius: 21)
+        .fill()
+      NSColor.white.setFill()
+      NSBezierPath(roundedRect: CGRect(x: 24, y: 21, width: 49, height: 58), xRadius: 6, yRadius: 6)
+        .fill()
+      NSColor(hex: "9EB9C8").setFill()
+      for y in [65, 55, 45] { CGRect(x: 32, y: y, width: 31, height: 3).fill() }
+      ctx.translateBy(x: 43, y: 26)
+      ctx.rotate(by: 0.82)
+      NSColor(hex: "FFB834").setFill()
+      CGRect(x: 0, y: 0, width: 52, height: 10).fill()
+      ctx.beginPath()
+      ctx.move(to: .zero)
+      ctx.addLine(to: CGPoint(x: -10, y: 5))
+      ctx.addLine(to: CGPoint(x: 0, y: 10))
+      ctx.closePath()
+      ctx.setFillColor(NSColor(hex: "142940").cgColor)
+      ctx.fillPath()
+      NSGraphicsContext.restoreGraphicsState()
+      try rep.representation(using: .png, properties: [:])!.write(to: url)
+    }
+    try png(192, img)
+    for s in [16, 32, 128, 256, 512] {
+      for f in [1, 2] {
+        try png(
+          s * f,
+          cwd.appendingPathComponent(
+            "../../work/Icon.iconset/icon_\(s)x\(s)" + (f == 2 ? "@2x" : "") + ".png"))
+      }
+    }
+    let pos = CGPoint(x: 80, y: 200)
+    try m.load(img, at: pos)
+    try m.load(sound, at: CGPoint(x: 310, y: 310))
+    let clip = m.page.items[1]
+    let audio = try AVAudioPlayer(contentsOf: m.assets.appendingPathComponent(clip.asset))
+    precondition(audio.duration > 1)
+    var pen = Item(
+      kind: .pen, box: .zero, ink: Ink(gradient: true, width: 4),
+      points: [.init(x: 80, y: 180), .init(x: 185, y: 120), .init(x: 320, y: 188)])
+    pen.finish()
+    precondition(pen.filtered.first == pen.points.first && pen.filtered.last == pen.points.last)
+    m.insert(pen)
+    m.undo()
+    precondition(m.page.items.count == 2)
+    m.undo(true)
+    m.save()
+    let restored = Board(root: tmp)
+    precondition(restored.lib == m.lib)
+    try m.exportPDF(tmp.appendingPathComponent("Medien.pdf"), [m.page])
+    var sheets = [Sheet]()
+    for (i, paper) in [Paper.portrait, Paper.landscape].enumerated() {
+      var s = Sheet(name: "Blatt", paper: paper, grid: .plain)
+      for (j, str) in [
+        "Experiment 0\(i+1)   /   Licht und Farbe",
+        i == 0
+          ? "Zeichne den Weg des Lichtes durch ein Prisma."
+          : "Füge ein Foto ein und beschrifte deine Beobachtungen.", "GEHEIM",
+      ].enumerated() {
+        let r = CGRect(x: 42, y: 52 + j * 42, width: 515, height: 35)
+        s.items.append(
+          Item(kind: .text, box: r, ink: Ink(width: j == 0 ? 24 : 15), value: str, hidden: j == 2))
+      }
+      s.items.append(
+        Item(
+          kind: .rect,
+          box: CGRect(x: 42, y: 145, width: paper.size.width - 84, height: paper.size.height - 200),
+          ink: Ink(color: "B3C9DB", width: 1)))
+      sheets.append(s)
+    }
+    try m.exportPDF(pdf, sheets)
+    let flat = tmp.appendingPathComponent("Flach.pdf")
+    try m.exportPDF(flat, sheets, flat: true)
+    let flatDoc = PDFDocument(url: flat)!
+    precondition(
+      flatDoc.pageCount == 2
+        && (flatDoc.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    let doc = PDFDocument(url: pdf)!
+    print(doc.string ?? "kein Text", doc.pageCount)
+    precondition(
+      doc.pageCount == 2 && doc.string?.contains("Experiment") == true
+        && doc.string?.contains("GEHEIM") == false)
+    precondition(abs(doc.page(at: 0)!.bounds(for: .mediaBox).width - a4.width) < 0.1)
+    precondition(abs(doc.page(at: 1)!.bounds(for: .mediaBox).height - a4.width) < 0.1)
+    try m.load(pdf, at: .zero)
+    precondition(m.lib.pages.count == 3)
+    m.insert(pen)
+    m.save()
+    let round = tmp.appendingPathComponent("Ergebnis.pdf")
+    try m.exportPDF(round, Array(m.lib.pages.dropFirst()))
+    let d = PDFDocument(url: round)!
+    precondition(d.string?.contains("Experiment") == true)
+    let thumb = d.page(at: 0)!.thumbnail(of: CGSize(width: 350, height: 500), for: .mediaBox)
+    try NSBitmapImageRep(data: thumb.tiffRepresentation!)!.representation(
+      using: .png, properties: [:])!.write(to: cwd.appendingPathComponent("../../work/preview.png"))
+    let copied = Board(root: tmp.appendingPathComponent("Copy"))
+    try copied.merge(tmp)
+    precondition(copied.lib.pages.count == 4)
+    try copied.exportPDF(tmp.appendingPathComponent("Kopie.pdf"), copied.lib.pages)
+    print("Sicherung erfolgreich importiert")
+    let drawing = Board(root: tmp.appendingPathComponent("Layout"))
+    try drawing.load(img, at: CGPoint(x: 200, y: 215))
+    drawing.insert(pen)
+    drawing.selection = Set(drawing.page.items.map { $0.id })
+    let group = drawing.selected
+    drawing.rotateSelection(37)
+    let pivot = group.reduce(CGRect.null) { $0.union($1.bounds) }.center
+    for (original, t) in zip(group, drawing.selected) {
+      precondition(t == original.around(pivot, by: 37 * .pi / 180))
+      precondition(
+        t.hit(
+          t.isStroke
+            ? CGPoint(x: t.box.minX + t.points[0].x, y: t.box.minY + t.points[0].y).applying(
+              t.transform) : t.box.center, 3))
+    }
+    let v = Canvas(drawing)
+    v.moving = drawing.selected
+    v.hull = SelectionBox(v.moving, 1)
+    let box = v.hull!
+    v.start = box.rect.corners[2]
+    v.grip = .corner(2)
+    let end = CGPoint(x: v.start.x + box.rect.width, y: v.start.y + box.rect.height)
+    let resized = drawing.selected.map { v.target($0, end) }
+    precondition(abs((resized[0].sx ?? 0) - 2) < 0.001)
+    v.grip = .rotate
+    v.start = CGPoint(x: box.rect.midX, y: box.rect.midY - 50)
+    let test = v.target(group[0], CGPoint(x: box.rect.midX + 50, y: box.rect.midY))
+    precondition(abs((test.angle ?? 0) - .pi / 2) < 0.001)
+    drawing.flip(true)
+    drawing.undo()
+    drawing.save()
+    let reopened = Board(root: drawing.root)
+    precondition(reopened.lib == drawing.lib)
+    drawing.edit {
+      $0.paper = .portrait
+      $0.grid = .plain
+    }
+    try drawing.exportPDF(tmp.appendingPathComponent("Drehung.pdf"), [drawing.page])
+    let rotatedDocument = PDFDocument(url: tmp.appendingPathComponent("Drehung.pdf"))!
+    let preview = rotatedDocument.page(at: 0)!.thumbnail(
+      of: CGSize(width: 420, height: 615), for: .mediaBox)
+    try NSBitmapImageRep(data: preview.tiffRepresentation!)!.representation(
+      using: .png, properties: [:])!.write(
+        to: cwd.appendingPathComponent("../../work/rotation.png"))
+    print("Gruppendrehung, Eckgriff, Drehgriff, Treffer, Spiegeln, Speichern und PDF geprüft")
+    drawing.layer = "Lösungen"
+    drawing.textItem("NICHTEXPORTIEREN")
+    drawing.showLayer("Lösungen")
+    try drawing.exportPDF(tmp.appendingPathComponent("Ebenen.pdf"), [drawing.page])
+    precondition(
+      PDFDocument(url: tmp.appendingPathComponent("Ebenen.pdf"))!.string?.contains(
+        "NICHTEXPORTIEREN") != true)
+    drawing.snapshot()
+    drawing.add(Sheet())
+    drawing.removePage()
+    precondition(drawing.lib.trash?.count == 1 && drawing.lib.versions?.count == 1)
+    drawing.restore(drawing.lib.trash![0], trash: true)
+    precondition(drawing.lib.trash?.count == 0)
+    print("Ebenen, Versionen und Papierkorb geprüft")
+    var long = Item(kind: .pen, points: [CGPoint(x: 0, y: 15), CGPoint(x: 200, y: 15)])
+    long.finish()
+    let parts = long.fragments(at: CGPoint(x: 100, y: 15), radius: 9)
+    precondition(parts.count == 2 && !parts.contains { $0.hit(CGPoint(x: 100, y: 15), 3) })
+    precondition(parts[0].hit(CGPoint(x: 30, y: 15), 3) && parts[1].hit(CGPoint(x: 165, y: 15), 3))
+    let transformed = long.around(long.box.center, by: .pi / 2)
+    let halves = transformed.fragments(at: transformed.box.center, radius: 8)
+    precondition(halves.count == 2 && halves[0].hit(CGPoint(x: 100, y: -55), 3))
+    let link = Item(
+      kind: .link, box: CGRect(x: 10, y: 10, width: 300, height: 56), value: "https://example.org")
+    try drawing.exportPDF(
+      tmp.appendingPathComponent("Links.pdf"), [Sheet(paper: .portrait, items: [link])])
+    let linkDoc = PDFDocument(url: tmp.appendingPathComponent("Links.pdf"))!
+    precondition(linkDoc.page(at: 0)!.annotations.count == 1)
+    print("Teilstückradierer, rotierter Strich und PDF-Link geprüft")
+    let board = Board(root: tmp.appendingPathComponent("Mac05"))
+    try board.load(pdf, at: CGPoint(x: 270, y: 290), embedded: true)
+    precondition(board.lib.pages.count == 1 && board.page.items.count == 1)
+    let media = board.page.items[0]
+    precondition(media.media && media.pdfCount == 2 && !media.locked)
+    board.changeMedia(media.id) { t in t.marks = [1: [t.localMark(pen)]] }
+    board.pdfStep(media, 1)
+    precondition(board.page.items[0].index == 2 && board.page.items[0].marks?[2] == nil)
+    board.pdfStep(board.page.items[0], -1)
+    board.rotateSelection(30)
+    board.resizeMedia(board.page.items[0], 0.8)
+    let obj = board.page.items[0]
+    precondition(obj.marks?[1]?.count == 1)
+    try board.exportPDF(tmp.appendingPathComponent("Einbettung.pdf"), [board.page])
+    let rich = NSMutableAttributedString(
+      string: "H2O und Wasser", attributes: [.font: NSFont.systemFont(ofSize: 19)])
+    rich.addAttribute(.superscript, value: -1, range: NSRange(location: 1, length: 1))
+    rich.addAttribute(
+      .font, value: NSFont.boldSystemFont(ofSize: 27), range: NSRange(location: 8, length: 6))
+    var formatted = Item(kind: .text)
+    try formatted.setStyled(rich)
+    let values = formatted.styled
+    precondition(values.string == rich.string)
+    precondition((values.attribute(.font, at: 9, effectiveRange: nil) as? NSFont)?.pointSize == 27)
+    precondition(
+      (values.attribute(.superscript, at: 1, effectiveRange: nil) as? NSNumber)?.intValue == -1)
+    let paragraphs = NSMutableAttributedString(string: "eins\nzwei\ndrei")
+    _ = Lists.apply(
+      paragraphs, range: NSRange(location: 0, length: paragraphs.length), prefix: "#",
+      attributes: [:])
+    precondition(paragraphs.string == "1. eins\n2. zwei\n3. drei")
+    _ = Lists.apply(
+      paragraphs, range: NSRange(location: 0, length: paragraphs.length), prefix: "• ",
+      attributes: [:])
+    precondition(paragraphs.string == "• eins\n• zwei\n• drei")
+    board.insert(formatted)
+    var gridItem = Item(kind: .table, box: CGRect(x: 250, y: 680, width: 0, height: 0))
+    var grid = CellGrid(gridItem)
+    grid.data[0][0].value = "Temperatur"
+    grid.data[1][0].value = "20 °C"
+    grid.data[1][0].style.bg = "ABC123"
+    let next = grid.tab(2, 2, back: false, expand: false)
+    precondition(next == (3, 0) && grid.rows == 4)
+    let extra = grid.tab(1, 0, back: false, expand: true)
+    precondition(extra == (1, 1) && grid.cols == 4)
+    grid.apply(to: &gridItem)
+    board.insert(gridItem)
+    board.save()
+    let reloaded = Board(root: board.root)
+    precondition(reloaded.lib == board.lib)
+    try reloaded.exportPDF(tmp.appendingPathComponent("Text-Tabelle.pdf"), [reloaded.page])
+    let exam = PDFDocument(url: tmp.appendingPathComponent("Text-Tabelle.pdf"))!
+    precondition(exam.string?.contains("Temperatur") == true)
+    print("PDF-Objekt mit Blattwechsel und Markierung, RTF, Listen und Tabellen OK")
+    var hits = 0
+    for n in 3...6 {
+      for trial in 0..<20 {
+        let v = Polygons.regular(n, CGPoint(x: 240, y: 250), 80, Double(trial) * 0.087)
+        var path = [CGPoint]()
+        for j in 0..<n {
+          for k in 0..<15 {
+            let f = Double(k) / 15
+            let wobble = 1.6 * sin(Double(k * 7 + j + trial))
+            let x = v[j].x + (v[j + 1].x - v[j].x) * f + wobble
+            let y = v[j].y + (v[j + 1].y - v[j].y) * f - wobble
+            path.append(CGPoint(x: x, y: y))
+          }
+        }
+        let cut = trial % 14
+        path = Array(path.dropFirst(cut)) + Array(path.prefix(cut))
+        var stroke = Item(kind: .pen, points: path)
+        stroke.finish()
+        stroke.recognizeShape()
+        if stroke.kind == .line && stroke.points.count == n + 1 {
+          hits += 1
+        } else {
+          print("Fehlklassifikation", n, trial, stroke.kind, stroke.points.count)
+        }
+      }
+    }
+    print("Polygone", hits, "/80")
+    precondition(hits >= 76)
+    let circle = Polygons.regular(90, CGPoint(x: 20, y: 30), 66, 0)
+    var ring = Item(kind: .pen, points: circle)
+    ring.finish()
+    ring.recognizeShape()
+    precondition(ring.kind == .oval)
+    print("OK", tmp.path)
+  }
+}

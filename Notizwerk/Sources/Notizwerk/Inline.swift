@@ -1,0 +1,191 @@
+import AppKit
+
+extension Board {
+  var editingID: UUID? { writing?.item.id ?? spreadsheet?.original.id }
+  var editingInline: Bool { editingID != nil }
+  func performUndo(_ redo: Bool) {
+    if let w = writing, let undo = w.view.undoManager, redo ? undo.canRedo : undo.canUndo {
+      if redo { undo.redo() } else { undo.undo() }
+      return
+    }
+    if let editor = canvas?.window?.firstResponder as? NSTextView, let undo = editor.undoManager,
+      redo ? undo.canRedo : undo.canUndo
+    {
+      if redo { undo.redo() } else { undo.undo() }
+      return
+    }
+    undo(redo)
+  }
+  func attachInline(_ obj: Item, _ content: NSView, _ origin: CGPoint) {
+    annotationID = nil
+    selection = []
+    tool = .select
+    ribbon = "Start"
+    focusMode = false
+    inlineCheckpoint = false
+    let host = GridDocument()
+    inlineOrigin = origin
+    inlineUnit = CGSize(width: abs(obj.sx ?? 1), height: abs(obj.sy ?? 1))
+    host.wantsLayer = true
+    host.layer?.backgroundColor = NSColor.white.cgColor
+    host.layer?.borderWidth = 1
+    host.layer?.borderColor = NSColor(hex: "007D74").cgColor
+    host.addSubview(content)
+    inlineHost = host
+    canvas?.addSubview(host)
+    positionInline()
+  }
+  func positionInline() {
+    guard let host = inlineHost, let child = host.subviews.first else { return }
+    let size = child.frame.size
+    let frame = CGRect(
+      x: offset.x + inlineOrigin.x * scale, y: offset.y + inlineOrigin.y * scale,
+      width: size.width * scale * inlineUnit.width, height: size.height * scale * inlineUnit.height)
+    if host.frame != frame { host.frame = frame }
+    if host.bounds.size != size { host.bounds = CGRect(origin: .zero, size: size) }
+  }
+  func expose(_ part: CGRect) {
+    guard let canvas, let host = inlineHost else { return }
+    let r = host.convert(part, to: canvas)
+    let v = canvas.bounds.insetBy(dx: 25, dy: 24)
+    var dx = 0.0
+    var dy = 0.0
+    if r.maxX > v.maxX { dx = v.maxX - r.maxX }
+    if r.minX + dx < v.minX { dx = v.minX - r.minX }
+    if r.maxY > v.maxY { dy = v.maxY - r.maxY }
+    if r.minY + dy < v.minY { dy = v.minY - r.minY }
+    if dx != 0 || dy != 0 {
+      offset = CGPoint(x: offset.x + dx, y: offset.y + dy)
+      positionInline()
+    }
+  }
+  func beginWord(_ source: Item) {
+    finishInline()
+    let fresh = !page.items.contains { $0.id == source.id }
+    var t = fresh ? newItem(source) : source
+    if fresh && page.paper != .free {
+      t.box.origin.x = min(max(0, t.box.minX), page.paper.size.width - 85)
+      t.textWidth = max(70, min(410, page.paper.size.width - t.box.minX - 6))
+    }
+    let w = WordSession(t)
+    if let width = t.textWidth { w.width = width }
+    w.view.isVerticallyResizable = false
+    w.view.frame = CGRect(x: 0, y: 0, width: w.width, height: 48)
+    let start = CGPoint(
+      x: t.box.midX - t.box.width * abs(t.sx ?? 1) / 2,
+      y: t.box.midY - t.box.height * abs(t.sy ?? 1) / 2)
+    writing = w
+    attachInline(t, w.view, start)
+    w.changed = { [weak self] in self?.syncWord() }
+    w.finish = { [weak self] in self?.finishInline() }
+    if fresh && !t.value.isEmpty { syncWord() } else { layoutWord(w) }
+    DispatchQueue.main.async { [weak self, weak w] in
+      guard let self, let w, self.writing === w else { return }
+      self.expose(w.view.bounds)
+      w.focus()
+    }
+  }
+  func wordCaret(at p: CGPoint, item: Item, word: Bool) {
+    guard let w = writing else { return }
+    let local = p.applying(item.transform.inverted())
+    let v = w.view
+    let index = v.characterIndexForInsertion(
+      at: CGPoint(x: local.x - item.box.minX, y: local.y - item.box.minY))
+    guard index <= v.string.utf16.count else { return }
+    v.setSelectedRange(NSRange(location: index, length: 0))
+    if word && index < v.string.utf16.count { v.selectWord(nil) }
+  }
+  func layoutWord(_ w: WordSession) {
+    let view = w.view
+    view.textContainer?.containerSize = CGSize(
+      width: w.width, height: CGFloat.greatestFiniteMagnitude)
+    if let layout = view.layoutManager, let text = view.textContainer {
+      layout.ensureLayout(for: text)
+      let h = max(46, ceil(layout.usedRect(for: text).height) + max(15, w.size * 1.45))
+      view.frame.size = CGSize(width: w.width, height: h)
+    }
+    positionInline()
+  }
+  func syncWord() {
+    guard let w = writing, !dismissing else { return }
+    layoutWord(w)
+    do {
+      let t = try w.result()
+      if t.value.isEmpty && !inlineCheckpoint && !page.items.contains(where: { $0.id == t.id }) {
+        return
+      }
+      persistInline(t)
+    } catch { self.error = error.localizedDescription }
+  }
+  func beginTable(_ source: Item) {
+    finishInline()
+    let fresh = !page.items.contains { $0.id == source.id }
+    var t = fresh ? newItem(source) : source
+    if fresh {
+      if let grid = t.cells { grid.apply(to: &t) }
+      if page.paper != .free {
+        t.box.origin.x = max(10, min(t.box.minX, page.paper.size.width - t.box.width - 10))
+        t.box.origin.y = max(10, min(t.box.minY, page.paper.size.height - t.box.height - 10))
+      }
+    }
+    let s = GridSession(t, at: activeCell)
+    spreadsheet = s
+    s.scroll.documentView = nil
+    let x = t.box.midX - (t.box.width / 2 + 40) * abs(t.sx ?? 1)
+    let y = t.box.midY - (t.box.height / 2 + 32) * abs(t.sy ?? 1)
+    attachInline(t, s.document, CGPoint(x: x, y: y))
+    s.changed = { [weak self] in self?.syncGrid() }
+    s.reveal = { [weak self] r in self?.expose(r) }
+    s.finish = { [weak self] in self?.finishInline() }
+    if fresh { persistInline(t) }
+    DispatchQueue.main.async { [weak self, weak s] in
+      guard let self, let s, self.spreadsheet === s else { return }
+      self.expose(s.document.bounds)
+      s.focus()
+    }
+  }
+  func syncGrid() {
+    guard let s = spreadsheet, !dismissing else { return }
+    var t = s.original
+    s.grid.apply(to: &t)
+    persistInline(t)
+    positionInline()
+  }
+  func persistInline(_ item: Item) {
+    guard !dismissing else { return }
+    if !inlineCheckpoint {
+      checkpoint()
+      inlineCheckpoint = true
+    }
+    var s = page
+    if let i = s.items.firstIndex(where: { $0.id == item.id }) {
+      s.items[i] = item
+    } else {
+      s.items.append(item)
+      s.off?.removeAll { $0 == item.layer }
+    }
+    page = s
+    changed()
+  }
+  func finishInline() {
+    guard editingInline, !dismissing else { return }
+    dismissing = true
+    let id = editingID
+    let empty = writing?.view.string.isEmpty == true
+    writing?.changed = nil
+    spreadsheet?.changed = nil
+    if let canvas { canvas.window?.makeFirstResponder(canvas) }
+    inlineHost?.removeFromSuperview()
+    inlineHost = nil
+    writing = nil
+    spreadsheet = nil
+    if empty && inlineCheckpoint {
+      page.items.removeAll { $0.id == id }
+      changed()
+    }
+    if let id, page.items.contains(where: { $0.id == id }) { selection = [id] }
+    inlineCheckpoint = false
+    dismissing = false
+    canvas?.needsDisplay = true
+  }
+}

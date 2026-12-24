@@ -1,0 +1,507 @@
+import AVFoundation
+import AppKit
+import PDFKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+let a4 = CGSize(width: 210 * 72.0 / 25.4, height: 297 * 72.0 / 25.4)
+enum Paper: String, Codable, CaseIterable {
+  case free = "Endlos"
+  case portrait = "A4 Hoch"
+  case landscape = "A4 Quer"
+  var size: CGSize { self == .landscape ? CGSize(width: a4.height, height: a4.width) : a4 }
+}
+enum Grid: String, Codable, CaseIterable {
+  case plain = "Blanko"
+  case dots = "Punkte"
+  case squares = "Karos"
+  case lines = "Linien"
+}
+enum Tool: String, Codable, CaseIterable {
+  case select = "Auswahl"
+  case hand = "Hand"
+  case pen = "Stift"
+  case marker = "Textmarker"
+  case erase = "Radierer"
+  case text = "Text"
+  case line = "Linie"
+  case arrow = "Pfeil"
+  case rect = "Rechteck"
+  case oval = "Ellipse"
+  case triangle = "Dreieck"
+  case square = "Quadrat"
+  case pentagon = "Fünfeck"
+  case hexagon = "Sechseck"
+  var sides: Int? {
+    switch self {
+    case .triangle: return 3
+    case .square: return 4
+    case .pentagon: return 5
+    case .hexagon: return 6
+    default: return nil
+    }
+  }
+  case laser = "Laser"
+  case frame = "Druckrahmen"
+  case image = "Bild"
+  case pdf = "PDF"
+  case audio = "Audio"
+  case link = "Link"
+  case lasso = "Lasso"
+  case space = "Platz einfügen"
+  case felt = "Marker"
+  case table = "Tabelle"
+  case file = "Datei"
+  var icon: String {
+    switch self {
+    case .lasso: return "lasso"
+    case .space: return "arrow.up.and.down"
+    case .felt: return "paintbrush.pointed"
+    case .table: return "tablecells"
+    case .file: return "paperclip"
+    case .select: return "cursorarrow"
+    case .hand: return "hand.raised"
+    case .pen: return "pencil.tip"
+    case .marker: return "highlighter"
+    case .erase: return "eraser"
+    case .text: return "textformat"
+    case .line: return "line.diagonal"
+    case .arrow: return "arrow.up.right"
+    case .rect: return "rectangle"
+    case .oval: return "oval"
+    case .triangle: return "triangle"
+    case .square: return "square"
+    case .pentagon: return "pentagon"
+    case .hexagon: return "hexagon"
+    case .laser: return "scope"
+    case .frame: return "printer"
+    case .image: return "photo"
+    case .pdf: return "doc"
+    case .audio: return "waveform"
+    case .link: return "link"
+    }
+  }
+}
+struct Ink: Codable, Equatable {
+  var color = "194B98", end = "00A991", gradient = false, width = 2.5, smooth = 25.0, enabled = true
+}
+extension NSColor {
+  convenience init(hex: String) {
+    let x = Int(hex, radix: 16) ?? 0
+    self.init(
+      srgbRed: Double(x >> 16) / 255, green: Double((x >> 8) & 255) / 255,
+      blue: Double(x & 255) / 255, alpha: 1)
+  }
+  var hex: String {
+    let c = usingColorSpace(.sRGB) ?? .black
+    return String(
+      format: "%02X%02X%02X", Int(c.redComponent * 255), Int(c.greenComponent * 255),
+      Int(c.blueComponent * 255))
+  }
+}
+struct Item: Identifiable, Codable, Equatable {
+  var id = UUID(), kind: Tool = .pen, box: CGRect = .zero, ink = Ink(), points = [CGPoint](),
+    value = "", asset = "", index = 1, locked = false, hidden = false
+  var textWidth: Double?, marks: [Int: [Item]]?, pdfCount: Int?, rich: Data?, cells: CellGrid?
+  var group: UUID?
+  var angle: Double?, sx: Double?, sy: Double?, layer: String?, second: Double?,
+    recordingID: String?
+  var bold: Bool?, italic: Bool?, underline: Bool?, face: String?, tiltWidths: [Double]?
+  var isStroke: Bool { kind == .pen || kind == .marker || kind == .felt }
+  mutating func finish() {
+    guard let p = points.first else { return }
+    var minX = p.x
+    var maxX = p.x
+    var minY = p.y
+    var maxY = p.y
+    for q in points {
+      minX = min(q.x, minX)
+      maxX = max(q.x, maxX)
+      minY = min(q.y, minY)
+      maxY = max(q.y, maxY)
+    }
+    let pad = ink.width / 2
+    box = CGRect(
+      x: minX - pad, y: minY - pad, width: maxX - minX + 2 * pad, height: maxY - minY + 2 * pad)
+    points = points.map { CGPoint(x: $0.x - box.minX, y: $0.y - box.minY) }
+  }
+  var filtered: [CGPoint] {
+    guard kind != .line, ink.enabled, ink.smooth > 0, points.count > 2 else { return points }
+    var result = points
+    for i in 1..<(points.count - 1) {
+      let p = result[i - 1]
+      let q = points[i]
+      let d = hypot(q.x - p.x, q.y - p.y)
+      let weight = 1 - 0.88 * ink.smooth / 100 / (1 + d / 28)
+      result[i] = CGPoint(x: p.x + (q.x - p.x) * weight, y: p.y + (q.y - p.y) * weight)
+    }
+    return result
+  }
+  func hit(_ point: CGPoint, _ radius: CGFloat) -> Bool {
+    let p = point.applying(transform.inverted())
+    let tolerance = radius / max(0.01, min(abs(sx ?? 1), abs(sy ?? 1)))
+    guard box.insetBy(dx: -tolerance, dy: -tolerance).contains(p) else { return false }
+    if kind == .rect || kind == .frame {
+      return !box.insetBy(dx: tolerance + ink.width, dy: tolerance + ink.width).contains(p)
+    }
+    if !isStroke && kind != .line && kind != .arrow { return true }
+    var last = points.first ?? .zero
+    let x = p.x - box.minX
+    let y = p.y - box.minY
+    for q in filtered {
+      let dx = q.x - last.x
+      let dy = q.y - last.y
+      let t = max(
+        0, min(1, ((x - last.x) * dx + (y - last.y) * dy) / max(0.00001, dx * dx + dy * dy)))
+      if hypot(x - last.x - t * dx, y - last.y - t * dy) < tolerance + ink.width / 2 { return true }
+      last = q
+    }
+    return false
+  }
+}
+struct Assignment: Codable, Equatable {
+  var feedback: String?
+  var server: String, user: String, job: String, batch: UUID, index: Int, count: Int, rev: Int,
+    body: String, answer: String, landscape: Bool
+}
+struct Sheet: Identifiable, Codable, Equatable {
+  var id = UUID(), book = "Unterricht", name = "Neue Seite", paper = Paper.free, grid = Grid.dots,
+    items = [Item]()
+  var section: String?, assignment: Assignment?
+  var off: [String]?
+  var pdfText: String?
+  var tint: String?, star: Bool?, tags: String?
+  var extent: CGRect {
+    items.filter { visible($0) && !$0.hidden && $0.kind != .frame }.reduce(CGRect.null) {
+      $0.union($1.bounds)
+    }
+  }
+}
+struct Library: Codable, Equatable {
+  var colors: [String: String]?, cards: [Card]?
+  var trash: [Sheet]?, versions: [Sheet]?, templates: [Sheet]?
+  var pages = [Sheet(name: "Meine erste Tafel")], presets = [String: Ink]()
+}
+struct Editor: Identifiable {
+  let id = UUID()
+  var title: String, text: String
+  let apply: (String) -> Void
+}
+final class Board: ObservableObject {
+  @Published var lib = Library()
+  @Published var collapsed = Set<String>()
+  @Published var current = 0
+  @Published var tool = Tool.pen
+  @Published var ink = Ink()
+  @Published var selection = Set<UUID>()
+  @Published var scale = 1.0
+  @Published var offset = CGPoint(x: 50, y: 50)
+  @Published var privacy = false
+  @Published var showSide = true
+  @Published var incoming = [PendingPDF]()
+  @Published var annotationID: UUID?
+  @Published var writing: WordSession?
+  @Published var spreadsheet: GridSession?
+  var inlineCheckpoint = false
+  var inlineHost: GridDocument?
+  var inlineOrigin = CGPoint.zero
+  var inlineUnit = CGSize(width: 1, height: 1)
+  var dismissing = false
+  var activeCell = (0, 0)
+  @Published var editor: Editor?
+  @Published var error: String?
+  @Published var playing: UUID?
+  @Published var fontSize = 22.0
+  @Published var past = [Library]()
+  @Published var future = [Library]()
+  @Published var status = "Lokal"
+  var page: Sheet {
+    get { lib.pages[current] }
+    set { lib.pages[current] = newValue }
+  }
+  @Published var ribbon = "Zeichnen"
+  @Published var recording = false
+  @Published var bold = false
+  @Published var italic = false
+  @Published var underline = false
+  @Published var face = "System"
+  @Published var focusMode = false
+  @Published var study = false
+  @Published var clip: Clip?
+  @Published var scanning = false
+  @Published var replay = false
+  let speaker = AVSpeechSynthesizer()
+  @Published var blackout = false
+  @Published var projector: NSWindow?
+  var copied = [Item](), copyToken: String?
+  @Published var autoShapes = UserDefaults.standard.bool(forKey: "FormenErkennen") {
+    didSet { UserDefaults.standard.set(autoShapes, forKey: "FormenErkennen") }
+  }
+  @Published var snap = false
+  @Published var eraseMode = "Alles"
+  @Published var layer = "Notizen"
+  @Published var tabs = [UUID]()
+  var positions = [UUID: (Double, CGPoint)]()
+  @Published var pressure = true
+  var recorder: AVAudioRecorder?
+  var recPage: UUID?
+  var player: AVAudioPlayer?
+  weak var canvas: Canvas?
+  @Published var root: URL
+  @Published var copying = false
+  @Published var transferStatus = ""
+  static let storageKey = "NotizwerkBibliothekURL"
+  var file: URL { root.appendingPathComponent("Bibliothek.json") }
+  var pending: DispatchWorkItem?
+  let disk = DispatchQueue(label: "de.tafelwerk.bibliothek", qos: .utility)
+  var generation = 0
+  var damaged = false
+  var assets: URL { root.appendingPathComponent("Medien") }
+  init(root explicit: URL? = nil) {
+    let custom = explicit == nil ? UserDefaults.standard.url(forKey: Board.storageKey) : nil
+    let root =
+      explicit ?? custom
+      ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("Tafelwerk")
+    self.root = root
+    do {
+      if custom != nil
+        && (!FileManager.default.fileExists(atPath: file.path)
+          || !FileManager.default.fileExists(atPath: assets.path))
+      {
+        throw NSError(
+          domain: "Bibliothek", code: 1,
+          userInfo: [
+            NSLocalizedDescriptionKey:
+              "Speicherordner fehlt. Bitte Laufwerk verbinden und Notizwerk neu starten. "
+              + root.path
+          ])
+      }
+      try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+      if FileManager.default.fileExists(atPath: file.path) {
+        let data = try Data(contentsOf: file)
+        let loaded = try JSONDecoder().decode(Library.self, from: data)
+        guard !loaded.pages.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        lib = loaded
+        resumeWorkspace()
+        let recovery = root.appendingPathComponent("Stand-vor-0.6.json")
+        if !FileManager.default.fileExists(atPath: recovery.path) {
+          try data.write(to: recovery, options: .withoutOverwriting)
+        }
+        try data.write(to: root.appendingPathComponent("LetzterStart.json"), options: .atomic)
+      }
+    } catch {
+      damaged = true
+      self.error = "Speicherproblem. Original bleibt geschützt. " + error.localizedDescription
+    }
+  }
+  func save() {
+    keepWorkspace()
+    generation += 1
+    pending?.cancel()
+    guard !damaged else {
+      status = "Speichern gesperrt"
+      return
+    }
+    let snapshot = lib
+    let destination = file
+    do {
+      try disk.sync { try JSONEncoder().encode(snapshot).write(to: destination, options: .atomic) }
+      status = "Gesichert"
+    } catch {
+      self.error = error.localizedDescription
+      status = "Speicherfehler"
+    }
+  }
+  func changed() {
+    guard !damaged else {
+      status = "Speichern gesperrt"
+      return
+    }
+    status = "Sichere …"
+    pending?.cancel()
+    generation += 1
+    let revision = generation
+    let work = DispatchWorkItem { [weak self] in
+      guard let self, self.generation == revision else { return }
+      let snapshot = self.lib
+      let destination = self.file
+      self.disk.async { [weak self] in
+        let result = Result {
+          try JSONEncoder().encode(snapshot).write(to: destination, options: .atomic)
+        }
+        DispatchQueue.main.async { [weak self] in
+          guard let self, self.generation == revision else { return }
+          switch result {
+          case .success: self.status = "Gesichert"
+          case .failure(let err):
+            self.error = err.localizedDescription
+            self.status = "Speicherfehler"
+          }
+        }
+      }
+    }
+    pending = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+  }
+  func checkpoint() {
+    past.append(lib)
+    if past.count > 60 { past.removeFirst() }
+    future = []
+  }
+  func edit(_ f: (inout Sheet) -> Void) {
+    checkpoint()
+    var s = page
+    f(&s)
+    page = s
+    changed()
+  }
+  func undo(_ redo: Bool = false) {
+    finishInline()
+    annotationID = nil
+    let id = page.id
+    if redo {
+      guard let l = future.popLast() else { return }
+      past.append(lib)
+      current = 0
+      lib = l
+    } else {
+      guard let l = past.popLast() else { return }
+      future.append(lib)
+      current = 0
+      lib = l
+    }
+    current = lib.pages.firstIndex { $0.id == id } ?? 0
+    selection = []
+    stop()
+    changed()
+  }
+  func go(_ i: Int) {
+    finishInline()
+    editor = nil
+    annotationID = nil
+    positions[page.id] = (scale, offset)
+    stop()
+    selection = []
+    current = i
+    collapsed.remove(page.book)
+    if let v = positions[page.id] {
+      scale = v.0
+      offset = v.1
+    } else {
+      fit()
+    }
+  }
+  func add(_ s: Sheet) {
+    checkpoint()
+    lib.pages.append(s)
+    go(lib.pages.count - 1)
+    changed()
+  }
+  func removePage() {
+    guard lib.pages.count > 1 else { return }
+    checkpoint()
+    let i = current
+    lib.trash = (lib.trash ?? []) + [page]
+    go(0)
+    lib.pages.remove(at: i)
+    changed()
+  }
+  func fit() {
+    let size = canvas?.bounds.size ?? CGSize(width: 900, height: 700)
+    var b = CGRect(origin: .zero, size: page.paper.size)
+    if page.paper == .free {
+      b = page.items.filter { page.visible($0) && (!privacy || !$0.hidden) }.reduce(CGRect.null) {
+        $0.union($1.bounds)
+      }
+    }
+    if b.isNull {
+      scale = 1
+      offset = CGPoint(x: 50, y: 50)
+      return
+    }
+    scale = max(
+      0.001, min(2, min((size.width - 70) / max(1, b.width), (size.height - 70) / max(1, b.height)))
+    )
+    offset = CGPoint(x: size.width / 2 - b.midX * scale, y: size.height / 2 - b.midY * scale)
+  }
+  func zoom(_ factor: CGFloat, at: CGPoint? = nil) {
+    let p = at ?? CGPoint(x: (canvas?.bounds.midX ?? 400), y: (canvas?.bounds.midY ?? 300))
+    let z = min(12, max(0.001, scale * factor))
+    offset = CGPoint(x: p.x + (offset.x - p.x) * z / scale, y: p.y + (offset.y - p.y) * z / scale)
+    scale = z
+  }
+  func changeSelected(_ f: (inout Item) -> Void) {
+    let ids = Set(selected.map { $0.id })
+    edit { s in for i in s.items.indices where ids.contains(s.items[i].id) { f(&s.items[i]) } }
+  }
+  func delete() {
+    let ids = selection
+    edit { $0.items.removeAll { ids.contains($0.id) && !$0.locked } }
+    selection = []
+  }
+  func duplicate() {
+    var copies = uniqueGroups(selected)
+    for i in copies.indices {
+      copies[i].id = UUID()
+      copies[i].box = copies[i].box.offsetBy(dx: 22, dy: 22)
+      copies[i].locked = false
+    }
+    edit { $0.items += copies }
+    selection = Set(copies.map { $0.id })
+  }
+  func stop() {
+    speaker.stopSpeaking(at: .immediate)
+    player?.stop()
+    playing = nil
+    player = nil
+  }
+  func play(_ item: Item) {
+    if playing == item.id, player?.isPlaying == true {
+      player?.pause()
+      playing = nil
+      return
+    }
+    do {
+      let url = assets.appendingPathComponent(item.asset)
+      if player?.url != url { player = try AVAudioPlayer(contentsOf: url) }
+      guard player?.play() == true else { throw CocoaError(.fileReadUnknown) }
+      playing = item.id
+    } catch { self.error = "Audio konnte nicht abgespielt werden. " + error.localizedDescription }
+  }
+  func prompt(_ title: String, _ value: String = "", _ f: @escaping (String) -> Void) {
+    finishInline()
+    editor = Editor(title: title, text: value, apply: f)
+  }
+  func insert(_ source: Item) {
+    finishInline()
+    annotationID = nil
+    let item = newItem(source)
+    edit {
+      $0.off?.removeAll { $0 == item.layer }
+      $0.items.append(item)
+    }
+    selection = [item.id]
+    tool = .select
+  }
+  func write(at p: CGPoint, old: Item? = nil, prefix: String = "") {
+    finishInline()
+    var t = old ?? Item(kind: .text, box: CGRect(origin: p, size: .zero), ink: ink)
+    if old == nil {
+      t.value = prefix
+      t.ink.width = fontSize
+      t.face = face
+      t.bold = bold
+      t.italic = italic
+      t.underline = underline
+    }
+    beginWord(t)
+  }
+
+}
+
+struct Card: Codable, Identifiable, Equatable {
+  var id = UUID()
+  var book: String, front: String, back: String
+  var known = false
+}

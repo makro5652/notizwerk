@@ -1,0 +1,45 @@
+name: Kursserver
+on:
+  push:
+    branches: [main]
+    paths: ["Notizwerk-Server/**", ".github/workflows/container.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: kursserver
+  cancel-in-progress: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Notizwerk-Server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --omit=optional && npm test
+      - name: Compose prüfen
+        run: |
+          DOMAIN=kurse.example.org docker compose config --quiet
+          DOMAIN=kurse.example.org docker compose -f compose.registry.yaml config --quiet
+      - name: Image bauen und testen
+        run: |
+          image="ghcr.io/makro5652/notizwerk"
+          docker build --label org.opencontainers.image.source=https://github.com/makro5652/notizwerk -t "$image:$GITHUB_SHA" .
+          docker run -d --name pilot --read-only -v /data -p 127.0.0.1:18080:8080 -e PUBLIC_ORIGIN=https://kurse.example.org -e ADMIN_PASSWORD="$(openssl rand -hex 24)" "$image:$GITHUB_SHA"
+          trap 'docker logs pilot; docker rm -fv pilot' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:18080/health
+          curl -fsS http://127.0.0.1:18080/pdf.mjs >/dev/null
+      - name: GHCR veröffentlichen
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/makro5652/notizwerk"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image:$GITHUB_SHA"
+          docker tag "$image:$GITHUB_SHA" "$image:latest"
+          docker push "$image:latest"

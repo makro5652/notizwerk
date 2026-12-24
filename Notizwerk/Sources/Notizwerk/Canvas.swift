@@ -1,0 +1,499 @@
+import AppKit
+import SwiftUI
+
+struct Surface: NSViewRepresentable {
+  @ObservedObject var board: Board
+  func makeNSView(context: Context) -> Canvas {
+    let v = Canvas(board)
+    board.canvas = v
+    return v
+  }
+  func updateNSView(_ v: Canvas, context: Context) {
+    v.m.positionInline()
+    v.needsDisplay = true
+    v.window?.invalidateCursorRects(for: v)
+  }
+}
+final class Canvas: NSView {
+  let m: Board
+  var paint: Paint
+  var hull: SelectionBox?, grip = Grip.move, shift = false
+  var lasso = [CGPoint](), gap: CGPoint?
+  var start = CGPoint.zero, last = CGPoint.zero, draft: Item?, marquee: CGRect?, laser: CGPoint?,
+    moving = [Item](), resizing = false, space = false, panning = false, erasing = false
+  override var isFlipped: Bool { true }
+  override var acceptsFirstResponder: Bool { true }
+  init(_ board: Board) {
+    m = board
+    paint = Paint(board.assets)
+    super.init(frame: .zero)
+    registerForDraggedTypes([.fileURL])
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  override func resetCursorRects() {
+    addCursorRect(
+      bounds,
+      cursor: space || m.tool == .hand
+        ? .openHand : m.tool == .select ? .arrow : m.tool == .text ? .iBeam : .crosshair)
+  }
+  func local(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
+  func world(_ p: CGPoint) -> CGPoint {
+    CGPoint(x: (p.x - m.offset.x) / m.scale, y: (p.y - m.offset.y) / m.scale)
+  }
+  override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
+  override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    guard
+      let urls = sender.draggingPasteboard.readObjects(
+        forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+    else { return false }
+    m.receive(urls, at: world(convert(sender.draggingLocation, from: nil)))
+    return true
+  }
+  func handle(_ b: CGRect) -> CGRect {
+    let s = 11 / m.scale
+    return CGRect(x: b.maxX - s / 2, y: b.maxY - s / 2, width: s, height: s)
+  }
+  override func draw(_ dirtyRect: NSRect) {
+    m.projector?.contentView?.needsDisplay = true
+    paintContent(NSGraphicsContext.current!.cgContext, forClass: m.privacy)
+  }
+  func paintContent(_ c: CGContext, forClass: Bool) {
+    let z = m.scale
+    let s = m.page
+    NSColor(hex: "E1E6EB").setFill()
+    bounds.fill()
+    c.saveGState()
+    defer { c.restoreGState() }
+    c.translateBy(x: m.offset.x, y: m.offset.y)
+    c.scaleBy(x: z, y: z)
+    let view = CGRect(
+      origin: world(.zero), size: CGSize(width: bounds.width / z, height: bounds.height / z))
+    let r = s.paper == .free ? view : CGRect(origin: .zero, size: s.paper.size)
+    let visible = view.intersection(r)
+    guard !visible.isNull else { return }
+    c.clip(to: r)
+    paint.paper(s.grid, visible, z, s.tint)
+    var n = 0
+    var chosen = [Item]()
+    for var t in s.items {
+      if self === m.canvas && t.id == m.editingID { continue }
+      if !moving.isEmpty, m.selection.contains(t.id) { t = target(t, world(last)) }
+      if !s.visible(t) { continue }
+      if m.replay, let player = m.player, let file = t.recordingID,
+        file == player.url?.lastPathComponent, let when = t.second, player.currentTime < when
+      {
+        continue
+      }
+      if forClass && (t.hidden || t.kind == .frame) { continue }
+      if t.kind == .frame { n += 1 }
+      guard t.bounds.insetBy(dx: -24, dy: -24).intersects(view) else { continue }
+      paint.draw(t, m.playing == t.id)
+      if t.kind == .frame {
+        paint.label(
+          "A4  ·  \(n)", CGPoint(x: t.box.minX + 5, y: t.box.minY + 4), 13 / z, .systemTeal, true)
+      }
+      if t.hidden {
+        c.setStrokeColor(NSColor.systemOrange.cgColor)
+        c.stroke(t.bounds, width: 1 / z)
+        paint.label(
+          "Privat", CGPoint(x: t.bounds.minX, y: t.bounds.minY - 16 / z), 12 / z, .systemOrange,
+          true)
+      }
+      if !forClass && m.selection.contains(t.id) && m.tool == .select && !t.locked {
+        chosen.append(t)
+      }
+    }
+    if !chosen.isEmpty {
+      if chosen.contains(where: { $0.kind == .frame }) {
+        for t in chosen {
+          c.setStrokeColor(NSColor.systemBlue.cgColor)
+          c.stroke(t.bounds, width: 2 / z)
+        }
+      } else {
+        SelectionBox(chosen, z).display(c, z, chosen.count == 1)
+      }
+    }
+    if !forClass, let q = gap {
+      c.setFillColor(NSColor.systemTeal.withAlphaComponent(0.13).cgColor)
+      c.fill(
+        CGRect(x: view.minX, y: min(q.y, start.y), width: view.width, height: abs(q.y - start.y)))
+      c.setStrokeColor(NSColor.systemTeal.cgColor)
+      c.move(to: CGPoint(x: view.minX, y: q.y))
+      c.addLine(to: CGPoint(x: view.maxX, y: q.y))
+      c.strokePath()
+    }
+    if !forClass && !lasso.isEmpty {
+      c.setStrokeColor(NSColor.systemBlue.cgColor)
+      c.setLineWidth(1.5 / z)
+      c.setLineDash(phase: 0, lengths: [5 / z, 3 / z])
+      c.addLines(between: lasso)
+      c.closePath()
+      c.strokePath()
+    }
+    if var t = draft, !forClass || !((s.off ?? []).contains(m.layer)) {
+      if m.tool.sides == nil && (t.isStroke || t.kind == .arrow || t.kind == .line) { t.finish() }
+      paint.draw(t)
+    }
+    if !forClass, let b = marquee {
+      c.setFillColor(NSColor.systemBlue.withAlphaComponent(0.12).cgColor)
+      c.fill(b)
+      c.setStrokeColor(NSColor.systemBlue.cgColor)
+      c.stroke(b, width: 1 / z)
+    }
+    if let p = laser {
+      for w in [24.0, 10.0] {
+        c.setFillColor(NSColor.systemRed.withAlphaComponent(w == 10 ? 1 : 0.23).cgColor)
+        c.fillEllipse(
+          in: CGRect(x: p.x - w / 2 / z, y: p.y - w / 2 / z, width: w / z, height: w / z))
+      }
+    }
+  }
+  func hit(_ p: CGPoint) -> Item? {
+    m.page.items.last {
+      m.page.visible($0) && (!m.privacy || !$0.hidden) && !$0.locked && $0.hit(p, 6 / m.scale)
+    }
+  }
+  func erase(_ p: CGPoint) {
+    if let t = m.annotated {
+      let pt = p.applying(t.mediaMatrix.inverted())
+      var marks = t.marks?[t.index] ?? []
+      let radius = 9 / m.scale / max(0.001, abs(t.sx ?? 1))
+      if let j = marks.lastIndex(where: { m.erasable($0) && $0.hit(pt, radius) }),
+        let i = m.page.items.firstIndex(where: { $0.id == t.id })
+      {
+        if !erasing {
+          m.checkpoint()
+          erasing = true
+        }
+        if m.eraseMode == "Teilstück" {
+          marks.replaceSubrange(j...j, with: marks[j].fragments(at: pt, radius: radius))
+        } else {
+          marks.remove(at: j)
+        }
+        m.page.items[i].marks?[t.index] = marks
+        m.changed()
+      }
+      return
+    }
+    if let t = m.page.items.last(where: {
+      m.page.visible($0) && !$0.locked && (!m.privacy || !$0.hidden) && m.erasable($0)
+        && $0.hit(p, 8 / m.scale)
+    }) {
+      if !erasing {
+        m.checkpoint()
+        erasing = true
+      }
+      if m.eraseMode == "Teilstück", let i = m.page.items.firstIndex(where: { $0.id == t.id }) {
+        m.page.items.replaceSubrange(i...i, with: t.fragments(at: p, radius: 10 / m.scale))
+      } else {
+        m.page.items.removeAll { $0.id == t.id }
+      }
+      m.changed()
+    }
+  }
+  override func mouseDown(with e: NSEvent) {
+    m.finishInline()
+    window?.makeFirstResponder(self)
+    last = local(e)
+    start = world(last)
+    panning = space || m.tool == .hand
+    if panning { return }
+    let p = start
+    guard
+      m.tool == .select || m.page.paper == .free
+        || CGRect(origin: .zero, size: m.page.paper.size).contains(p)
+    else { return }
+    if m.tool != .select { m.selection = [] }
+    if m.page.off?.contains(m.layer) == true
+      && [.text, .pen, .marker, .line, .arrow, .rect, .oval, .felt].contains(m.tool)
+    {
+      m.error = "Die aktive Ebene ist ausgeblendet. Wähle eine sichtbare Ebene."
+      return
+    }
+    switch m.tool {
+    case .lasso: lasso = [p]
+    case .space: gap = p
+    case .select:
+      let active = m.selected
+      if !active.isEmpty && !active.contains(where: { $0.kind == .frame }) {
+        let box = SelectionBox(active, m.scale)
+        if let action = box.grip(p, m.scale, active.count == 1) {
+          hull = box
+          grip = action
+          moving = active
+          return
+        }
+        if e.clickCount == 1 && !e.modifierFlags.contains(.shift)
+          && box.rect.contains(p.applying(box.matrix.inverted())) && hit(p)?.kind != .audio
+        {
+          hull = box
+          moving = active
+          return
+        }
+      }
+      if let t = hit(p) {
+        if t.kind == .audio
+          && (p.applying(t.transform.inverted()).x < t.box.minX + 44 || e.clickCount == 2)
+        {
+          m.play(t)
+          return
+        }
+        if e.clickCount == 2 && t.media {
+          m.annotate(t)
+          return
+        }
+        if e.clickCount == 2 && t.kind == .file {
+          m.saveAttachment(t)
+          return
+        }
+        if t.group == nil && e.clickCount >= 1 && t.kind == .table
+          && !e.modifierFlags.contains(.shift)
+          && (e.clickCount == 2
+            || t.box.insetBy(dx: 6, dy: 6).contains(p.applying(t.transform.inverted())))
+        {
+          m.table(t, point: p)
+          return
+        }
+        if e.clickCount == 2 && t.kind == .text {
+          m.write(at: p, old: t)
+          m.wordCaret(at: p, item: t, word: true)
+          return
+        }
+        if e.clickCount == 2 && t.kind == .link, let u = URL(string: t.value),
+          ["https", "http"].contains(u.scheme)
+        {
+          if let clip = Clip(t.value) { m.clip = clip } else { NSWorkspace.shared.open(u) }
+          return
+        }
+        if e.modifierFlags.contains(.shift) {
+          if m.selection.contains(t.id) {
+            m.selection.subtract(m.expandGroups([t.id]))
+          } else {
+            m.selection.formUnion(m.expandGroups([t.id]))
+          }
+          return
+        }
+        if !m.selection.contains(t.id) { m.selection = m.expandGroups([t.id]) }
+        moving = m.selected
+        hull = SelectionBox(moving, m.scale)
+      } else {
+        m.selection = []
+        marquee = CGRect(origin: p, size: .zero)
+      }
+    case .text:
+      if let t = hit(p), t.kind == .text {
+        m.write(at: p, old: t)
+        m.wordCaret(at: p, item: t, word: false)
+      } else {
+        m.write(at: p)
+      }
+    case .erase: erase(p)
+    case .laser: laser = p
+    case .frame: m.insert(Item(kind: .frame, box: CGRect(origin: p, size: a4)))
+    case .triangle, .square, .pentagon, .hexagon:
+      draft = Polygons.outline(m.tool.sides!, p, p, m.ink)
+    case .pen, .marker, .felt, .line, .arrow, .rect, .oval:
+      var style = m.ink
+      if m.tool == .marker { style.width *= 5 }
+      if m.tool == .felt { style.width *= 2.5 }
+      draft = Item(kind: m.tool, box: CGRect(origin: p, size: .zero), ink: style, points: [p])
+      if m.pressure && m.tool == .pen && e.subtype == .tabletPoint {
+        draft?.tiltWidths = [inputStrength(e)]
+      }
+    default: break
+    }
+    needsDisplay = true
+  }
+  func dragRect(_ p: CGPoint) -> CGRect {
+    CGRect(
+      x: min(p.x, start.x), y: min(p.y, start.y), width: abs(p.x - start.x),
+      height: abs(p.y - start.y))
+  }
+  override func mouseDragged(with e: NSEvent) {
+    shift = e.modifierFlags.contains(.shift)
+    let pos = local(e)
+    let p = world(pos)
+    if panning {
+      m.offset = CGPoint(x: m.offset.x + pos.x - last.x, y: m.offset.y + pos.y - last.y)
+      last = pos
+      return
+    }
+    if !lasso.isEmpty { lasso.append(p) }
+    if gap != nil { gap = p }
+    if !moving.isEmpty { last = pos }
+    if laser != nil {
+      laser = p
+    } else if marquee != nil {
+      marquee = dragRect(p)
+    } else if draft != nil {
+      if let n = m.tool.sides {
+        draft = Polygons.outline(n, start, p, m.ink)
+      } else if draft!.isStroke {
+        draft!.points.append(p)
+        draft?.tiltWidths?.append(inputStrength(e))
+      } else if [.line, .arrow].contains(draft!.kind) {
+        draft!.points = [start, p]
+      } else {
+        draft!.box = dragRect(p)
+      }
+    } else if m.tool == .erase {
+      erase(p)
+    }
+    needsDisplay = true
+  }
+  override func mouseUp(with e: NSEvent) {
+    defer {
+      hull = nil
+      grip = .move
+      gap = nil
+      lasso = []
+      panning = false
+      laser = nil
+      marquee = nil
+      moving = []
+      draft = nil
+      erasing = false
+      resizing = false
+      needsDisplay = true
+    }
+    if panning { return }
+    let p = world(local(e))
+    if !lasso.isEmpty {
+      let path = CGMutablePath()
+      path.addLines(between: lasso)
+      path.closeSubpath()
+      m.selection = Set(
+        m.page.items.filter { t in
+          guard m.page.visible(t) && !t.locked && (!m.privacy || !t.hidden) else { return false }
+          if t.isStroke {
+            return t.points.contains {
+              path.contains(
+                CGPoint(x: $0.x + t.box.minX, y: $0.y + t.box.minY).applying(t.transform))
+            }
+          }
+          return path.contains(CGPoint(x: t.box.midX, y: t.box.midY))
+        }.map { $0.id })
+      m.selection = m.expandGroups(m.selection)
+      m.tool = .select
+      return
+    }
+    if gap != nil {
+      let dy = p.y - start.y
+      m.edit { s in
+        for i in s.items.indices
+        where !s.items[i].locked && s.items[i].box.minY >= start.y
+          && (!m.privacy || !s.items[i].hidden)
+        { s.items[i].box.origin.y += dy }
+      }
+      m.tool = .select
+      return
+    }
+    if var t = draft {
+      if let n = m.tool.sides {
+        t = Polygons.outline(n, start, p, m.ink)
+      } else if t.isStroke || t.kind == .line || t.kind == .arrow {
+        t.points.append(p)
+        let strength = t.tiltWidths?.last ?? 1
+        t.tiltWidths?.append(strength)
+        t.finish()
+        if m.autoShapes && m.annotated == nil { t.recognizeShape() }
+      } else {
+        t.box = dragRect(p)
+        if min(t.box.width, t.box.height) < 1 { return }
+      }
+      if let media = m.annotated, t.isStroke {
+        let mark = media.localMark(t)
+        if CGRect(origin: .zero, size: media.box.size).intersects(mark.box) {
+          m.changeMedia(media.id) { obj in
+            var marks = obj.marks ?? [:]
+            marks[obj.index, default: []].append(mark)
+            obj.marks = marks
+          }
+        }
+        return
+      }
+      let placed = m.newItem(t)
+      m.edit { $0.items.append(placed) }
+    } else if let b = marquee, !b.isEmpty {
+      m.selection = Set(
+        m.page.items.filter {
+          m.page.visible($0) && !$0.locked && (!m.privacy || !$0.hidden) && b.intersects($0.bounds)
+        }.map { $0.id })
+      m.selection = m.expandGroups(m.selection)
+    } else if !moving.isEmpty, p != start {
+      m.edit { s in
+        for t in moving {
+          if let i = s.items.firstIndex(where: { $0.id == t.id }) { s.items[i] = target(t, p) }
+        }
+      }
+    }
+  }
+  override func scrollWheel(with e: NSEvent) {
+    if e.modifierFlags.contains(.command) {
+      m.zoom(exp(e.scrollingDeltaY * 0.015), at: local(e))
+    } else {
+      let f: CGFloat = e.hasPreciseScrollingDeltas ? 1 : 20
+      m.offset = CGPoint(
+        x: m.offset.x + e.scrollingDeltaX * f, y: m.offset.y + e.scrollingDeltaY * f)
+    }
+  }
+  override func magnify(with e: NSEvent) { m.zoom(max(0.1, 1 + e.magnification), at: local(e)) }
+  override func keyDown(with e: NSEvent) {
+    if e.modifierFlags.intersection([.command, .control, .option]).isEmpty, !m.selection.isEmpty,
+      (123...126).contains(e.keyCode)
+    {
+      let step = e.modifierFlags.contains(.shift) ? 10.0 : 1.0
+      switch e.keyCode {
+      case 123: m.nudge(-step, 0)
+      case 124: m.nudge(step, 0)
+      case 125: m.nudge(0, step)
+      default: m.nudge(0, -step)
+      }
+      return
+    }
+    switch e.keyCode {
+    case 49:
+      space = true
+      window?.invalidateCursorRects(for: self)
+    case 51, 117: if !m.selection.isEmpty { m.delete() }
+    case 53:
+      if m.annotated != nil {
+        m.endMarks()
+        return
+      }
+      if m.focusMode {
+        m.toggleFocus()
+        return
+      }
+      m.selection = []
+      m.tool = .select
+    default:
+      if let t = [
+        "b": Tool.pen, "e": .erase, "v": .select, "h": .hand, "t": .text, "m": .marker, "l": .laser,
+        "a": .lasso, "6": .hexagon,
+      ][e.charactersIgnoringModifiers ?? ""] {
+        m.tool = t
+      } else {
+        super.keyDown(with: e)
+      }
+    }
+  }
+  override func keyUp(with e: NSEvent) {
+    if e.keyCode == 49 {
+      space = false
+      window?.invalidateCursorRects(for: self)
+    }
+  }
+  override func resignFirstResponder() -> Bool {
+    space = false
+    return true
+  }
+  @objc func paste(_ sender: Any?) { m.paste() }
+  override func selectAll(_ sender: Any?) {
+    m.tool = .select
+    m.selection = Set(
+      m.page.items.filter { m.page.visible($0) && !$0.locked && (!m.privacy || !$0.hidden) }.map {
+        $0.id
+      })
+  }
+}

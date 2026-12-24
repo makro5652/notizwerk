@@ -1,0 +1,34 @@
+name: notizwerk
+services:
+  app:
+    image: ghcr.io/makro5652/notizwerk:${NOTIZWERK_TAG:-latest}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PUBLIC_ORIGIN: https://${DOMAIN:?Domain fehlt}
+      ADMIN_LOGIN: ${ADMIN_LOGIN:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    volumes:
+      - kurse:/data
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Domain fehlt}
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+      - config:/config
+volumes:
+  kurse: {}
+  tls: {}
+  config: {}
