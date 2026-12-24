@@ -4,15 +4,24 @@ import SwiftUI
 extension Desk {
   var ribbon: some View {
     VStack(spacing: 0) {
-      HStack(spacing: 18) {
+      HStack(spacing: 5) {
         ForEach(["Start", "Einfügen", "Zeichnen", "Ansicht"], id: \.self) { s in
           Button {
             m.finishInline()
             m.ribbon = s
           } label: {
-            Text(s).fontWeight(s == m.ribbon ? .bold : .regular).padding(.vertical, 7).overlay(
-              alignment: .bottom
-            ) { if s == m.ribbon { Capsule().fill(teal).frame(height: 3) } }
+            Label(
+              s,
+              systemImage: [
+                "Start": "house", "Einfügen": "plus.square", "Zeichnen": "pencil.tip",
+                "Ansicht": "rectangle.on.rectangle",
+              ][s] ?? "square"
+            )
+            .font(.system(size: 12.5, weight: .semibold))
+            .padding(.horizontal, 11).padding(.vertical, 7)
+            .foregroundStyle(s == m.ribbon ? teal : Color.secondary)
+            .background(s == m.ribbon ? teal.opacity(0.14) : Color.clear, in: Capsule())
+            .contentShape(Capsule())
           }.buttonStyle(.plain)
         }
         Spacer()
@@ -25,7 +34,7 @@ extension Desk {
           }
           layersMenu.disabled(m.editingInline)
         }
-      }.padding(.horizontal, 16).frame(height: 34)
+      }.padding(.horizontal, 12).frame(height: 44)
       Divider()
       if !m.tabs.isEmpty && !m.privacy {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -83,7 +92,7 @@ extension Desk {
           options
         }
       }
-    }
+    }.background(Color(nsColor: .controlBackgroundColor).opacity(0.65))
   }
   var layersMenu: some View {
     Menu {

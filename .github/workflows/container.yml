@@ -5,7 +5,7 @@ on:
     paths: ["Notizwerk-Server/**", ".github/workflows/container.yml"]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   packages: write
 concurrency:
   group: kursserver
@@ -39,13 +39,22 @@ jobs:
           image=ghcr.io/makro5652/notizwerk
           docker tag "$image:$GITHUB_SHA" "$image:latest"
           docker save "$image:latest" | gzip > "$RUNNER_TEMP/notizwerk-amd64.tar.gz"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: notizwerk-amd64
-          path: ${{ runner.temp }}/notizwerk-amd64.tar.gz
-          retention-days: 7
-          compression-level: 0
+      - name: Privates Server-Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="server-${GITHUB_SHA:0:12}"
+          cp compose.registry.yaml "$RUNNER_TEMP/compose.yaml"
+          cp Caddyfile "$RUNNER_TEMP/"
+          cp .env.example "$RUNNER_TEMP/env.example"
+          cd "$RUNNER_TEMP"
+          sha256sum notizwerk-amd64.tar.gz > SHA256SUMS
+          if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Notizwerk · Kursserver ${GITHUB_SHA:0:12}" --notes "Linux/AMD64 · Anweisungen für Hostinger stehen im README." notizwerk-amd64.tar.gz compose.yaml Caddyfile env.example SHA256SUMS
+          fi
       - name: GHCR veröffentlichen
+        id: registry
+        continue-on-error: true
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -54,3 +63,6 @@ jobs:
           docker push --platform linux/amd64 "$image:$GITHUB_SHA"
           docker tag "$image:$GITHUB_SHA" "$image:latest"
           docker push --platform linux/amd64 "$image:latest"
+      - name: Verfügbarkeit melden
+        if: steps.registry.outcome == 'failure'
+        run: echo "::warning::GHCR-Upload abgelehnt. Getestetes Serverarchiv aus dem privaten Release verwenden."

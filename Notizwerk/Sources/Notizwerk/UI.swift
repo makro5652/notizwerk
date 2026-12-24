@@ -2,7 +2,11 @@ import AVFoundation
 import PDFKit
 import SwiftUI
 
-let teal = Color(red: 0.02, green: 0.46, blue: 0.43)
+let teal = Color(
+  nsColor: NSColor(name: nil) { appearance in
+    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+      ? NSColor(hex: "AC9BFF") : NSColor(hex: "6447CE")
+  })
 @main struct Notizwerk: App {
   #if TEST_APP
     @StateObject var m = Board(
@@ -108,6 +112,7 @@ struct Desk: View {
   @ObservedObject var m: Board
   @StateObject var school = School()
   @State var courses = false
+  @State var jump = false
   @State var preview: PDFDocument?
   @State var stars = false
   @AppStorage("Seitenvorschau") var previews = true
@@ -151,7 +156,9 @@ struct Desk: View {
         }
       }
     }.background(Color(nsColor: .windowBackgroundColor))
+      .disabled(jump || courses || preview != nil)
       .overlay {
+        if jump { JumpPanel(items: jumps, show: $jump) }
         if courses {
           SchoolView(m: m, school: school, show: $courses).background(
             Color(nsColor: .windowBackgroundColor))
@@ -199,16 +206,36 @@ struct Desk: View {
     }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
   }
   var top: some View {
-    HStack(spacing: 13) {
+    HStack(spacing: 10) {
       icon("sidebar.left", "Seitenleiste") { m.showSide.toggle() }
-      Image(systemName: "square.and.pencil").font(.title2).foregroundStyle(teal)
+      Mark()
       Text("Notizwerk").font(.system(size: 17, weight: .bold, design: .rounded))
       Divider().frame(height: 20)
       if !m.privacy {
-        Button(m.page.name) { rename() }.buttonStyle(.plain).font(.headline).lineLimit(1)
+        Button {
+          rename()
+        } label: {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(m.page.book).font(.caption).foregroundStyle(.secondary)
+            Text(m.page.name).font(.headline)
+          }.lineLimit(1).truncationMode(.tail)
+        }.buttonStyle(.plain).help("Seite umbenennen")
       }
       Spacer()
       if !m.privacy {
+        Button {
+          m.finishInline()
+          jump = true
+        } label: {
+          HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+            Text("Suche")
+            Text("⇧⌘K").font(.caption.bold()).foregroundStyle(.secondary)
+          }
+          .padding(.horizontal, 12).frame(height: 31).background(
+            .white.opacity(0.10), in: Capsule()
+          ).overlay(Capsule().stroke(.white.opacity(0.14)))
+        }.buttonStyle(.plain).keyboardShortcut("k",modifiers:[.command,.shift]).help("Seiten und Befehle finden")
         Button {
           m.finishInline()
           courses = true
@@ -264,7 +291,15 @@ struct Desk: View {
       } label: {
         Label("Export", systemImage: "square.and.arrow.up")
       }.fixedSize().controlSize(.large)
-    }.padding(.horizontal, 16).frame(height: 52)
+    }.padding(.horizontal, 16).frame(height: 60)
+      .background(
+        LinearGradient(
+          colors: [
+            Color(nsColor: NSColor(hex: "101429")), Color(nsColor: NSColor(hex: "28224B")),
+            Color(nsColor: NSColor(hex: "161E36")),
+          ], startPoint: .leading, endPoint: .trailing)
+      )
+      .environment(\.colorScheme, .dark)
   }
   func rename() { m.prompt("Seite umbenennen", m.page.name) { s in m.edit { $0.name = s } } }
   var side: some View {
@@ -280,13 +315,14 @@ struct Desk: View {
         }
       }
       HStack {
-        Text("NOTIZHEFTE").font(.caption.bold()).foregroundStyle(.secondary)
+        Text("NOTIZHEFTE").tracking(1.5).font(.caption.bold()).foregroundStyle(.secondary)
         Spacer()
         icon("folder.badge.plus", "Neues Heft") {
           m.prompt("Neues Heft") { s in m.add(Sheet(book: s)) }
         }
       }
       libraryList
+      Divider()
       Button {
         m.study = true
       } label: {
@@ -308,8 +344,11 @@ struct Desk: View {
         }
       } label: {
         Label("Neue Seite", systemImage: "plus")
-      }.controlSize(.large)
-    }.padding(14).background(Color(nsColor: .controlBackgroundColor).opacity(0.65))
+      }.controlSize(.large).buttonStyle(.borderedProminent).tint(teal)
+    }.padding(14).background(
+      LinearGradient(
+        colors: [teal.opacity(0.095), teal.opacity(0.02), Color.mint.opacity(0.055)],
+        startPoint: .topLeading, endPoint: .bottomTrailing))
   }
   var tools: some View {
     ScrollView(.horizontal, showsIndicators: false) {

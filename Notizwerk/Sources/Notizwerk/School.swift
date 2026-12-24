@@ -227,7 +227,9 @@ struct SchoolView: View {
       Divider()
       if school.user.isEmpty {
         VStack(alignment: .leading, spacing: 14) {
-          Text("Mit Schulserver verbinden").font(.title2)
+          Label("KURSZUGANG", systemImage: "network").font(.caption.bold()).tracking(1.5)
+            .foregroundStyle(Color.accentColor)
+          Text("Mit Schulserver verbinden").font(.title.bold())
           TextField("https://kurse.beispiel.de", text: $school.server)
           TextField("Benutzername", text: $login)
           SecureField("Passwort", text: $password)
@@ -250,8 +252,15 @@ struct SchoolView: View {
           Text(
             "Konten, Klassen und Rückmeldungen verwaltest du im Browser. Lokal gespeicherte Hefte bleiben auch nach dem Abmelden auf diesem Mac."
           ).foregroundStyle(.secondary)
-        }.textFieldStyle(.roundedBorder).frame(width: 420).frame(
-          maxWidth: .infinity, maxHeight: .infinity)
+        }.textFieldStyle(.roundedBorder).controlSize(.large).padding(32).frame(width: 454)
+          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+          .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.accentColor.opacity(0.2)))
+          .shadow(color: Color.indigo.opacity(0.14), radius: 24, y: 12).frame(
+            maxWidth: .infinity, maxHeight: .infinity
+          ).background(
+            RadialGradient(
+              colors: [Color.indigo.opacity(0.2), Color.clear], center: .center, startRadius: 40,
+              endRadius: 520))
       } else {
         HStack(alignment: .top, spacing: 22) {
           ScrollView {
@@ -290,7 +299,8 @@ struct SchoolView: View {
                 Link("Im Browser verwalten ↗", destination: url)
               }
             }.frame(maxWidth: .infinity, alignment: .leading)
-          }.frame(width: 220)
+          }.padding(14).frame(width: 236).background(
+            Color.accentColor.opacity(0.065), in: RoundedRectangle(cornerRadius: 16))
           Divider()
           ScrollView {
             VStack(alignment: .leading, spacing: 14) {
