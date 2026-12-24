@@ -85,7 +85,7 @@ const art =
   '<img class="art" src="/aqua/notebook.svg" alt=""><img class="art modernMark" src="/aqua/modern.svg" alt="">';
 const design = $("#design");
 function applyDesign(value) {
-  const kind = ["classic","revu"].includes(value) ? value : "modern";
+  const kind = ["classic", "revu"].includes(value) ? value : "modern";
   document.documentElement.dataset.design = kind;
   design.value = kind;
   const file = kind === "classic" ? "/aqua/notebook.svg" : "/aqua/modern.svg";
@@ -159,6 +159,7 @@ const form = (action, body, label) =>
   `<form data-form="${action}">${body}<button type="submit">${label}</button></form>`;
 let user,
   staff,
+  pupil = "",
   cid,
   sid,
   course,
@@ -245,6 +246,7 @@ function password() {
 async function start(v) {
   user = v.user;
   staff = user.role !== "student";
+  pupil = "";
   cid = sid = null;
   nav.innerHTML =
     `<span class="profile">${esc(user.name)}</span>` +
@@ -284,10 +286,19 @@ async function home(keep = false) {
   document.body.dataset.page = "home";
   const { courses } = await api("courses");
   cid = courses.find((c) => c.id === cid)?.id || courses[0]?.id;
-  if (cid) course = await api("course", { course: cid });
+  course = cid ? await api("course", { course: cid }) : null;
   if (staff && cid) users = (await api("users")).users;
   const sections = cid ? course.sections : [];
-  sid = sections.find((s) => s.id === sid)?.id || sections[0]?.id;
+  if (!course?.members.some((m) => m.id === pupil)) pupil = "";
+  sid =
+    sections.find((s) => s.id === sid)?.id ||
+    (cid &&
+      (course?.jobs[0]?.section ||
+        course?.live[0]?.section ||
+        course?.materials[0]?.section)) ||
+    sections[0]?.id;
+  const students =
+    staff && cid ? course.members.filter((m) => m.role === "student") : [];
   const roster = () =>
     users
       .filter((u) => u.role !== "admin" && u.id !== course.course.owner)
@@ -313,7 +324,7 @@ async function home(keep = false) {
       })
       .join("");
   main.innerHTML = `<div class="grid"><aside><h2>Kursnotizbücher</h2>${courses.map((c) => btn(c.title, "course", c.id, c.id === cid ? "active" : "")).join("")}${staff ? form("createCourse", field("title", "Neuer Kurs"), "+ Kurs anlegen") : ""}
- ${cid ? "<hr><h3>Abschnitte</h3>" + sections.map((s) => btn(s.title, "section", s.id, s.id === sid ? "active" : "")).join("") + (staff ? form("section", field("title", "Neuer Abschnitt"), "+ Abschnitt") : "") : ""}</aside><section>${
+ ${cid ? "<hr><h3>Abschnitte</h3>" + sections.map((s) => btn(s.title, "section", s.id, s.id === sid ? "active" : "")).join("") + (staff ? form("section", field("title", "Neuer Abschnitt"), "+ Abschnitt") : "") : ""}${staff && cid ? "<hr><h3>Schülerhefte · " + students.length + "</h3>" + btn("Kursübersicht", "pupil", "", !pupil ? "active" : "") + students.map((m) => btn(m.name + " · " + course.jobs.filter((j) => j.student === m.id).length, "pupil", m.id, pupil === m.id ? "active" : "")).join("") : ""}</aside><section>${
    cid
      ? `<div class="row banner"><div class="grow"><div class="eyebrow">KURSNOTIZBUCH</div><h1>${esc(course.course.title)}</h1></div>${btn("Aktualisieren", "home")}</div>
  ${staff ? "<details " + (keep ? "open" : "") + "><summary>Klasse verwalten · " + course.members.length + " zugewiesen</summary>" + (roster() || "Zuerst Nutzer in der Administration anlegen.") + "</details>" : ""}
@@ -328,14 +339,37 @@ async function home(keep = false) {
   if (last) filterList(last, "Arbeitsstände durchsuchen");
 }
 function sectionHTML() {
-  const jobs = course.jobs.filter((j) => j.section === sid),
+  const jobs = course.jobs.filter((j) =>
+      pupil ? j.student === pupil : j.section === sid,
+    ),
     materials = course.materials.filter((m) => m.section === sid);
   return (
-    "<h2>" +
-    esc(course.sections.find((s) => s.id === sid).title) +
-    "</h2>" +
-    (staff
-      ? `
+    (pupil
+      ? "<h2>Heft von " +
+        esc(course.members.find((m) => m.id === pupil).name) +
+        "</h2>" +
+        btn("Zur Kursübersicht", "pupil")
+      : "<h2>" +
+        esc(course.sections.find((s) => s.id === sid).title) +
+        "</h2>" +
+        (course.live.some((p) => p.section === sid)
+          ? "<article><h2>Geteilte Kursseiten</h2>" +
+            course.live
+              .filter((p) => p.section === sid)
+              .map(
+                (p) =>
+                  '<div class="row line"><span class="grow">' +
+                  esc(p.title) +
+                  "</span>" +
+                  btn("Lesen", "readPage", p.id) +
+                  (staff ? btn("Freigabe beenden", "unlinkPage", p.id) : "") +
+                  "</div>",
+              )
+              .join("") +
+            "</article>"
+          : "") +
+        (staff
+          ? `
  <details><summary>＋ Arbeitsblatt erstellen</summary>${form("publish", field("title", "Titel") + '<textarea name="body" placeholder="Arbeitsauftrag (optional)"></textarea><label>PDF oder Bild <input type="file" name="asset" accept="application/pdf,image/*"></label>', "Als Material speichern")}</details>
  ${
    materials.length
@@ -352,23 +386,39 @@ function sectionHTML() {
              "</label>",
          )
          .join("")}</details>
- ${materials.map((m) => '<div class="row line"><span class="grow">' + esc(m.title) + "</span>" + btn("Ansehen", "material", m.id) + btn("Verteilen", "distribute", m.id) + "</div>").join("")}<div class="row">${btn("Gesamten Abschnitt verteilen", "distribute", "", "primary")}</div></article>`
+ ${materials.map((m) => '<div class="row line"><span class="grow">' + esc(m.title) + "</span>" + btn("Ansehen", "material", m.id) + btn(m.shared ? "Freigabe beenden" : "Zum Lesen teilen", "share", m.id, m.shared ? "active" : "") + btn("Verteilen", "distribute", m.id) + "</div>").join("")}<div class="row">${btn("Gesamten Abschnitt verteilen", "distribute", "", "primary")}</div></article>`
      : ""
  }`
-      : "") +
+          : (materials.length
+              ? "<article><h2>Material zum Lesen</h2>" +
+                materials
+                  .map(
+                    (m) =>
+                      '<div class="row line"><span class="grow">' +
+                      esc(m.title) +
+                      "</span>" +
+                      btn("Lesen", "material", m.id) +
+                      "</div>",
+                  )
+                  .join("") +
+                "</article>"
+              : "") +
+            "<details><summary>＋ Eigene Seite im Schülerheft</summary><p>Du und deine Lehrkräfte können die Seite und alle gespeicherten Entwürfe sehen.</p>" +
+            form("note", field("title", "Seitentitel"), "Seite anlegen") +
+            "</details>")) +
     "<article><h2>" +
     (staff
-      ? "Arbeitsstände · " +
+      ? (pupil ? "Alle Abschnitte · " : "Arbeitsstände · ") +
         jobs.filter((j) => j.state === "submitted").length +
         " abgegeben"
-      : "Meine Aufgaben") +
+      : "Mein Heft") +
     "</h2>" +
     (jobs
       .map(
         (j) =>
-          `<div class="row line"><div class="grow"><strong>${esc(j.title)}</strong>${staff ? " · " + esc(j.name) + " (" + esc(j.login) + ")" : ""}<br><small>${new Date(j.updated * 1000).toLocaleString("de-DE")}</small></div><span class="tag ${j.state}">${states[j.state]}</span>${btn("Öffnen", "job", j.id)}</div>`,
+          `<div class="row line"><div class="grow">${pupil ? esc(course.sections.find((s) => s.id === j.section)?.title) + " · " : ""}<strong>${j.note ? "Eigene Seite · " : ""}${esc(j.title)}</strong>${staff ? " · " + esc(j.name) + " (" + esc(j.login) + ")" : ""}<br><small>${new Date(j.updated * 1000).toLocaleString("de-DE")}</small></div><span class="tag ${j.state}">${states[j.state]}</span>${btn("Öffnen", "job", j.id)}</div>`,
       )
-      .join("") || "Noch keine Arbeitsblätter verteilt.") +
+      .join("") || "Noch keine Seiten in diesem Bereich.") +
     "</article>"
   );
 }
@@ -606,6 +656,9 @@ async function openPage(data) {
   let zoom = 100;
   editor = {
     saving: () => saving,
+    liveId: data.liveId,
+    revision: data.rev,
+    watching: staff && job && !review ? job : null,
     async action(a) {
       if (a === "next" || a === "prev")
         return show(index + (a === "next" ? 1 : -1));
@@ -655,6 +708,7 @@ async function openPage(data) {
       }
     },
   };
+  if (!job) ans.closest("label").hidden = true;
   await show(0);
 }
 document.onsubmit = (e) => {
@@ -664,6 +718,10 @@ document.onsubmit = (e) => {
     d = Object.fromEntries(new FormData(f));
   run(async () => {
     if (["login", "password"].includes(op)) return start(await api(op, d));
+    if (op === "note") {
+      const { id } = await api("note", { section: sid, title: d.title });
+      return openPage(await api("job", { id }));
+    }
     if (op === "publish") return publish(d);
     if (op === "createUser" || op === "reset") {
       await api(op, { ...d, user: f.dataset.id });
@@ -672,6 +730,7 @@ document.onsubmit = (e) => {
       return;
     }
     const v = await api(op, { ...d, course: cid });
+    pupil = "";
     if (op === "createCourse") cid = v.id;
     else sid = v.id;
     await home();
@@ -696,6 +755,26 @@ document.onclick = (e) => {
       return home();
     }
     if (editor) return editor.action(a);
+    if (a === "course" || a === "section") pupil = "";
+    if (a === "pupil") pupil = id;
+    if (a === "readPage")
+      return openPage({ ...(await api(a, { section: sid, id })), liveId: id });
+    if (a === "share") {
+      const shared = !course.materials.find((m) => m.id === id).shared;
+      if (
+        shared &&
+        !confirm(
+          "Dieses Material für alle aktuellen und zukünftigen Kursmitglieder lesbar machen?",
+        )
+      )
+        return;
+      await api(a, { section: sid, material: id, shared });
+    }
+    if (a === "unlinkPage") {
+      if (!confirm("Freigabe dieser Seite für den gesamten Kurs beenden?"))
+        return;
+      await api(a, { section: sid, id });
+    }
     if (a === "course") cid = id;
     if (a === "section") sid = id;
     if (a === "disable") {
@@ -768,3 +847,70 @@ run(async () => {
   }
   await start(v);
 });
+
+// Refresh read-only views. Never replace forms, drawings or a pending submission.
+let checking = false;
+setInterval(async () => {
+  if (
+    checking ||
+    locked ||
+    dirty ||
+    document.hidden ||
+    !user ||
+    !cid ||
+    !course
+  )
+    return;
+  const current = editor,
+    before = course;
+  const idle = () =>
+    !locked &&
+    !dirty &&
+    current === editor &&
+    before === course &&
+    (current
+      ? current.liveId || current.watching
+      : document.body.dataset.page === "home" &&
+        !main.querySelector(
+          "details[open], input:focus, textarea:focus, input:checked",
+        ) &&
+        ![...main.querySelectorAll("input,textarea")].some(
+          (el) => el.value && el.type !== "checkbox",
+        ));
+  if (!idle()) return;
+  checking = true;
+  try {
+    const next = await api("course", { course: cid });
+    if (!idle()) return;
+    if (!current) {
+      if (JSON.stringify(next) !== JSON.stringify(before))
+        await run(() => home());
+    } else {
+      const item = current.liveId
+        ? next.live.find((p) => p.id === current.liveId)
+        : next.jobs.find((j) => j.id === current.watching.id);
+      if (!item) {
+        await run(async () => {
+          leave();
+          await home();
+        });
+        return;
+      }
+      if (
+        item.rev !== (current.liveId ? current.revision : current.watching.rev)
+      ) {
+        const data = current.liveId
+          ? {
+              ...(await api("readPage", { section: sid, id: item.id })),
+              liveId: item.id,
+            }
+          : await api("job", { id: item.id });
+        if (idle()) await run(() => openPage(data));
+      }
+    }
+  } catch (e) {
+    if (idle()) msg("Synchronisierung pausiert · " + e.message);
+  } finally {
+    checking = false;
+  }
+}, 12000);

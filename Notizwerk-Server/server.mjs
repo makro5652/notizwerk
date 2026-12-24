@@ -137,6 +137,11 @@ export async function app({
  CREATE TABLE IF NOT EXISTS sections(id TEXT PRIMARY KEY,course TEXT REFERENCES courses(id),title TEXT,UNIQUE(course,title));
  CREATE TABLE IF NOT EXISTS materials(id TEXT PRIMARY KEY,section TEXT REFERENCES sections(id),title TEXT,pages TEXT,created INTEGER);
  CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,material TEXT REFERENCES materials(id),student TEXT REFERENCES users(id),state TEXT,rev INTEGER,updated INTEGER,content TEXT,feedback TEXT,UNIQUE(material,student));
+ CREATE TABLE IF NOT EXISTS shared_materials(material TEXT PRIMARY KEY REFERENCES materials(id));
+ CREATE TABLE IF NOT EXISTS notebook_notes(material TEXT PRIMARY KEY REFERENCES materials(id));
+ CREATE TABLE IF NOT EXISTS live_pages(id TEXT PRIMARY KEY,section TEXT REFERENCES sections(id),author TEXT REFERENCES users(id),title TEXT,pages TEXT,rev INTEGER,updated INTEGER);
+ CREATE INDEX IF NOT EXISTS live_section ON live_pages(section);
+ INSERT INTO sections SELECT lower(hex(randomblob(16))),c.id,'Allgemein' FROM courses c WHERE NOT EXISTS (SELECT 1 FROM sections WHERE course=c.id);
  CREATE INDEX IF NOT EXISTS studentjobs ON jobs(student);
 
  `);
@@ -206,7 +211,7 @@ export async function app({
     return { user: publicUser(u) };
   }
   const jobsSQL =
-    "select j.id,j.material,j.student,j.state,j.rev,j.updated,u.name,u.login,m.title,s.course,m.section from jobs j join users u on u.id=j.student join materials m on m.id=j.material join sections s on s.id=m.section join members mm on mm.user=j.student and mm.course=s.course";
+    "select j.id,j.material,j.student,j.state,j.rev,j.updated,exists(select 1 from notebook_notes where material=j.material) as note,u.name,u.login,m.title,s.course,m.section from jobs j join users u on u.id=j.student join materials m on m.id=j.material join sections s on s.id=m.section join members mm on mm.user=j.student and mm.course=s.course";
   async function route(a, req, res) {
     const op = a.op;
     if (op === "login") {
@@ -355,7 +360,10 @@ export async function app({
     if (op === "createCourse") {
       requireValue(staff);
       const id = uid();
-      run("insert into courses values(?,?,?)", id, str(a.title), me.id);
+      atomic(() => {
+        run("insert into courses values(?,?,?)", id, str(a.title), me.id);
+        run("insert into sections values(?,?,?)", uid(), id, "Allgemein");
+      });
       return { id };
     }
     if (op === "course" || op === "member" || op === "section") {
@@ -394,12 +402,18 @@ export async function app({
         "select id,title from sections where course=? order by rowid",
         c.id,
       );
-      const materials = staff
-        ? all(
-            "select m.id,m.title,m.section,m.created from materials m join sections s on m.section=s.id where s.course=? order by m.rowid",
-            c.id,
-          )
-        : [];
+      const materials = all(
+        `select m.id,m.title,m.section,m.created,sm.material is not null as shared
+         from materials m join sections s on m.section=s.id left join shared_materials sm on sm.material=m.id
+         where s.course=? and (?=1 or sm.material is not null)
+         and m.id not in (select material from notebook_notes) order by m.rowid`,
+        c.id,
+        Number(staff),
+      );
+      const live = all(
+        "select p.id,p.title,p.section,p.rev,p.updated,p.author from live_pages p join sections s on s.id=p.section where s.course=? order by p.rowid",
+        c.id,
+      );
       const jobs = all(
         jobsSQL + " where s.course=? and (?=1 or j.student=?) order by j.rowid",
         c.id,
@@ -408,17 +422,139 @@ export async function app({
       );
       return {
         course: c,
-        sections: staff
-          ? sections
-          : sections.filter((s) => jobs.some((j) => j.section === s.id)),
+        sections,
+        live,
         members: roster,
         materials,
         jobs,
       };
     }
-    if (op === "publish" || op === "distribute" || op === "material") {
+    if (
+      [
+        "publish",
+        "material",
+        "distribute",
+        "share",
+        "note",
+        "linkPage",
+        "readPage",
+        "unlinkPage",
+      ].includes(op)
+    ) {
       const section = get("select * from sections where id=?", a.section);
-      requireValue(staff && section && manage(section.course));
+      requireValue(
+        section && (manage(section.course) || member(section.course, me.id)),
+      );
+      if (op === "note") {
+        requireValue(!staff);
+        const title = str(a.title),
+          material = uid(),
+          id = uid();
+        return atomic(() => {
+          run(
+            "insert into materials values(?,?,?,?,?)",
+            material,
+            section.id,
+            title,
+            JSON.stringify(pageList([{ title }])),
+            now(),
+          );
+          run("insert into notebook_notes values(?)", material);
+          run(
+            "insert into jobs values(?,?,?,'open',0,?,null,'')",
+            id,
+            material,
+            me.id,
+            now(),
+          );
+          return { id };
+        });
+      }
+      if (op === "readPage") {
+        const page = get(
+          "select * from live_pages where id=? and section=?",
+          a.id,
+          section.id,
+        );
+        requireValue(page);
+        return {
+          title: page.title,
+          pages: JSON.parse(page.pages),
+          rev: page.rev,
+        };
+      }
+      if (op === "material") {
+        const mat = get(
+          `select * from materials where id=? and section=?
+          and id not in (select material from notebook_notes)
+          and (?=1 or id in (select material from shared_materials))`,
+          a.material,
+          section.id,
+          Number(staff),
+        );
+        requireValue(mat);
+        return { title: mat.title, pages: JSON.parse(mat.pages) };
+      }
+      requireValue(staff && manage(section.course));
+      if (op === "linkPage" || op === "unlinkPage") {
+        if (op === "unlinkPage") {
+          requireValue(
+            run(
+              "delete from live_pages where id=? and section=?",
+              a.id,
+              section.id,
+            ).changes,
+          );
+          return {};
+        }
+        const title = str(a.title),
+          pages = JSON.stringify(pageList(a.pages));
+        if (!a.id) {
+          const id = uid();
+          run(
+            "insert into live_pages values(?,?,?,?,?,1,?)",
+            id,
+            section.id,
+            me.id,
+            title,
+            pages,
+            now(),
+          );
+          return { id, rev: 1 };
+        }
+        requireValue(
+          run(
+            "update live_pages set title=?,pages=?,rev=rev+1,updated=? where id=? and section=? and author=? and rev=?",
+            title,
+            pages,
+            now(),
+            a.id,
+            section.id,
+            me.id,
+            a.rev,
+          ).changes,
+          "Freigabe beendet oder neuerer Stand vorhanden.",
+          409,
+        );
+        return { id: a.id, rev: a.rev + 1 };
+      }
+      if (op === "share") {
+        requireValue(
+          typeof a.shared === "boolean" &&
+            get(
+              "select 1 from materials where id=? and section=? and id not in (select material from notebook_notes)",
+              a.material,
+              section.id,
+            ),
+        );
+        run(
+          a.shared
+            ? "insert or ignore into shared_materials values(?)"
+            : "delete from shared_materials where material=?",
+          a.material,
+        );
+        return {};
+      }
       if (op === "publish") {
         const id = uid(),
           pages = pageList(a.pages);
@@ -432,17 +568,8 @@ export async function app({
         );
         return { id };
       }
-      if (op === "material") {
-        const mat = get(
-          "select * from materials where id=? and section=?",
-          a.material,
-          section.id,
-        );
-        requireValue(mat);
-        return { title: mat.title, pages: JSON.parse(mat.pages) };
-      }
       const materials = all(
-        "select id from materials where section=? and (? is null or id=?)",
+        "select id from materials where section=? and id not in (select material from notebook_notes) and (? is null or id=?)",
         section.id,
         a.material ?? null,
         a.material ?? null,

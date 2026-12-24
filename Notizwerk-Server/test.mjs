@@ -93,6 +93,28 @@ test("Klassenbuch mit getrennten Konten und Neustart", async (t) => {
     teacher("publish", { section, title, pages: [{ title, body: "Zeichne" }] });
   const material = (await publish("Ethan")).id;
   await publish("Butan");
+  assert.equal((await a("course", { course })).sections[0].title, "Allgemein");
+  const args = { section, material };
+  await a("material", args, 403);
+  await a("share", { ...args, shared: true }, 403);
+  await teacher("share", { ...args, shared: true });
+  assert.equal((await a("material", args)).title, "Ethan");
+  assert.equal((await b("course", { course })).materials.length, 1);
+  await teacher("share", { ...args, shared: false });
+  await a("material", args, 403);
+  const page = {
+    section,
+    title: "Tafel",
+    pages: [{ title: "Tafel", body: "1" }],
+  };
+  const link = await teacher("linkPage", page);
+  await teacher("linkPage", { ...page, ...link, title: "Tafel 2" });
+  await teacher("linkPage", { ...page, ...link }, 409);
+  await a("linkPage", page, 403);
+  await other("readPage", { section, ...link }, 403);
+  assert.equal((await a("readPage", { section, ...link })).title, "Tafel 2");
+  await teacher("unlinkPage", { section, ...link });
+  await a("readPage", { section, ...link }, 403);
   assert.equal(
     (await teacher("distribute", { section, students: [anna], material }))
       .count,
@@ -133,7 +155,20 @@ test("Klassenbuch mit getrennten Konten und Neustart", async (t) => {
   await teacher("review", review);
   await a("save", { ...save, rev: 3, submit: true });
   await teacher("review", { ...review, rev: 4, state: "reviewed" });
+  const note = await a("note", { section, title: "Meine Seite", student: ben });
+  const own = (await teacher("job", note)).job;
+  assert.equal(own.student, anna);
+  assert.equal(own.note, 1);
+  await b("job", note, 403);
+  await teacher(
+    "share",
+    { section, material: own.material, shared: true },
+    403,
+  );
+  assert.equal((await teacher("distribute", { section })).count, 0);
+  assert.equal((await teacher("course", { course })).materials.length, 2);
   await teacher("member", { course, user: anna, add: false });
+  await a("note", { section, title: "Entfernt" }, 403);
   await a("job", { id: j }, 403);
   await teacher("member", { course, user: anna, add: true });
   await admin("disable", { user: ben, disabled: true });
