@@ -29,17 +29,28 @@ jobs:
       - name: Image bauen und testen
         run: |
           image="ghcr.io/makro5652/notizwerk"
-          docker build --label org.opencontainers.image.source=https://github.com/makro5652/notizwerk -t "$image:$GITHUB_SHA" .
+          docker build --provenance=false --platform linux/amd64 --label org.opencontainers.image.source=https://github.com/makro5652/notizwerk -t "$image:$GITHUB_SHA" .
           docker run -d --name pilot --read-only -v /data -p 127.0.0.1:18080:8080 -e PUBLIC_ORIGIN=https://kurse.example.org -e ADMIN_PASSWORD="$(openssl rand -hex 24)" "$image:$GITHUB_SHA"
           trap 'docker logs pilot; docker rm -fv pilot' EXIT
           curl --retry 10 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:18080/health
           curl -fsS http://127.0.0.1:18080/pdf.mjs >/dev/null
+      - name: Docker-Archiv erstellen
+        run: |
+          image=ghcr.io/makro5652/notizwerk
+          docker tag "$image:$GITHUB_SHA" "$image:latest"
+          docker save "$image:latest" | gzip > "$RUNNER_TEMP/notizwerk-amd64.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notizwerk-amd64
+          path: ${{ runner.temp }}/notizwerk-amd64.tar.gz
+          retention-days: 7
+          compression-level: 0
       - name: GHCR veröffentlichen
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           image="ghcr.io/makro5652/notizwerk"
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$image:$GITHUB_SHA"
+          docker push --platform linux/amd64 "$image:$GITHUB_SHA"
           docker tag "$image:$GITHUB_SHA" "$image:latest"
-          docker push "$image:latest"
+          docker push --platform linux/amd64 "$image:latest"
