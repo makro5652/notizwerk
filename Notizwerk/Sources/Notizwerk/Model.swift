@@ -177,7 +177,12 @@ struct Sheet: Identifiable, Codable, Equatable {
     }
   }
 }
+struct PageShare: Codable, Equatable {
+  var account: String, course: String, section: String, remote: String, rev: Int, signature: String
+}
 struct Library: Codable, Equatable {
+  var autoDrafts: [String: String]?
+  var courseBooks: [String: String]?, sharedPages: [String: PageShare]?
   var colors: [String: String]?, cards: [Card]?
   var trash: [Sheet]?, versions: [Sheet]?, templates: [Sheet]?
   var pages = [Sheet(name: "Meine erste Tafel")], presets = [String: Ink]()

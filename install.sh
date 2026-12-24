@@ -51,7 +51,7 @@ read -rsp "Passwort wiederholen › " repeat
 printf '\n'
 [[ "$secret" == "$repeat" && ${#secret} -ge 12 && ${#secret} -le 128 && $secret != *CHANGE_ME* ]] || fail "Passwörter prüfen."
 unset repeat
-release=https://github.com/makro5652/notizwerk/releases/download/server-9563e6dd80eb
+release=https://github.com/makro5652/notizwerk/releases/download/server-187ee1ca342b
 mkdir -p /opt
 tmp=$(mktemp -d /opt/.notizwerk.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -61,7 +61,7 @@ for f in Caddyfile compose.yaml notizwerk-amd64.tar.gz; do
   curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$release/$f" -o "$f"
 done
 sha256sum -c - <<'CHECK'
-1bb48359d6e839b557ef307b00b04d419cbc49ee7e818941f998d64428c69e65  notizwerk-amd64.tar.gz
+ee879c52999d6098ddca6d7af10b25e19f58627e6de65549594ef57f563735e2  notizwerk-amd64.tar.gz
 828867bde5d67c00b22b381333bfff87cf28b32ce83a81d6021a28c32ab939cd  Caddyfile
 6e21b430278c88ed5821a86126b10eb1ced6ca25dc83942c6b6cf76a4dfa5333  compose.yaml
 CHECK

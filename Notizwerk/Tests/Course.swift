@@ -13,7 +13,54 @@ import AppKit
     let c = try await client.call("createCourse", ["title": "Chemie"]).text("id")
     let s = try await client.call("section", ["course": c, "title": "Ringe"]).text("id")
     try await client.refresh()
-    precondition(client.cid == c && client.sid == s)
+    precondition(client.cid == c && client.detail.rows("sections").count == 2)
+    client.sid = s
+    client.board = m
+    try await client.refresh()
+    try await client.refresh()
+    precondition(m.lib.pages.count == 2)
+    guard let name = client.book(m, c) else { fatalError("Kursheft fehlt") }
+    m.openBook(name)
+    try await client.sharePage(m, page: m.page)
+    try await client.sync(m)
+    precondition(client.detail.rows("live").count == 1)
+    let id = client.detail.rows("live")[0].text("id")
+    m.page.name = "Tafelbild"
+    try await client.sync(m)
+    try await client.sync(m)
+    let remote = try await client.call("readPage", ["section": s, "id": id])
+    precondition(remote.text("title") == "Tafelbild" && remote["rev"] as? Int == 2)
+    let doc = try client.preview(remote)
+    precondition(doc.pageCount == 1)
+    _ = try await client.call("unlinkPage", ["section": s, "id": id])
+    try await client.sync(m)
+    precondition(m.lib.sharedPages?.isEmpty == true)
+    let pass = UUID().uuidString
+    _ = try await client.call(
+      "createUser", ["login": "testkind", "name": "Test", "role": "student", "password": pass])
+    let student = School()
+    student.server = client.server
+    _ = try await student.call("login", ["login": "testkind", "password": pass])
+    let auth = try await student.call("password", ["current": pass, "password": UUID().uuidString])
+    student.user = auth["user"] as! JSON
+    _ = try await client.call(
+      "member", ["course": c, "user": student.user.text("id"), "add": true])
+    student.board = m
+    try await student.refresh()
+    let job = try await student.call("note", ["section": s, "title": "Versuch"]).text("id")
+    let data = try await student.call("job", ["id": job])
+    try m.receive(
+      data, server: student.server, user: student.user.text("id"), book: student.book(m, c)!,
+      section: "Ringe")
+    let assignment = m.page.assignment!
+    m.lib.autoDrafts = [assignment.batch.uuidString: try student.draftSignature(m, assignment)]
+    m.page.assignment?.answer = "Beobachtung"
+    try await student.sync(m)
+    try await student.sync(m)
+    let viewed = try await client.call("job", ["id": job])
+    precondition(viewed.rows("content")[0].text("answer") == "Beobachtung")
+    precondition((viewed["job"] as? JSON)?["rev"] as? Int == 1)
+    print("Kursheft, Freigabe, Vorschau, Widerruf und automatischer Schülerentwurf OK")
     let p = Sheet(
       name: "A4", paper: .portrait,
       items: [Item(kind: .text, box: CGRect(x: 100, y: 100, width: 120, height: 60), value: "Test")]

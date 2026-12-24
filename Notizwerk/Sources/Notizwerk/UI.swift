@@ -118,6 +118,8 @@ struct Desk: View {
   @ObservedObject var m: Board
   @StateObject var school = School()
   @State var courses = false
+  @State var selectedPupil = ""
+  @State var showPupils = false
   @State var jump = false
   @State var preview: PDFDocument?
   @AppStorage("NWDesign") var design = "Aqua Modern"
@@ -181,7 +183,7 @@ struct Desk: View {
       .overlay {
         if jump { JumpPanel(items: jumps, show: $jump) }
         if courses {
-          SchoolView(m: m, school: school, show: $courses).background(
+          SchoolView(m: m, school: school, show: $courses, pupil: selectedPupil).background(
             Color(nsColor: .windowBackgroundColor))
         }
         if let preview {
@@ -196,6 +198,34 @@ struct Desk: View {
           }.padding().background(Color(nsColor: .windowBackgroundColor))
         }
       }
+      .onAppear { school.board = m }
+      .onChange(of: courses) { _, open in
+        if !open { selectedPupil = "" }
+        if open && !school.busy && !school.user.isEmpty {
+          if let id = school.courseID(m), school.cid != id {
+            school.cid = id
+            school.detail = [:]
+          }
+          school.run { try await school.sync(m) }
+        }
+      }
+      .task {
+        while !Task.isCancelled {
+          do { try await Task.sleep(nanoseconds: 12_000_000_000) } catch { return }
+          guard !school.busy, !school.user.isEmpty, !m.copying, !m.editingInline else { continue }
+          if !courses, let id = school.courseID(m), school.cid != id {
+            school.cid = id
+            school.detail = [:]
+          }
+          school.busy = true
+          do {
+            try await school.sync(m)
+            school.syncStatus =
+              "Aktualisiert · " + Date.now.formatted(date: .omitted, time: .shortened)
+          } catch { school.syncStatus = "Sync pausiert · " + error.localizedDescription }
+          school.busy = false
+        }
+      }
       .sheet(isPresented: $m.study) { StudyPanel(m: m) }
       .sheet(item: $m.clip) { PlayerSheet(clip: $0) }
 
@@ -207,7 +237,14 @@ struct Desk: View {
       } message: {
         Text(m.error ?? "")
       }
-      .onChange(of: m.page.book) { _, _ in m.rememberBook() }
+      .onChange(of: m.page.book) { _, _ in
+        m.rememberBook()
+        if !courses && !school.busy, let id = school.courseID(m), school.cid != id {
+          school.cid = id
+          school.detail = [:]
+          school.run { try await school.refresh() }
+        }
+      }
       .onChange(of: m.privacy) { _, v in if v { choosingBook = false } }
       .onChange(of: m.current) { _, _ in
         if !m.page.matches(query) { query = "" }
@@ -328,9 +365,53 @@ struct Desk: View {
       .background { if design == "Revu" { Color.black } else { AquaChrome() } }
   }
   func rename() { m.prompt("Seite umbenennen", m.page.name) { s in m.edit { $0.name = s } } }
+  var pupilList: some View {
+    let people = school.detail.rows("members").filter { $0.text("role") == "student" }
+    return DisclosureGroup("Schülerhefte · " + String(people.count), isExpanded: $showPupils) {
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 4) {
+          ForEach(people.indices, id: \.self) { i in
+            let person = people[i]
+            Button {
+              m.finishInline()
+              selectedPupil = person.text("id")
+              courses = true
+            } label: {
+              HStack {
+                Image(systemName: "person.crop.circle")
+                Text(person.text("name")).lineLimit(1)
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption)
+              }.padding(4).contentShape(Rectangle())
+            }.buttonStyle(.plain).help(person.text("login"))
+          }
+        }
+      }.frame(height: min(132, CGFloat(people.count) * 28))
+    }.font(.callout)
+  }
   var side: some View {
     VStack(alignment: .leading, spacing: 12) {
       pageHeader
+      if school.courseID(m) != nil {
+        Button {
+          m.finishInline()
+          courses = true
+        } label: {
+          Label(
+            school.teacher ? "Material & Schülerhefte" : "Material & mein Heft",
+            systemImage: "person.2")
+        }.buttonStyle(.borderedProminent)
+        if school.teacher && school.courseID(m) == school.cid {
+          pupilList
+        }
+        if let link = m.lib.sharedPages?[m.page.id.uuidString], link.account == school.account {
+          Label("Mit dem Kurs geteilt", systemImage: "antenna.radiowaves.left.and.right").font(
+            .caption)
+        }
+        if !school.syncStatus.isEmpty {
+          Text(school.syncStatus).font(.caption).foregroundStyle(.secondary)
+        }
+      }
       libraryList
       Divider()
       HStack {

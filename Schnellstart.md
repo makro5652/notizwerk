@@ -1,6 +1,16 @@
-# Notizwerk 0.9 · Mac-Unterrichtspilot
+# Notizwerk 0.10 · Mac-Unterrichtspilot
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
+
+## Kursnotizbuch
+
+1. **Kurse** öffnen und am aktualisierten Server anmelden. Für jeden zugewiesenen Kurs entsteht automatisch ein eigenes lokales Heft. Unter **Kurs mit Heft anlegen** kannst du neue Kurse erstellen. Im Browser unter **Klasse verwalten** die Personen zuweisen.
+2. **Kursheft öffnen** und eine Seite erstellen. Über **Material & Schülerhefte** den Zielabschnitt auswählen. **Fortlaufend teilen** veröffentlicht sichtbare Druckseiten für alle Kursmitglieder und aktualisiert sie bei Änderungen. Weitere lokale Seiten bleiben privat. Vor dem Löschen einer geteilten Seite die Freigabe im Kurs beenden.
+3. **Seite bereitstellen** erstellt eine feste Vorlage. **Zum Lesen teilen** gibt sie zum Nachlesen frei. **Verteilen** erzeugt unabhängige Arbeitskopien. Bereits verteilte Kopien bleiben auch nach Ende der Lesefreigabe erhalten.
+4. Links **Schülerhefte** aufklappen und einen Namen wählen. **Ansehen** zeigt den gespeicherten Stand ohne lokale Kopie. Lernende können eigene Seiten anlegen. Diese Seiten und Entwürfe sind für die zugehörigen Lehrkräfte sichtbar.
+5. Am Mac bleibt die Anmeldung auf die Sitzung beschränkt. Solange du angemeldet bist, prüft die App ungefähr alle zwölf Sekunden auf Änderungen. Bei lokal geladenen Arbeitskopien lässt sich die automatische Übertragung zusätzlich einschalten. Bei Versionskonflikten zuerst die lokale Arbeit sichern und den aktuellen Stand laden.
+
+Geteilte Seiten sind Lesefassungen. Die Originalobjekte und privaten Seiten bleiben auf dem Mac. Der Server sichert keine vollständige lokale Bibliothek.
 
 ## Design wechseln
 

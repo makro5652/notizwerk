@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p ../../work
-swiftc -swift-version 5 -module-cache-path ../../work/notizcache Sources/Notizwerk/{Model,Canvas,Import,Render,Lesson,Extras,Transform,Study,Drawing,Media,Content,Polygons,Editing,Inline,Helpers,School,Storage}.swift Tests/Course.swift -o ../../work/CourseTest
+swiftc -swift-version 5 -module-cache-path ../../work/notizcache Sources/Notizwerk/{Model,Canvas,Import,Render,Lesson,Extras,Transform,Study,Drawing,Media,Content,Polygons,Editing,Inline,Helpers,School,CourseBooks,Storage}.swift Tests/Course.swift -o ../../work/CourseTest
 cd ../Notizwerk-Server
 node --input-type=module <<'JS'
 import {app} from './server.mjs'
