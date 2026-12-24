@@ -202,3 +202,58 @@ final class Audience: NSView {
     editor.paintContent(c, forClass: true)
   }
 }
+
+struct PenPreset {
+  let name: String, symbol: String, tool: Tool, ink: Ink
+  init(
+    _ name: String, _ symbol: String, _ tool: Tool, _ color: String, _ width: Double,
+    _ smooth: Double, _ pressure: Bool, _ nib: String
+  ) {
+    self.name = name
+    self.symbol = symbol
+    self.tool = tool
+    self.ink = Ink(
+      color: color, width: width, smooth: smooth, enabled: smooth > 0, nib: nib, presetTool: tool,
+      pressure: pressure)
+  }
+  static let defaults = [
+    PenPreset("Füller", "pencil.tip", .pen, "194B98", 2.5, 35, true, "fountain"),
+    PenPreset("Kugelschreiber", "pencil", .pen, "172532", 1.4, 18, false, "ball"),
+    PenPreset("Bleistift", "pencil.line", .pen, "515968", 1.7, 8, true, "pencil"),
+    PenPreset("Pinsel", "paintbrush.pointed", .pen, "00877A", 5.2, 52, true, "brush"),
+    PenPreset("Korrekturstift", "pencil.and.outline", .pen, "D33548", 2.2, 26, false, "ball"),
+    PenPreset("Filzstift", "paintbrush", .felt, "7743B6", 1.9, 22, false, "felt"),
+    PenPreset("Textmarker", "highlighter", .marker, "FFCF12", 3.3, 12, false, "marker"),
+  ]
+}
+extension Board {
+  func usePen(_ style: Ink) {
+    chooseTool(style.presetTool ?? .pen)
+    ink = style
+    pressure = style.pressure ?? true
+    selection = []
+  }
+  var savedPen: Ink {
+    var style = ink
+    style.presetTool = [.pen, .felt, .marker].contains(tool) ? tool : .pen
+    style.pressure = pressure
+    return style
+  }
+}
+extension Item {
+  // A virtual slanted nib keeps direction-sensitive strokes available with a mouse.
+  func strokeWidths(_ samples: [CGPoint]) -> [Double]? {
+    guard kind == .pen, samples.count > 1 else { return nil }
+    let pressure = tiltWidths?.count == samples.count ? tiltWidths : nil
+    guard ink.nib == "fountain" || ink.nib == "brush" else { return pressure }
+    return samples.indices.map { i in
+      let p = samples[max(0, i - 1)]
+      let q = samples[min(samples.count - 1, i + 1)]
+      let a = Double(atan2(q.y - p.y, q.x - p.x))
+      let factor = pressure?[i] ?? 1
+      if ink.nib == "fountain" { return factor * (0.5 + 0.78 * abs(sin(a - 0.42))) }
+      let edge = min(1, Double(min(i, samples.count - 1 - i)) / 4)
+      return factor * (0.32 + 0.68 * edge) * (0.65 + 0.66 * abs(sin(a)))
+    }
+  }
+}

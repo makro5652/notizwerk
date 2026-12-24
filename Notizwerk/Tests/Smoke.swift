@@ -8,6 +8,40 @@ import PDFKit
     let tmp = cwd.appendingPathComponent("../../work/" + UUID().uuidString)
     let folder = cwd.appendingPathComponent("../Testmaterial")
     let m = Board(root: tmp)
+    let math = Board(root: tmp.appendingPathComponent("math"))
+    for preset in PenPreset.defaults {
+      math.usePen(preset.ink)
+      precondition(math.savedPen == preset.ink && math.tool == preset.tool)
+    }
+    math.usePen(PenPreset.defaults[0].ink)
+    math.formula()
+    let source = "{a + sqrt {b^2 + c^2}} over {2 x_1}"
+    try math.commitFormula(math.equation!, source: source, size: 24)
+    let original = math.page.items[0]
+    precondition(original.formula == true && original.box.height > 48)
+    math.write(at: original.box.origin, old: original)
+    try math.commitFormula(math.equation!, source: "sum from {i=1} to n i^2", size: 30)
+    precondition(math.page.items.count == 1 && math.page.items[0].id == original.id)
+    math.undo()
+    precondition(math.page.items.first == original)
+    math.save()
+    precondition(Board(root: math.root).page.items.first == original)
+    for invalid in [
+      "x^", "sqrt {a", "a over", "matrix {1 # 2 ## 3}", "{ }",
+      String(repeating: "sqrt ", count: 64) + "x",
+    ] {
+      precondition((try? FormulaParser.parse(invalid, size: 18)) == nil)
+    }
+    for i in -4...4 {
+      let a = Double(i) * Double.pi / 4
+      let q = AngleGuide.endpoint(
+        from: .zero, to: CGPoint(x: 100 * cos(a + 0.12), y: 100 * sin(a + 0.12)))
+      precondition(abs(q.x - 100 * cos(a)) < 0.00001 && abs(q.y - 100 * sin(a)) < 0.00001)
+    }
+    let initial = CGFloat(37) * CGFloat.pi / 180
+    let snapped = AngleGuide.rotation(0.08, initial: initial)
+    precondition(abs(initial + snapped - CGFloat.pi / 4) < 0.00001)
+    print("Formeln, Stiftprofile, 45°-Linien und absolute 15°-Drehung OK")
     let img = folder.appendingPathComponent("Farbprobe.png")
     let pdf = folder.appendingPathComponent("Arbeitsblatt.pdf")
     let sound = folder.appendingPathComponent("Testton.wav")

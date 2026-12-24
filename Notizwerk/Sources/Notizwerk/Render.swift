@@ -120,7 +120,9 @@ final class Paint {
         CGPoint(x: b.minX + 49, y: b.minY + 9), 10, fg, true)
       label(t.value, CGPoint(x: b.minX + 49, y: b.minY + 25), 13, NSColor(hex: "143444"))
     case .text:
-      if let w = t.textWidth {
+      if t.formula == true, let layout = try? FormulaParser.layout(t.value, size: t.ink.width) {
+        layout.paint(b.origin, col)
+      } else if let w = t.textWidth {
         t.styled.draw(
           with: CGRect(origin: b.origin, size: CGSize(width: w, height: b.height)),
           options: [.usesLineFragmentOrigin, .usesFontLeading])
@@ -150,7 +152,8 @@ final class Paint {
       } else {
         let pts = t.filtered
         guard let p = pts.first, let q = pts.last else { return }
-        if let widths = t.tiltWidths, widths.count == pts.count, !t.ink.gradient {
+        if t.kind == .pen && t.ink.nib == "pencil" { c.setAlpha(0.7) }
+        if let widths = t.strokeWidths(pts), !t.ink.gradient, pts.count > 2 || p != q {
           for i in 1..<pts.count {
             c.setLineWidth(t.ink.width * (widths[i - 1] + widths[i]) / 2)
             c.move(to: pts[i - 1])

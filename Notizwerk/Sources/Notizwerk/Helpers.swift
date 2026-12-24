@@ -97,6 +97,8 @@ extension Board {
       offset = v.1
     }
     ink = state.ink
+    pressure = ink.pressure ?? true
+    if let preset = ink.presetTool { tool = preset }
     collapsed = state.collapsed
     let books = Set(lib.pages.map(\.book))
     pinnedBooks = (state.pinnedBooks ?? []).filter(books.contains)

@@ -166,8 +166,10 @@ extension Desk {
     Toggle(isOn: $m.bold) { Image(systemName: "bold") }.toggleStyle(.button)
     Toggle(isOn: $m.italic) { Image(systemName: "italic") }.toggleStyle(.button)
     Toggle(isOn: $m.underline) { Image(systemName: "underline") }.toggleStyle(.button)
-    Button("Text bearbeiten") { if let t = m.selected.first { m.write(at: t.box.origin, old: t) } }
-      .disabled(m.selected.count != 1 || m.selected.first?.kind != .text)
+    Button(m.selected.first?.formula == true ? "Formel bearbeiten" : "Text bearbeiten") {
+      if let t = m.selected.first { m.write(at: t.box.origin, old: t) }
+    }
+    .disabled(m.selected.count != 1 || m.selected.first?.kind != .text)
     Menu("Listen") {
       Button("Aufzählung") { m.write(at: m.middle, prefix: "• ") }
       Button("Nummerierung") { m.write(at: m.middle, prefix: "1. ") }
@@ -191,7 +193,7 @@ extension Desk {
     tile("doc.on.clipboard", "Einsetzen") { m.paste() }
     tile("link", "Link") { m.link() }
     tile("function", "Formel") {
-      m.write(at: m.middle)
+      m.formula()
     }
     tile("calendar", "Datum") { m.textItem(Date.now.formatted(date: .long, time: .omitted)) }
     tile("clock", "Zeit") { m.textItem(Date.now.formatted()) }
@@ -282,7 +284,9 @@ extension Desk {
         if m.selected.count == 1, let t = m.selected.first {
           if t.media { mediaBar(t) }
           if t.kind == .text {
-            Button("Text bearbeiten") { m.write(at: t.box.origin, old: t) }.buttonStyle(
+            Button(m.selected.first?.formula == true ? "Formel bearbeiten" : "Text bearbeiten") {
+              m.write(at: t.box.origin, old: t)
+            }.buttonStyle(
               .borderedProminent)
           }
           if t.kind == .table {

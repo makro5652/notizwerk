@@ -76,6 +76,9 @@ let teal = Color(
             m.selection.isEmpty)
           Button("Bild einfügen …") { m.choose(.image) }.keyboardShortcut(
             "i", modifiers: [.command, .shift])
+          Button("Formel einfügen …") { m.formula() }.keyboardShortcut(
+            "m", modifiers: [.control, .command]
+          ).disabled(m.equation != nil)
           Button("Audio einfügen …") { m.choose(.audio) }
           Button("Link einfügen …") { m.link() }.keyboardShortcut("k")
           Button("Aus Zwischenablage einfügen") { m.paste() }
@@ -156,6 +159,7 @@ struct Desk: View {
             focusTools
             Divider()
           }
+          if let draft = m.equation { FormulaBar(draft, board: m).id(draft.id) }
           if let editor = m.editor { EditBox(editor) { m.editor = nil }.id(editor.id) }
           if let pending = m.incoming.first {
             HStack {
@@ -535,51 +539,84 @@ struct Desk: View {
       }
     }.frame(height: 52)
   }
-  var options: some View {
-    HStack(spacing: 10) {
-      ForEach(["202B3C", "194B98", "00877A", "D33548", "E88F14", "814BB7", "FFE044"], id: \.self) {
-        hex in
+  var presetStrip: some View {
+    HStack(spacing: 3) {
+      ForEach(PenPreset.defaults.indices, id: \.self) { i in
+        let pen = PenPreset.defaults[i]
+        let active = m.tool == pen.tool && m.ink == pen.ink && m.pressure == pen.ink.pressure
         Button {
-          m.ink.color = hex
+          m.usePen(pen.ink)
         } label: {
-          Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 19, height: 19).padding(3)
-            .overlay(
-              Circle().stroke(m.ink.color == hex ? Color.primary : Color.clear, lineWidth: 1.4))
-        }.buttonStyle(.plain).accessibilityLabel("Farbe " + hex)
+          VStack(spacing: 2) {
+            Image(systemName: pen.symbol).font(.system(size: 16, weight: .medium)).frame(height: 19)
+            Capsule().fill(Color(nsColor: NSColor(hex: pen.ink.color))).frame(width: 20, height: 4)
+          }.frame(width: 29, height: 33).background(
+            active ? teal.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 6)
+          )
+          .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? teal : Color.clear))
+          .contentShape(Rectangle())
+        }.buttonStyle(.plain).help(pen.name).accessibilityLabel(pen.name)
       }
-      ColorPicker("", selection: color(\.color), supportsOpacity: false).labelsHidden()
-      Divider().frame(height: 18)
-      if m.tool == .text {
-        Slider(value: $m.fontSize, in: 10...80).frame(width: 110)
-        Text("\(Int(m.fontSize)) pt")
-      } else {
-        Slider(value: $m.ink.width, in: 0.5...16).frame(width: 94)
-        Text(String(format: "%.1f pt", m.ink.width)).monospacedDigit()
-      }
-      Button {
-        settings.toggle()
-      } label: {
-        Label("Stift", systemImage: "slider.horizontal.3")
-      }.popover(isPresented: $settings) { penSettings }
-      Menu("Favoriten") {
-        Button("Aktuellen Stift speichern …") {
-          m.prompt("Stiftname") { s in
-            m.checkpoint()
-            m.lib.presets[s] = m.ink
-            m.changed()
+    }
+  }
+  var options: some View {
+    GeometryReader { proxy in
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 7) {
+          if m.tool != .text {
+            presetStrip
+            Divider().frame(height: 20)
           }
-        }
-        ForEach(m.lib.presets.keys.sorted(), id: \.self) { s in
-          Button(s) {
-            if let ink = m.lib.presets[s] {
-              m.ink = ink
-              m.tool = .pen
+          if proxy.size.width > 895 || m.tool == .text {
+            ForEach(
+              ["202B3C", "194B98", "00877A", "D33548", "E88F14", "814BB7", "FFE044"], id: \.self
+            ) {
+              hex in
+              Button {
+                m.ink.color = hex
+              } label: {
+                Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 19, height: 19)
+                  .padding(3)
+                  .overlay(
+                    Circle().stroke(
+                      m.ink.color == hex ? Color.primary : Color.clear, lineWidth: 1.4))
+              }.buttonStyle(.plain).accessibilityLabel("Farbe " + hex)
             }
           }
-        }
-      }.fixedSize()
-      Spacer()
-    }.padding(.horizontal, 15).frame(height: 42)
+          ColorPicker("", selection: color(\.color), supportsOpacity: false).labelsHidden()
+          Divider().frame(height: 18)
+          if m.tool == .text {
+            Slider(value: $m.fontSize, in: 10...80).frame(width: 110)
+            Text("\(Int(m.fontSize)) pt")
+          } else {
+            Slider(value: $m.ink.width, in: 0.5...16).frame(width: 94)
+            Text(String(format: "%.1f pt", m.ink.width)).monospacedDigit()
+          }
+          Button {
+            settings.toggle()
+          } label: {
+            Label("Stift", systemImage: "slider.horizontal.3")
+          }.popover(isPresented: $settings) { penSettings }
+          Menu("Favoriten") {
+            Button("Aktuellen Stift speichern …") {
+              m.prompt("Stiftname") { s in
+                m.checkpoint()
+                m.lib.presets[s] = m.savedPen
+                m.changed()
+              }
+            }
+            ForEach(m.lib.presets.keys.sorted(), id: \.self) { s in
+              Button(s) {
+                if let ink = m.lib.presets[s] {
+                  m.usePen(ink)
+                }
+              }
+            }
+          }.fixedSize()
+          Spacer()
+        }.fixedSize().padding(.horizontal, 12).frame(height: 42)
+      }
+    }.frame(height: 42)
   }
   func color(_ key: WritableKeyPath<Ink, String>) -> Binding<Color> {
     Binding(
@@ -596,7 +633,9 @@ struct Desk: View {
         Text("mm")
       }
       Toggle("Formen erkennen", isOn: $m.autoShapes)
-      Toggle("Grafiktablett · Stiftdruck", isOn: $m.pressure)
+      Toggle("Grafiktablett · Stiftdruck", isOn: $m.pressure).onChange(of: m.pressure) { _, value in
+        m.ink.pressure = value
+      }
       Toggle("Glättung", isOn: $m.ink.enabled)
       HStack {
         Slider(value: $m.ink.smooth, in: 0...100)

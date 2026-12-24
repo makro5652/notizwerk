@@ -1,6 +1,24 @@
-# Notizwerk 0.10 · Mac-Unterrichtspilot
+# Notizwerk 0.11 · Mac-Unterrichtspilot
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
+
+## Zeichnen und Formeln am Mac
+
+Die zweite Leiste unter **Zeichnen** bietet Füller, Kugelschreiber, Bleistift, Pinsel, Korrekturstift, Filzstift und Textmarker. Halte den Mauszeiger über ein Symbol, um den Namen zu sehen. Unter **Favoriten** kannst du eigene Varianten speichern. Bei einem schmalen Fenster lässt sich die Werkzeugleiste seitlich scrollen.
+
+- Beim Ziehen einer Linie oder eines Pfeils **⇧** gedrückt halten. Die Richtung rastet in 45°-Schritten ein.
+- Zum Drehen ein Objekt auswählen und den Drehgriff mit **⇧** ziehen. Einzelobjekte rasten auf absolute 15°-Winkel ein, Gruppen drehen sich gemeinsam um Vielfache von 15°. Loslassen der Taste ermöglicht wieder freie Winkel.
+- Mit **Einfügen → Formel** oder **⌃⌘M** einen Term eingeben, anhand der Vorschau prüfen und mit Return setzen. Ein Doppelklick im Auswahlmodus öffnet den ursprünglichen Term. Die Vorlagen hängen Beispiele an den aktuellen Ausdruck an.
+
+| Ausdruck | Eingabe |
+| --- | --- |
+| Bruch | `{a + b} over {c + d}` |
+| Wurzel | `sqrt {a^2 + b^2}` |
+| Summe | `sum from {i=1} to n i^2` |
+| Matrix | `( matrix {a # b ## c # d} )` |
+| Chemie | `2 H_2 + O_2 rightarrow 2 H_2 O` |
+
+Die Eingabe unterstützt einen Teil der StarMath-Schreibweise. Geschweifte Klammern gruppieren Ausdrücke, `newline` beginnt eine neue Zeile. Die App setzt mathematische Ausdrücke ohne Berechnung. Die [PDF-Beispiele](Vorschau/Formeln.png) zeigen die Ausgabe. Im Browser werden die gesetzten Formeln als Teil des geteilten Blatts angezeigt.
 
 ## Kursnotizbuch
 

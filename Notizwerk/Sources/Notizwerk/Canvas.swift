@@ -136,6 +136,24 @@ final class Canvas: NSView {
       if m.tool.sides == nil && (t.isStroke || t.kind == .arrow || t.kind == .line) { t.finish() }
       paint.draw(t)
     }
+    if !forClass, shift {
+      var angle: CGFloat?
+      if let t = draft, t.kind == .line || t.kind == .arrow, let q = t.points.last, q != start {
+        angle = atan2(q.y - start.y, q.x - start.x)
+      } else if grip == .rotate, let first = moving.first, let hull {
+        angle = (target(first, world(last)).angle ?? 0) - (first.angle ?? 0) + hull.rotation
+      }
+      if let angle {
+        let q = world(last)
+        let badge = CGRect(x: q.x + 12 / z, y: q.y - 32 / z, width: 54 / z, height: 23 / z)
+        NSColor.systemBlue.setFill()
+        NSBezierPath(roundedRect: badge, xRadius: 6 / z, yRadius: 6 / z).fill()
+        let degrees = (Int((angle * 180 / .pi).rounded()) % 360 + 360) % 360
+        paint.label(
+          "\(degrees)°", CGPoint(x: badge.minX + 9 / z, y: badge.minY + 3 / z), 13 / z, .white, true
+        )
+      }
+    }
     if !forClass, let b = marquee {
       c.setFillColor(NSColor.systemBlue.withAlphaComponent(0.12).cgColor)
       c.fill(b)
@@ -197,6 +215,7 @@ final class Canvas: NSView {
     m.finishInline()
     window?.makeFirstResponder(self)
     last = local(e)
+    shift = e.modifierFlags.contains(.shift)
     start = world(last)
     panning = space || m.tool == .hand
     if panning { return }
@@ -258,7 +277,7 @@ final class Canvas: NSView {
         }
         if e.clickCount == 2 && t.kind == .text {
           m.write(at: p, old: t)
-          m.wordCaret(at: p, item: t, word: true)
+          if t.formula != true { m.wordCaret(at: p, item: t, word: true) }
           return
         }
         if e.clickCount == 2 && t.kind == .link, let u = URL(string: t.value),
@@ -285,7 +304,7 @@ final class Canvas: NSView {
     case .text:
       if let t = hit(p), t.kind == .text {
         m.write(at: p, old: t)
-        m.wordCaret(at: p, item: t, word: false)
+        if t.formula != true { m.wordCaret(at: p, item: t, word: false) }
       } else {
         m.write(at: p)
       }
@@ -334,7 +353,8 @@ final class Canvas: NSView {
         draft!.points.append(p)
         draft?.tiltWidths?.append(inputStrength(e))
       } else if [.line, .arrow].contains(draft!.kind) {
-        draft!.points = [start, p]
+        last = pos
+        draft!.points = [start, shift ? AngleGuide.endpoint(from: start, to: p) : p]
       } else {
         draft!.box = dragRect(p)
       }
@@ -343,7 +363,17 @@ final class Canvas: NSView {
     }
     needsDisplay = true
   }
+  override func flagsChanged(with event: NSEvent) {
+    shift = event.modifierFlags.contains(.shift)
+    if draft?.kind == .line || draft?.kind == .arrow {
+      let p = world(last)
+      draft?.points = [start, shift ? AngleGuide.endpoint(from: start, to: p) : p]
+    }
+    needsDisplay = true
+    super.flagsChanged(with: event)
+  }
   override func mouseUp(with e: NSEvent) {
+    shift = e.modifierFlags.contains(.shift)
     defer {
       hull = nil
       grip = .move
@@ -393,7 +423,11 @@ final class Canvas: NSView {
     if var t = draft {
       if let n = m.tool.sides {
         t = Polygons.outline(n, start, p, m.ink)
-      } else if t.isStroke || t.kind == .line || t.kind == .arrow {
+      } else if t.kind == .line || t.kind == .arrow {
+        guard p != start else { return }
+        t.points = [start, shift ? AngleGuide.endpoint(from: start, to: p) : p]
+        t.finish()
+      } else if t.isStroke {
         t.points.append(p)
         let strength = t.tiltWidths?.last ?? 1
         t.tiltWidths?.append(strength)

@@ -137,7 +137,7 @@ extension Canvas {
       copy.box = t.box.offsetBy(dx: dx, dy: dy)
     case .rotate:
       var a = atan2(p.y - center.y, p.x - center.x) - atan2(start.y - center.y, start.x - center.x)
-      if shift { a = (a * 12 / .pi).rounded() * .pi / 12 }
+      if shift { a = AngleGuide.rotation(a, initial: hull.rotation) }
       copy = t.around(center, by: a)
     case .corner(let i):
       let anchor = hull.rect.corners[(i + 2) % 4].applying(hull.matrix)
@@ -163,5 +163,22 @@ extension Canvas {
       copy.box = t.box.offsetBy(dx: q.x - center.x, dy: q.y - center.y)
     }
     return copy
+  }
+}
+
+enum AngleGuide {
+  static func rotation(_ delta: CGFloat, initial: CGFloat) -> CGFloat {
+    let step = CGFloat.pi / 12
+    return ((initial + delta) / step).rounded() * step - initial
+  }
+  static func endpoint(from a: CGPoint, to b: CGPoint) -> CGPoint {
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let d = hypot(dx, dy)
+    let sector = Int((atan2(dy, dx) * 4 / .pi).rounded())
+    if sector % 4 == 0 { return CGPoint(x: a.x + (dx < 0 ? -d : d), y: a.y) }
+    if sector % 2 == 0 { return CGPoint(x: a.x, y: a.y + (dy < 0 ? -d : d)) }
+    let side = d / sqrt(2)
+    return CGPoint(x: a.x + (dx < 0 ? -side : side), y: a.y + (dy < 0 ? -side : side))
   }
 }

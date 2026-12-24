@@ -84,6 +84,7 @@ enum Tool: String, Codable, CaseIterable {
 }
 struct Ink: Codable, Equatable {
   var color = "194B98", end = "00A991", gradient = false, width = 2.5, smooth = 25.0, enabled = true
+  var nib: String?, presetTool: Tool?, pressure: Bool?
 }
 extension NSColor {
   convenience init(hex: String) {
@@ -102,6 +103,7 @@ extension NSColor {
 struct Item: Identifiable, Codable, Equatable {
   var id = UUID(), kind: Tool = .pen, box: CGRect = .zero, ink = Ink(), points = [CGPoint](),
     value = "", asset = "", index = 1, locked = false, hidden = false
+  var formula: Bool?
   var textWidth: Double?, marks: [Int: [Item]]?, pdfCount: Int?, rich: Data?, cells: CellGrid?
   var group: UUID?
   var angle: Double?, sx: Double?, sy: Double?, layer: String?, second: Double?,
@@ -193,6 +195,7 @@ struct Editor: Identifiable {
   let apply: (String) -> Void
 }
 final class Board: ObservableObject {
+  @Published var equation: EquationDraft?
   @Published var lib = Library()
   @Published var collapsed = Set<String>()
   @Published var pinnedBooks = [String]()
@@ -200,7 +203,7 @@ final class Board: ObservableObject {
   var lastPages = [String: UUID]()
   @Published var current = 0
   @Published var tool = Tool.pen
-  @Published var ink = Ink()
+  @Published var ink = PenPreset.defaults[0].ink
   @Published var selection = Set<UUID>()
   @Published var scale = 1.0
   @Published var offset = CGPoint(x: 50, y: 50)
@@ -387,6 +390,7 @@ final class Board: ObservableObject {
   func go(_ i: Int) {
     finishInline()
     editor = nil
+    equation = nil
     annotationID = nil
     rememberBook()
     positions[page.id] = (scale, offset)
@@ -499,6 +503,10 @@ final class Board: ObservableObject {
   }
   func write(at p: CGPoint, old: Item? = nil, prefix: String = "") {
     finishInline()
+    if let old, old.formula == true {
+      formula(old)
+      return
+    }
     var t = old ?? Item(kind: .text, box: CGRect(origin: p, size: .zero), ink: ink)
     if old == nil {
       t.value = prefix
