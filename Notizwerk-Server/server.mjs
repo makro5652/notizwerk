@@ -544,6 +544,29 @@ export async function app({
       "text/javascript",
     ],
   };
+  for (const asset of [
+    "tide.svg",
+    "course.svg",
+    "erase.svg",
+    "export.svg",
+    "felt.svg",
+    "home.svg",
+    "key.svg",
+    "marker.svg",
+    "notebook.svg",
+    "pen.svg",
+    "plus.svg",
+    "print.svg",
+    "save.svg",
+    "section.svg",
+    "select.svg",
+    "text.svg",
+    "undo.svg",
+    "users.svg",
+    "view.svg",
+  ]) {
+    staticFiles["/aqua/" + asset] = ["public/aqua/" + asset, "image/svg+xml"];
+  }
   const srv = createServer(async (req, res) => {
     res.setHeader(
       "Content-Security-Policy",

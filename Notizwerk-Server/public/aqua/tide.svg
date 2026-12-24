@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" preserveAspectRatio="none">
+<defs>
+<linearGradient id="sea" x2=".14" y2="1"><stop stop-color="#0861b0"/><stop offset=".43" stop-color="#48bff6"/><stop offset=".68" stop-color="#147fe7"/><stop offset="1" stop-color="#06328f"/></linearGradient>
+<linearGradient id="ray" x1=".2" y1="0" x2=".65" y2="1"><stop stop-color="#fff" stop-opacity=".03"/><stop offset=".85" stop-color="#d7ffff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></linearGradient>
+<linearGradient id="crest" x1=".53" y1=".28" x2=".58" y2=".82"><stop stop-color="#c5fbff" stop-opacity=".93"/><stop offset=".15" stop-color="#4cc9ff"/><stop offset=".48" stop-color="#1374cd"/><stop offset="1" stop-color="#052684" stop-opacity=".06"/></linearGradient>
+<radialGradient id="mist"><stop stop-color="#a2ffff" stop-opacity=".68"/><stop offset="1" stop-color="#0fa0ff" stop-opacity="0"/></radialGradient>
+</defs>
+<path fill="url(#sea)" d="M0 0h1600v1000H0z"/>
+<ellipse cx="1250" cy="130" rx="1100" ry="570" fill="url(#mist)"/>
+<path fill="url(#ray)" d="M-50 0C500 670 1350-230 1720 463V650C1090-40 310 900-50 100Z"/>
+<path fill="url(#ray)" opacity=".62" d="M0 83C380 772 1120-200 1600 470V700C950 90 340 1090 0 180Z"/>
+<path fill="url(#crest)" d="M0 424C530 10 1090 1060 1600 295V1000H0Z"/>
+<path fill="url(#ray)" opacity=".63" d="M0 411C430 156 1230 1110 1600 313V510C1080 1140 510 270 0 485Z"/>
+<path fill="url(#crest)" opacity=".8" d="M-40 991C240 53 1030 1330 1700 345V1050H-40Z"/>
+<path fill="url(#ray)" opacity=".4" d="M0 980C370 175 1030 1370 1600 492V546C1100 1450 300 300 0 1040Z"/>
+<path fill="none" stroke="#efffff" opacity=".6" stroke-width="2" d="M0 423C530 10 1090 1060 1600 295M0 86C380 772 1120-200 1600 470"/>
+</svg>

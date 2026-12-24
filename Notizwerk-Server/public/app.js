@@ -44,47 +44,40 @@ const paths = {
   sun: "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2",
   moon: "M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11",
 };
+const icons = {
+  home: "home",
+  users: "users",
+  user: "users",
+  key: "key",
+  password: "key",
+  section: "section",
+  course: "course",
+  pen: "pen",
+  text: "text",
+  erase: "erase",
+  undo: "undo",
+  print: "print",
+  save: "save",
+  backup: "save",
+  submit: "export",
+  distribute: "export",
+  material: "course",
+  job: "course",
+};
 const ico = (n) =>
-  paths[n]
-    ? `<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[n]}"/></svg>`
-    : "";
-const art = `<svg class="art" aria-hidden="true" viewBox="0 0 600 510" fill="none">
-<defs>
- <linearGradient id="edge" x2=".9" y2="1"><stop stop-color="#bafaff"/><stop offset=".32" stop-color="#7969ff"/><stop offset=".7" stop-color="#e4d4ff"/><stop offset="1" stop-color="#63f6eb"/></linearGradient>
- <linearGradient id="glass" x1="0" x2="1" y2=".65"><stop stop-color="#978bff"/><stop offset=".36" stop-color="#5138c4"/><stop offset=".76" stop-color="#26255d"/><stop offset="1" stop-color="#459bca"/></linearGradient>
- <linearGradient id="pen" x2="1" y2="0"><stop stop-color="#644dcc"/><stop offset=".24" stop-color="#e9e7ff"/><stop offset=".46" stop-color="#fff"/><stop offset=".73" stop-color="#b4b7ff"/><stop offset="1" stop-color="#6166b6"/></linearGradient>
- <pattern id="lines" width="25" height="25" patternUnits="userSpaceOnUse"><path stroke="#dbedff" stroke-opacity=".4" d="M25 0H0V25"/></pattern>
- <filter id="blur" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="9"/></filter>
- <path id="page" d="M94 220L280 109Q298 99 318 109L508 220Q527 232 508 244L318 357Q298 368 280 357L94 244Q74 232 94 220Z"/>
- <path id="star" d="M0-13Q1-1 11 0Q1 1 0 13Q-1 1-11 0Q-1-1 0-13" fill="currentColor"/>
-</defs>
-<g stroke="#938acf" opacity=".48"><ellipse cx="296" cy="278" rx="282" ry="113" transform="rotate(-23 296 278)" stroke-dasharray="4 7"/><ellipse cx="296" cy="274" rx="270" ry="108" transform="rotate(28 296 274)"/></g>
-<g stroke="url(#edge)" stroke-width="2">
-<use href="#page" y="96" fill="#33dec7" opacity=".53" filter="url(#blur)"/>
-<use href="#page" y="94" fill="#103946"/><use href="#page" y="87" fill="url(#glass)" opacity=".7"/>
-<use href="#page" y="51" fill="#a674ff" filter="url(#blur)"/><use href="#page" y="51" fill="#4329a0"/><use href="#page" y="44" fill="url(#glass)"/>
-<use href="#page" y="10" fill="#887bff"/><use href="#page" fill="url(#glass)" stroke-width="3"/>
-</g>
-<g transform="matrix(.74 .44 -.74 .44 299 112)">
-<rect x="0" width="272" height="272" rx="16" fill="url(#lines)"/>
-<g stroke="#d9dbff" stroke-linecap="round" stroke-width="5"><path d="M28 33h96m-96 17h50"/><path d="M28 228h79m-79 16h136" opacity=".6"/></g>
-<g transform="translate(135 139) rotate(-22)" stroke="#d0fffd" stroke-width="3.5">
-<ellipse rx="90" ry="32"/><ellipse rx="90" ry="32" transform="rotate(60)"/><ellipse rx="90" ry="32" transform="rotate(120)"/>
-<circle r="13" fill="#69fff6" filter="url(#blur)"/><circle r="8" fill="white"/><circle cx="90" r="6" fill="#79ffe4"/><circle cy="68" cx="-34" r="5" fill="white"/></g>
-</g>
-<g fill="#85fff1"><circle cx="420" cy="290" r="19" filter="url(#blur)"/><circle cx="420" cy="290" r="4"/></g>
-<g transform="translate(420 290) rotate(24)"><rect x="-12" y="-259" height="230" width="24" rx="11" fill="url(#pen)"/><path fill="url(#pen)" d="M-12-36H12L2 0H-2Z"/><path stroke="#6456d3" stroke-width="4" d="M-12-228H12M-12-33H12"/><path stroke="#aaffff" stroke-width="4" d="M-12-222H12"/></g>
-<g color="#b5ffff"><use href="#star" x="101" y="135"/><use href="#star" x="462" y="384"/><use href="#star" x="362" y="55"/></g>
-<g fill="#8bf7e5"><circle cx="55" cy="310" r="5"/><circle cx="178" cy="414" r="3"/><circle cx="555" cy="248" r="3"/></g>
-<g transform="translate(175 78) rotate(-25)"><circle r="17" fill="url(#glass)" stroke="#bfb7ff"/><path d="M-18-5C-42-5-39 7 0 7S42-5 18-5" stroke="#9983ff" stroke-width="2"/></g>
-</svg>`;
+  icons[n]
+    ? `<img class="glyph" src="/aqua/${icons[n]}.svg" alt="">`
+    : paths[n]
+      ? `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[n]}"/></svg>`
+      : "";
+const art = '<img class="art" src="/aqua/notebook.svg" alt="">';
 const theme = $("#theme");
 function appearance(mode) {
   document.documentElement.dataset.theme = mode;
   theme.innerHTML = ico(mode === "dark" ? "sun" : "moon");
   theme.title = mode === "dark" ? "Helle Ansicht" : "Dunkle Ansicht";
 }
-let mode = "dark";
+let mode = "light";
 try {
   mode = localStorage.getItem("nwTheme") || mode;
 } catch {}
@@ -179,10 +172,10 @@ window.onbeforeunload = (e) => {
 };
 function login() {
   nav.innerHTML = "";
-  main.innerHTML = `<div class="entrance"><div class="scene">${art}<div class="caption">Dein digitales <em>Kursnotizbuch.</em></div></div>
+  main.innerHTML = `<div class="entrance"><div class="scene">${art}<div class="caption">Notizwerk</div><div class="subline">Dein digitales Kursnotizbuch</div></div>
  <article class="login">
- <div class="eyebrow"><i></i> SCHULKONTO</div>
- <h1>Willkommen zurück</h1><p>Melde dich an, um deine Kurse zu öffnen.</p>
+
+ <h1>Anmelden</h1><p>Verwende dein Schulkonto.</p>
  <form data-form="login">
  <label>Benutzername<span>${ico("user")}<input name="login" autocomplete="username" autocapitalize="none" placeholder="Dein Benutzername" required maxlength="60"></span></label>
  <label>Passwort<span>${ico("key")}<input name="password" type="password" autocomplete="current-password" placeholder="Dein Passwort" required minlength="12" maxlength="256"><button type="button" id="reveal" aria-label="Passwort anzeigen">${ico("eye")}</button></span></label>

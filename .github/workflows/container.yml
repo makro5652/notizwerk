@@ -39,7 +39,7 @@ jobs:
           image=ghcr.io/makro5652/notizwerk
           docker tag "$image:$GITHUB_SHA" "$image:latest"
           docker save "$image:latest" | gzip > "$RUNNER_TEMP/notizwerk-amd64.tar.gz"
-      - name: Privates Server-Release
+      - name: Server-Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -65,4 +65,4 @@ jobs:
           docker push --platform linux/amd64 "$image:latest"
       - name: Verfügbarkeit melden
         if: steps.registry.outcome == 'failure'
-        run: echo "::warning::GHCR-Upload abgelehnt. Getestetes Serverarchiv aus dem privaten Release verwenden."
+        run: echo "::warning::GHCR-Upload abgelehnt. Getestetes Serverarchiv aus dem öffentlichen Release verwenden."
