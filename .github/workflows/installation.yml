@@ -1,0 +1,24 @@
+name: VPS-Installation
+on:
+  push:
+    branches: [main]
+    paths: [install.sh, .github/workflows/installation.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Öffentliche Erstinstallation mit Testdomain
+        run: |
+          sudo systemctl stop apache2.service || true
+          echo '127.0.0.1 kurse.localhost' | sudo tee -a /etc/hosts
+          pw=$(openssl rand -hex 20)
+          printf 'kurse.localhost\n%s\n%s\n' "$pw" "$pw" | sudo bash install.sh
+          curl --retry 5 --retry-all-errors -kfSs https://kurse.localhost/health | grep '"ok":true'
+          curl -kfSs -H 'X-Notizwerk: 1' -H 'Content-Type: application/json' --data "{\"op\":\"login\",\"login\":\"admin\",\"password\":\"$pw\"}" https://kurse.localhost/api | grep -q '"role":"admin"'
+          sudo docker compose -f /opt/notizwerk/compose.yaml exec -T app sh -c 'test -z "$ADMIN_PASSWORD"'
+          if sudo bash install.sh </dev/null; then exit 1; fi
