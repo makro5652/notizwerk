@@ -762,3 +762,333 @@ body:has(.entrance) main {
     background: white;
   }
 }
+
+.styles {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+nav:not(:empty) + .styles {
+  margin-left: 0;
+}
+#design {
+  font-size: 13px;
+  font-weight: 550;
+  padding: 7px 10px;
+  box-shadow: none;
+  background: var(--chrome);
+  border-radius: 16px;
+}
+:root[data-design="classic"] :is(.outline, .modernMark) {
+  display: none;
+}
+:root[data-design="modern"] :is(.glyph, .art:not(.modernMark)) {
+  display: none;
+}
+@media screen {
+  :root[data-design="modern"] {
+    --ink: #112f40;
+    --bg: #f1f7f9;
+    --dim: #506a79;
+    --card: #fff;
+    --field: #f6fafb;
+    --link: #006e7d;
+    --rule: #e1edef;
+    --edge: #d4e4e9;
+    --sidebar: #ffffffbd;
+    --glint: transparent;
+    --panel: var(--card);
+    --chrome: transparent;
+    --hover: #e1f4f4;
+    --accent: #007e89;
+    --shade: 0 6px 24px #20496207;
+    --gel: linear-gradient(108deg, #008989, #006d88);
+    --surface: #ffffffbe;
+    --aura: #9af3df70;
+    --mist: #94cfff67;
+    --cloud: #d7f0ff94;
+  }
+  :root[data-design="modern"][data-theme="dark"] {
+    --ink: #eeffff;
+    --dim: #abbdc9;
+    --bg: #071822;
+    --field: #0f2430;
+    --card: #142c39;
+    --sidebar: #112c3bd9;
+    --surface: #102634c9;
+    --link: #6de3df;
+    --hover: #1a414c;
+    --rule: #234352;
+    --edge: #30505e;
+    --accent: #56cfc9;
+    --aura: #0a827d63;
+    --mist: #0c5d9257;
+    --cloud: #07547355;
+  }
+  [data-design="modern"] {
+    & body {
+      background:
+        radial-gradient(ellipse at 5% 0, var(--cloud), transparent 54%),
+        var(--bg);
+      accent-color: var(--accent);
+      letter-spacing: -0.012em;
+    }
+    & body:has(.entrance) {
+      background:
+        radial-gradient(ellipse at 85% 4%, var(--mist), transparent 53%),
+        radial-gradient(ellipse at 9% 76%, var(--aura), transparent 47%),
+        var(--bg);
+      isolation: isolate;
+    }
+    & body:has(.entrance)::before,
+    & body:has(.entrance)::after {
+      content: "";
+      position: fixed;
+      pointer-events: none;
+      z-index: -1;
+      background: linear-gradient(145deg, var(--surface), transparent 48%);
+      width: 125vw;
+      height: 85vh;
+      left: -42vw;
+      bottom: -45vh;
+      transform: rotate(12deg);
+      border-radius: 48%;
+      box-shadow:
+        inset 0 2px 3px #ffffff42,
+        0 -28px 98px var(--aura);
+    }
+    & body:has(.entrance)::after {
+      left: 18vw;
+      bottom: -59vh;
+      transform: rotate(-25deg);
+      box-shadow:
+        inset 0 2px 5px #ffffff40,
+        0 -40px 130px var(--mist);
+    }
+    & header {
+      background: var(--surface);
+      backdrop-filter: blur(24px);
+      box-shadow: none;
+      border-color: var(--rule);
+    }
+    & body:has(.entrance) header {
+      min-height: 74px;
+      padding: 12px 4vw;
+      background: none;
+      border: 0;
+      backdrop-filter: none;
+    }
+    & header b,
+    & body:has(.entrance) header b {
+      font-size: 21px;
+      letter-spacing: -0.8px;
+      font-weight: 670;
+    }
+    & .logo,
+    & body:has(.entrance) .logo {
+      width: 36px;
+      height: 36px;
+    }
+    & button,
+    & #design {
+      background: var(--field);
+      border-radius: 10px;
+      border: 1px solid var(--rule);
+      box-shadow: none;
+      text-shadow: none;
+      color: var(--ink);
+      font-weight: 550;
+      min-height: 36px;
+    }
+    & #design,
+    & #theme {
+      background: var(--surface);
+      border-color: var(--edge);
+    }
+    & #theme {
+      border-radius: 50%;
+    }
+    & nav button {
+      border-color: transparent;
+      background: none;
+      color: var(--dim);
+    }
+    & button:hover {
+      background: var(--hover);
+      box-shadow: none;
+      filter: none;
+      border-color: var(--edge);
+    }
+    & button.active,
+    & button.primary,
+    & button[type="submit"] {
+      background: var(--gel);
+      color: white;
+      border-color: transparent;
+      box-shadow: 0 4px 12px #00869b19;
+      text-shadow: none;
+    }
+    & button.primary:hover,
+    & button[type="submit"]:hover {
+      filter: brightness(1.08);
+    }
+    & body[data-page="home"] nav [data-do="home"],
+    & body[data-page="users"] nav [data-do="users"],
+    & body[data-page="password"] nav [data-do="password"],
+    & aside button[data-do].active {
+      color: var(--link);
+      background: var(--hover);
+      border-color: transparent;
+      box-shadow: none;
+      text-shadow: none;
+    }
+    & aside button[data-do] {
+      border-color: transparent;
+      background: none;
+    }
+    & article,
+    & aside,
+    & details {
+      border-radius: 18px;
+      border-color: var(--rule);
+    }
+    & .banner {
+      background:
+        linear-gradient(118deg, var(--hover), var(--surface)), var(--card);
+      border-color: var(--edge);
+      color: var(--ink);
+      padding: 26px;
+    }
+    & .banner .grow,
+    & .banner .eyebrow {
+      text-shadow: none;
+    }
+    & .banner .eyebrow {
+      color: var(--link);
+      font-size: 11px;
+      letter-spacing: 1.55px;
+    }
+    & .tools {
+      background: var(--surface);
+      backdrop-filter: blur(20px);
+    }
+    & .paper {
+      background: var(--edge);
+      box-shadow: none;
+    }
+    & input,
+    & select,
+    & textarea,
+    & .filter,
+    & .login label span {
+      box-shadow: none;
+      border-radius: 11px;
+    }
+    & .filter:focus-within,
+    & .login label span:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px #0f9f9826;
+    }
+    & body:has(.entrance) main {
+      min-height: calc(100svh - 74px);
+      padding: 14px 18px 7vh;
+    }
+    & .entrance {
+      width: min(418px, 100%);
+      display: block;
+      padding: 36px 39px 28px;
+      background: var(--surface);
+      border: 1px solid #fff6;
+      backdrop-filter: blur(32px);
+      box-shadow:
+        0 24px 80px #173f5510,
+        0 1px 5px #13384506;
+      border-radius: 28px;
+    }
+    & .scene .art {
+      width: 58px;
+      filter: drop-shadow(0 6px 9px #007b9521);
+    }
+    & .scene :is(.caption, .subline) {
+      display: none;
+    }
+    & .entrance .login {
+      padding: 0;
+      width: 100%;
+      border: 0;
+      background: none;
+    }
+    & .entrance h1 {
+      margin-top: 16px;
+      text-align: center;
+      font-size: 28px;
+      font-weight: 650;
+      letter-spacing: -0.9px;
+    }
+    & .entrance p {
+      text-align: center;
+      margin: 8px 0 26px;
+      display: block;
+    }
+    & .login label span {
+      height: 46px;
+      color: var(--dim);
+    }
+    & .login form {
+      gap: 17px;
+    }
+    & .login button[type="submit"] {
+      height: 46px;
+      border-radius: 12px;
+    }
+    & .login details {
+      margin-top: 20px;
+    }
+    & .login label {
+      font-size: 14px;
+    }
+    & .login label input {
+      font-size: 15px;
+    }
+    & #reveal {
+      color: var(--dim);
+      background: none;
+      border: none;
+    }
+  }
+  @media (max-width: 800px) {
+    nav:not(:empty) + .styles {
+      margin-left: auto;
+    }
+    [data-design="modern"] .entrance {
+      padding: 26px 23px;
+    }
+    [data-design="modern"] body:has(.entrance) header {
+      padding: 8px 4vw;
+      min-height: 58px;
+    }
+    [data-design="modern"] nav button {
+      padding: 6px 7px;
+    }
+    [data-design="modern"] .scene .art {
+      width: 48px;
+    }
+    nav .outline {
+      display: none;
+    }
+  }
+  @media (max-width: 420px) {
+    [data-design="modern"] body:has(.entrance) header b,
+    [data-design="modern"] header b {
+      font-size: 17px;
+    }
+    .styles {
+      gap: 0;
+    }
+    #design {
+      padding: 5px;
+      font-size: 12px;
+    }
+  }
+}

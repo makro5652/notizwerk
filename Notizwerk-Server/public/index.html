@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" href="/aqua/notebook.svg" type="image/svg+xml" />
+    <link rel="icon" href="/aqua/modern.svg" type="image/svg+xml" />
     <title>Notizwerk · Kursnotizbücher</title>
     <link rel="stylesheet" href="/style.css" />
     <script type="module" src="/app.js"></script>
@@ -12,7 +12,13 @@
     <header>
       <b><img class="logo" alt="" src="/aqua/notebook.svg" />Notizwerk</b>
       <nav></nav>
-      <button id="theme" aria-label="Farbschema wechseln"></button>
+      <div class="styles">
+        <select id="design" aria-label="Design wählen" title="Design wählen">
+          <option value="modern">Aqua Modern</option>
+          <option value="classic">Aqua Klassik</option>
+        </select>
+        <button id="theme" aria-label="Farbschema wechseln"></button>
+      </div>
     </header>
     <div id="notice" role="status"></div>
     <main>Lade Kursnotizbücher …</main>

@@ -545,6 +545,7 @@ export async function app({
     ],
   };
   for (const asset of [
+    "modern.svg",
     "tide.svg",
     "course.svg",
     "erase.svg",

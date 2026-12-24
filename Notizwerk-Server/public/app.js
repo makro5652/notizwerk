@@ -64,13 +64,45 @@ const icons = {
   material: "course",
   job: "course",
 };
+Object.assign(paths, {
+  job: paths.course,
+  material: paths.course,
+  submit: paths.next,
+  distribute: paths.next,
+  backup: paths.save,
+});
+const line = (n) =>
+  paths[n]
+    ? `<svg class="outline" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[n]}"/></svg>`
+    : "";
 const ico = (n) =>
   icons[n]
-    ? `<img class="glyph" src="/aqua/${icons[n]}.svg" alt="">`
+    ? `<img class="glyph" src="/aqua/${icons[n]}.svg" alt="">${line(n)}`
     : paths[n]
       ? `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[n]}"/></svg>`
       : "";
-const art = '<img class="art" src="/aqua/notebook.svg" alt="">';
+const art =
+  '<img class="art" src="/aqua/notebook.svg" alt=""><img class="art modernMark" src="/aqua/modern.svg" alt="">';
+const design = $("#design");
+function applyDesign(value) {
+  const kind = value === "classic" ? "classic" : "modern";
+  document.documentElement.dataset.design = kind;
+  design.value = kind;
+  const file = kind === "classic" ? "/aqua/notebook.svg" : "/aqua/modern.svg";
+  $(".logo").src = file;
+  $("link[rel=icon]").href = file;
+}
+try {
+  applyDesign(localStorage.getItem("nwDesign"));
+} catch {
+  applyDesign("modern");
+}
+design.onchange = () => {
+  applyDesign(design.value);
+  try {
+    localStorage.setItem("nwDesign", design.value);
+  } catch {}
+};
 const theme = $("#theme");
 function appearance(mode) {
   document.documentElement.dataset.theme = mode;

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs>
+<linearGradient id="ocean" x1="0" x2=".8" y1="0" y2="1"><stop stop-color="#45e7db"/><stop offset=".54" stop-color="#069fb4"/><stop offset="1" stop-color="#006396"/></linearGradient>
+<linearGradient id="fold" x2=".28" y2="1"><stop stop-color="#f8ffff"/><stop offset="1" stop-color="#a7fbf0"/></linearGradient>
+</defs>
+<rect x="22" y="22" width="468" height="468" rx="127" fill="url(#ocean)"/>
+<path d="M108 382V184Q108 126 165 126H196V320Q196 382 137 382Z" fill="#fff"/>
+<path d="M316 386V187Q316 126 375 126H404V327Q404 386 347 386Z" fill="#fff"/>
+<path d="M196 126 316 262V386L196 250Z" fill="url(#fold)"/>
+<path d="M196 126V250L174 225Q152 195 196 126ZM316 386V262L338 287Q360 317 316 386Z" fill="#008bab" opacity=".23"/>
+</svg>

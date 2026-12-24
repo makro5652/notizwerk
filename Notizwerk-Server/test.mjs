@@ -27,6 +27,7 @@ test("Klassenbuch mit getrennten Konten und Neustart", async (t) => {
     "/style.css",
     "/app.js",
     "/aqua/notebook.svg",
+    "/aqua/modern.svg",
     "/aqua/tide.svg",
     "/aqua/pen.svg",
     "/pdf.mjs",
