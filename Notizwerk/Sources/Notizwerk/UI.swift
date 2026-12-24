@@ -5,9 +5,15 @@ import SwiftUI
 let teal = Color(
   nsColor: NSColor(name: nil) { appearance in
     appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-      ? NSColor(hex: "AC9BFF") : NSColor(hex: "6447CE")
+      ? NSColor(hex: "78D6FF") : NSColor(hex: "0069BC")
   })
 @main struct Notizwerk: App {
+  @AppStorage("AquaTheme") var appearance = "Aqua"
+  @AppStorage("NWDesign") var design = "Aqua Modern"
+  var scheme: ColorScheme? {
+    if design == "Revu" { return .dark }
+    return appearance == "System" ? nil : (appearance == "Dunkel" ? .dark : .light)
+  }
   #if TEST_APP
     @StateObject var m = Board(
       root: FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -17,7 +23,7 @@ let teal = Color(
   #endif
   var body: some Scene {
     Window("Notizwerk", id: "board") {
-      Desk(m: m).frame(minWidth: 960, minHeight: 620).tint(teal)
+      Desk(m: m).frame(minWidth: 960, minHeight: 620).tint(teal).preferredColorScheme(scheme)
         .onReceive(
           NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
         ) { _ in
@@ -77,7 +83,7 @@ let teal = Color(
       }
     }
     Settings {
-      StorageSettings(m: m)
+      StorageSettings(m: m).preferredColorScheme(scheme)
     }
   }
 }
@@ -114,6 +120,7 @@ struct Desk: View {
   @State var courses = false
   @State var jump = false
   @State var preview: PDFDocument?
+  @AppStorage("NWDesign") var design = "Aqua Modern"
   @State var fullScreen = false
   @State var choosingBook = false
   @State var bookQuery = ""
@@ -162,8 +169,13 @@ struct Desk: View {
           Divider()
           bottom
         }
+        if verticalTools {
+          Divider()
+          revuTools
+        }
       }
     }.background(Color(nsColor: .windowBackgroundColor))
+      .onChange(of: design) { _, _ in m.canvas?.needsDisplay = true }
       .modifier(WindowMode(board: m, fullScreen: $fullScreen))
       .disabled(jump || courses || preview != nil)
       .overlay {
@@ -212,7 +224,14 @@ struct Desk: View {
   }
   func icon(_ name: String, _ hint: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      Image(systemName: name).font(.system(size: 15, weight: .medium)).frame(width: 25, height: 26)
+      Group {
+        if name == "arrow.uturn.backward" || name == "arrow.uturn.forward" {
+          AquaGlyph(name: "undo", size: 19).scaleEffect(
+            x: name == "arrow.uturn.forward" ? -1 : 1, y: 1)
+        } else {
+          Image(systemName: name).font(.system(size: 15, weight: .medium))
+        }
+      }.frame(width: 25, height: 26)
         .contentShape(Rectangle())
     }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
   }
@@ -248,16 +267,16 @@ struct Desk: View {
             Text("⇧⌘K").font(.caption.bold()).foregroundStyle(.secondary)
           }
           .padding(.horizontal, 12).frame(height: 31).background(
-            .white.opacity(0.10), in: Capsule()
-          ).overlay(Capsule().stroke(.white.opacity(0.14)))
+            Color(nsColor: .textBackgroundColor), in: Capsule()
+          ).overlay(Capsule().stroke(.secondary.opacity(0.42)))
         }.buttonStyle(.plain).keyboardShortcut("k", modifiers: [.command, .shift]).help(
           "Seiten und Befehle finden")
         Button {
           m.finishInline()
           courses = true
         } label: {
-          Label("Kurse", systemImage: "person.3.fill")
-        }
+          AquaLabel(name: "Kurse", art: "users")
+        }.buttonStyle(AquaButton())
       }
       icon("arrow.uturn.backward", "Rückgängig") { m.performUndo(false) }.disabled(m.past.isEmpty)
       icon("arrow.uturn.forward", "Wiederholen") { m.performUndo(true) }.disabled(m.future.isEmpty)
@@ -275,7 +294,7 @@ struct Desk: View {
         Button("Link / YouTube …") { m.link() }
         Button("Zwischenablage") { m.paste() }
       } label: {
-        Label("Einfügen", systemImage: "plus.circle")
+        AquaLabel(name: "Einfügen", art: "plus")
       }.fixedSize()
       Button {
         m.finishInline()
@@ -285,9 +304,7 @@ struct Desk: View {
         m.privacy.toggle()
         m.stop()
       } label: {
-        Label(
-          m.privacy ? "Ansicht beenden" : "Klassenansicht",
-          systemImage: m.privacy ? "eye.slash" : "display")
+        AquaLabel(name: m.privacy ? "Ansicht beenden" : "Klassenansicht", art: "view")
       }.fixedSize()
       Menu {
         Button("PDF-Vorschau") {
@@ -305,17 +322,10 @@ struct Desk: View {
         Button("Bibliothek sichern …") { m.backup() }
         Button("Sicherung als Kopie laden …") { m.importBackup() }
       } label: {
-        Label("Export", systemImage: "square.and.arrow.up")
+        AquaLabel(name: "Export", art: "export")
       }.fixedSize().controlSize(.large)
-    }.padding(.horizontal, 16).frame(height: 60)
-      .background(
-        LinearGradient(
-          colors: [
-            Color(nsColor: NSColor(hex: "101429")), Color(nsColor: NSColor(hex: "28224B")),
-            Color(nsColor: NSColor(hex: "161E36")),
-          ], startPoint: .leading, endPoint: .trailing)
-      )
-      .environment(\.colorScheme, .dark)
+    }.padding(.horizontal, 16).frame(height: design == "Revu" ? 45 : 60)
+      .background { if design == "Revu" { Color.black } else { AquaChrome() } }
   }
   func rename() { m.prompt("Seite umbenennen", m.page.name) { s in m.edit { $0.name = s } } }
   var side: some View {
@@ -349,54 +359,99 @@ struct Desk: View {
       }.controlSize(.large).buttonStyle(.borderedProminent).tint(teal)
     }.padding(14).background(
       LinearGradient(
-        colors: [teal.opacity(0.095), teal.opacity(0.02), Color.mint.opacity(0.055)],
+        colors: [teal.opacity(0.095), teal.opacity(0.02), Color.blue.opacity(0.08)],
         startPoint: .topLeading, endPoint: .bottomTrailing))
   }
-  var tools: some View {
-    ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 4) {
-        ForEach(
-          [
-            Tool.select, .lasso, .hand, .pen, .felt, .marker, .erase, .text, .line, .arrow, .rect,
-            .oval, .hexagon, .space, .laser, .frame,
-          ], id: \.self
-        ) { t in
-          Button {
-            m.chooseTool(t)
-          } label: {
-            Image(systemName: t.icon).font(.system(size: 17, weight: .medium)).frame(
-              width: 30, height: 33
-            ).foregroundStyle(t == m.tool ? Color.white : Color.primary).background(
-              t == m.tool ? teal : .clear, in: RoundedRectangle(cornerRadius: 9)
-            ).contentShape(Rectangle())
-          }.buttonStyle(.plain).help(t.rawValue).accessibilityLabel(t.rawValue)
+  var toolOrder: [Tool] {
+    [
+      .select, .lasso, .hand, .pen, .felt, .marker, .erase, .text, .line, .arrow, .rect, .oval,
+      .hexagon, .space, .laser, .frame,
+    ]
+  }
+  var verticalTools: Bool { design == "Revu" && !fullScreen && !m.focusMode }
+  var revuTools: some View {
+    ScrollView(.vertical, showsIndicators: false) {
+      VStack(spacing: 1) {
+        ForEach(toolOrder, id: \.self) { t in
+          if [.pen, .line, .space].contains(t) { Divider() }
+          toolButton(t)
         }
-        Divider().frame(height: 22).padding(.horizontal, 4)
-        Menu(m.autoShapes ? "Formen ✓" : "Formen") {
-          Toggle("Freihand erkennen", isOn: $m.autoShapes)
-          ForEach([Tool.triangle, .square, .pentagon, .hexagon], id: \.self) { shape in
-            Button(shape.rawValue) { m.tool = shape }
-          }
-        }.fixedSize()
-        chemistry
-        icon("photo", "Bild importieren") { m.choose(.image) }
-        icon("waveform", "Audio importieren") { m.choose(.audio) }
-        icon("doc.badge.plus", "PDF importieren") { m.choose(.pdf) }
-        Spacer()
-        Menu(m.page.paper.rawValue) {
-          ForEach(Paper.allCases, id: \.self) { p in
-            Button(p.rawValue) {
-              m.edit { $0.paper = p }
-              m.fit()
+      }.padding(.vertical, 5)
+    }.frame(width: 42).background(AquaChrome())
+  }
+  func toolButton(_ t: Tool) -> some View {
+    Button {
+      m.chooseTool(t)
+    } label: {
+      Group {
+        if let art = t.aquaArt {
+          AquaGlyph(name: art, size: 23)
+        } else {
+          Image(systemName: t.icon).font(.system(size: 16, weight: .medium))
+        }
+      }.frame(
+        width: 30, height: 33
+      ).foregroundStyle(t == m.tool ? Color.white : Color.primary).background(
+        t == m.tool
+          ? (design == "Revu"
+            ? Color(nsColor: NSColor(hex: "155982"))
+            : Color(nsColor: NSColor(hex: design == "Aqua Modern" ? "007984" : "0069BC"))) : .clear,
+        in: RoundedRectangle(cornerRadius: design == "Revu" ? 0 : 8)
+      ).contentShape(Rectangle())
+    }.buttonStyle(.plain).help(t.rawValue).accessibilityLabel(t.rawValue)
+  }
+  var tools: some View {
+    GeometryReader { proxy in
+      let count = max(1, min(toolOrder.count, Int((proxy.size.width - 560) / 34)))
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 4) {
+          if !verticalTools {
+            ForEach(Array(toolOrder.prefix(count)), id: \.self) { t in toolButton(t) }
+            if count < toolOrder.count {
+              Menu {
+                ForEach(Array(toolOrder.dropFirst(count)), id: \.self) { t in
+                  Button {
+                    m.chooseTool(t)
+                  } label: {
+                    Label(t.rawValue, systemImage: t.icon)
+                  }
+                }
+              } label: {
+                Image(systemName: "ellipsis.circle")
+              }
+              .menuStyle(.borderlessButton).fixedSize().help("Weitere Werkzeuge")
             }
+          } else {
+            Label(m.tool.rawValue, systemImage: m.tool.icon)
           }
-        }.fixedSize()
-        Menu {
-          ForEach(Grid.allCases, id: \.self) { g in Button(g.rawValue) { m.edit { $0.grid = g } } }
-        } label: {
-          Image(systemName: "square.grid.3x3")
-        }.menuStyle(.borderlessButton).fixedSize().help("Papier")
-      }.fixedSize().padding(.horizontal, 12).frame(height: 52)
+          Divider().frame(height: 22).padding(.horizontal, 4)
+          Menu(m.autoShapes ? "Formen ✓" : "Formen") {
+            Toggle("Freihand erkennen", isOn: $m.autoShapes)
+            ForEach([Tool.triangle, .square, .pentagon, .hexagon], id: \.self) { shape in
+              Button(shape.rawValue) { m.tool = shape }
+            }
+          }.fixedSize()
+          chemistry
+          icon("photo", "Bild importieren") { m.choose(.image) }
+          icon("waveform", "Audio importieren") { m.choose(.audio) }
+          icon("doc.badge.plus", "PDF importieren") { m.choose(.pdf) }
+          Spacer()
+          Menu(m.page.paper.rawValue) {
+            ForEach(Paper.allCases, id: \.self) { p in
+              Button(p.rawValue) {
+                m.edit { $0.paper = p }
+                m.fit()
+              }
+            }
+          }.fixedSize()
+          Menu {
+            ForEach(Grid.allCases, id: \.self) { g in Button(g.rawValue) { m.edit { $0.grid = g } }
+            }
+          } label: {
+            Image(systemName: "square.grid.3x3")
+          }.menuStyle(.borderlessButton).fixedSize().help("Papier")
+        }.fixedSize().padding(.horizontal, 12).frame(height: 52)
+      }
     }.frame(height: 52)
   }
   var options: some View {
@@ -532,6 +587,6 @@ struct Desk: View {
           "Auswahl · Kreis zum Drehen, ⇧ rastet alle 15° ein.\nEcken skalieren, Seiten strecken.\n\nB  Stift     M  Marker     E  Radierer     T  Text\nV  Auswahl     H  Hand     L  Laser\n\nLeertaste halten und ziehen zum Verschieben.\nTrackpad zum Zoomen oder ⌘ + Scrollen.\nMit Auswahl ziehen oder ⇧ für mehrere Objekte.\nDoppelklick auf Text, Audio oder Weblink.\nDruckrahmen bestimmen den PDF-Ausschnitt.\nPrivate Objekte fehlen in Klassenansicht und PDF."
         ).padding(20)
       }
-    }.font(.callout).padding(.horizontal, 16).frame(height: 36)
+    }.font(.callout).padding(.horizontal, 16).frame(height: 36).background(AquaChrome())
   }
 }

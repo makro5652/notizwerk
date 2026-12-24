@@ -10,21 +10,32 @@ extension Desk {
             m.finishInline()
             m.ribbon = s
           } label: {
-            Label(
-              s,
-              systemImage: [
-                "Start": "house", "Einfügen": "plus.square", "Zeichnen": "pencil.tip",
-                "Ansicht": "rectangle.on.rectangle",
-              ][s] ?? "square"
+            AquaLabel(
+              name: s,
+              art: ["Start": "home", "Einfügen": "plus", "Zeichnen": "pen", "Ansicht": "view"][s]
+                ?? "home"
             )
             .font(.system(size: 12.5, weight: .semibold))
-            .padding(.horizontal, 11).padding(.vertical, 7)
-            .foregroundStyle(s == m.ribbon ? teal : Color.secondary)
-            .background(s == m.ribbon ? teal.opacity(0.14) : Color.clear, in: Capsule())
+            .padding(.horizontal, 10).frame(height: 29)
+            .foregroundStyle(s == m.ribbon ? Color.white : Color.primary)
+            .shadow(
+              color: s == m.ribbon && design == "Aqua Klassik" ? .black.opacity(0.45) : .clear,
+              radius: 1, y: 1
+            )
+            .background { if s == m.ribbon { Gel() } }
             .contentShape(Capsule())
           }.buttonStyle(.plain)
         }
         Spacer()
+        Menu {
+          Picker("Design", selection: $design) {
+            ForEach(visualStyles, id: \.self) { Text($0) }
+          }.pickerStyle(.inline)
+        } label: {
+          Image(systemName: "paintpalette")
+        }
+        .menuStyle(.borderlessButton).fixedSize().help("Design wechseln · " + design)
+        .accessibilityLabel("Design wechseln")
         if m.recording {
           Button("● Aufnahme stoppen") { m.finishRecording() }.foregroundStyle(.red)
         }
@@ -34,7 +45,7 @@ extension Desk {
           }
           layersMenu.disabled(m.editingInline)
         }
-      }.padding(.horizontal, 12).frame(height: 44)
+      }.padding(.horizontal, 12).frame(height: design == "Revu" ? 36 : 44).background(AquaChrome())
       Divider()
       if !m.tabs.isEmpty && !m.privacy {
         ScrollView(.horizontal, showsIndicators: false) {

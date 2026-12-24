@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct BookBadge: View {
+  @AppStorage("NWDesign") var design = "Aqua Modern"
+
   let name: String, hex: String
   var body: some View {
     let words = name.split(whereSeparator: { $0.isWhitespace })
@@ -9,7 +11,14 @@ struct BookBadge: View {
       ? String(words[0].prefix(1)) + String(words[1].prefix(1)) : String(name.prefix(2))
     let color = Color(nsColor: NSColor(hex: hex))
     return ZStack(alignment: .leading) {
-      RoundedRectangle(cornerRadius: 8).fill(color.gradient)
+      RoundedRectangle(cornerRadius: design == "Revu" ? 1 : 8).fill(color).overlay(alignment: .top)
+      {
+        RoundedRectangle(cornerRadius: 6).fill(
+          LinearGradient(
+            colors: [.white.opacity(0.65), .white.opacity(0.06)], startPoint: .top,
+            endPoint: .bottom)
+        ).frame(height: 16).padding(2).opacity(design == "Aqua Klassik" ? 1 : 0)
+      }
       Rectangle().fill(.white.opacity(0.4)).frame(width: 1.5).padding(.leading, 5).padding(
         .vertical, 3)
       Text(letters.uppercased()).font(.system(size: 12, weight: .bold, design: .rounded))
@@ -64,7 +73,7 @@ extension Desk {
         showBooks()
       } label: {
         VStack(spacing: 3) {
-          Image(systemName: "books.vertical.fill").font(.system(size: 18))
+          AquaGlyph(name: "notebook", size: 26)
           Text("Hefte").font(.caption2.bold())
         }.frame(width: 44, height: 48).background(
           .white.opacity(choosingBook ? 0.23 : 0.07), in: RoundedRectangle(cornerRadius: 10))
@@ -92,7 +101,11 @@ extension Desk {
       }.buttonStyle(.plain).help("Neues Heft").accessibilityLabel("Neues Heft")
     }.padding(.vertical, 10).frame(width: 54).background(
       LinearGradient(
-        colors: [Color(nsColor: NSColor(hex: "101429")), Color(nsColor: NSColor(hex: "242042"))],
+        colors: (design == "Revu"
+          ? ["222225", "222225"]
+          : design == "Aqua Modern" ? ["143943", "10313C"] : ["164579", "167CBD"]).map {
+            Color(nsColor: NSColor(hex: $0))
+          },
         startPoint: .top, endPoint: .bottom)
     ).foregroundStyle(.white).environment(\.colorScheme, .dark)
   }
@@ -103,7 +116,8 @@ extension Desk {
     } label: {
       BookBadge(name: book, hex: m.bookHex(book)).padding(3)
         .overlay(
-          RoundedRectangle(cornerRadius: 10).stroke(active ? Color.mint : Color.clear, lineWidth: 2)
+          RoundedRectangle(cornerRadius: 10).stroke(
+            active ? Color.white : Color.clear, lineWidth: 2)
         )
     }.buttonStyle(.plain).help(book + (active ? " · Seiten ein-/ausklappen" : ""))
       .accessibilityLabel(book)

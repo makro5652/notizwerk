@@ -1,21 +1,6 @@
 import SwiftUI
 
-struct Mark: View {
-  var body: some View {
-    ZStack {
-      RoundedRectangle(cornerRadius: 10).fill(
-        LinearGradient(
-          colors: [Color.indigo, Color.purple], startPoint: .topLeading, endPoint: .bottomTrailing))
-      Path { p in
-        p.move(to: CGPoint(x: 8, y: 25))
-        p.addLine(to: CGPoint(x: 13, y: 10))
-        p.addLine(to: CGPoint(x: 21, y: 25))
-        p.addLine(to: CGPoint(x: 26, y: 10))
-      }.stroke(.white, style: StrokeStyle(lineWidth: 3.6, lineCap: .round, lineJoin: .round))
-      Circle().fill(.mint).frame(width: 6, height: 6).offset(x: 9, y: -7)
-    }.frame(width: 34, height: 34).shadow(color: .indigo.opacity(0.32), radius: 7)
-  }
-}
+struct Mark: View { var body: some View { AquaGlyph(name: "notebook", size: 41) } }
 struct Jump {
   let title: String, icon: String, group: String
   let perform: () -> Void

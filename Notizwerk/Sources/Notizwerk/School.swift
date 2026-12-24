@@ -255,11 +255,11 @@ struct SchoolView: View {
         }.textFieldStyle(.roundedBorder).controlSize(.large).padding(32).frame(width: 454)
           .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
           .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.accentColor.opacity(0.2)))
-          .shadow(color: Color.indigo.opacity(0.14), radius: 24, y: 12).frame(
+          .shadow(color: Color.blue.opacity(0.14), radius: 24, y: 12).frame(
             maxWidth: .infinity, maxHeight: .infinity
           ).background(
             RadialGradient(
-              colors: [Color.indigo.opacity(0.2), Color.clear], center: .center, startRadius: 40,
+              colors: [Color.blue.opacity(0.2), Color.clear], center: .center, startRadius: 40,
               endRadius: 520))
       } else {
         HStack(alignment: .top, spacing: 22) {

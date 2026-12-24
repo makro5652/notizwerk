@@ -1,6 +1,12 @@
-# Notizwerk 0.6 · Mac-Unterrichtspilot
+# Notizwerk 0.9 · Mac-Unterrichtspilot
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
+
+## Design wechseln
+
+Auf dem Mac öffnet die Palette rechts neben den Registerkarten die Designauswahl. Auch unter **Einstellungen → Design** stehen [Aqua Modern](Vorschau/Navigation.png), [Aqua Klassik](Vorschau/Klassik.png) und [Revu](Vorschau/Revu.png) bereit. Revu verwendet dunkle Leisten und ordnet die Zeichenwerkzeuge rechts an. Im Vollbild stehen sie wieder oben. Bei wenig Platz öffnet das Symbol mit drei Punkten weitere Werkzeuge.
+
+Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten Bildschirmen zeigt Revu die Werkzeuge rechts am Blatt. Die Auswahl wird lokal gespeichert und verändert keine Dokumente.
 
 ## Heftwechsel und Vollbild
 

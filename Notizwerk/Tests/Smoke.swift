@@ -43,14 +43,6 @@ import PDFKit
       try rep.representation(using: .png, properties: [:])!.write(to: url)
     }
     try png(192, img)
-    for s in [16, 32, 128, 256, 512] {
-      for f in [1, 2] {
-        try png(
-          s * f,
-          cwd.appendingPathComponent(
-            "../../work/Icon.iconset/icon_\(s)x\(s)" + (f == 2 ? "@2x" : "") + ".png"))
-      }
-    }
     let pos = CGPoint(x: 80, y: 200)
     try m.load(img, at: pos)
     try m.load(sound, at: CGPoint(x: 310, y: 310))

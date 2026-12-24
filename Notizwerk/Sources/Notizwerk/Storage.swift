@@ -4,10 +4,21 @@ import SwiftUI
 private func storageError(_ message: String) -> NSError {
   NSError(domain: "Notizwerk.Storage", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
 }
+let visualStyles = ["Aqua Modern", "Aqua Klassik", "Revu"]
 struct StorageSettings: View {
+  @AppStorage("NWDesign") var design = "Aqua Modern"
+
+  @AppStorage("AquaTheme") var appearance = "Aqua"
   @ObservedObject var m: Board
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
+      Picker("Design", selection: $design) {
+        ForEach(visualStyles, id: \.self) { Text($0) }
+      }.pickerStyle(.segmented)
+      Picker("Darstellung", selection: $appearance) {
+        ForEach(["Aqua", "Dunkel", "System"], id: \.self) { Text($0) }
+      }.pickerStyle(.segmented).disabled(design == "Revu")
+      Divider()
       Label("Lokale Bibliothek", systemImage: "externaldrive").font(.title2.bold())
       Text(m.root.path).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
       HStack {

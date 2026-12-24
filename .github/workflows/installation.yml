@@ -2,7 +2,7 @@ name: VPS-Installation
 on:
   push:
     branches: [main]
-    paths: [install.sh, .github/workflows/installation.yml]
+    paths: [install.sh, update.sh, .github/workflows/installation.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,6 +40,8 @@ jobs:
           before=$(docker inspect --format '{{.State.StartedAt}}' existing-traefik)
           pw=$(openssl rand -hex 20)
           printf '%s\n%s\n' "$pw" "$pw" | sudo bash install.sh --traefik kurse.localhost
+          sudo bash update.sh
+          sudo bash -c 'test -s /opt/notizwerk/backups/kurse-*.sqlite'
           test "$before" = "$(docker inspect --format '{{.State.StartedAt}}' existing-traefik)"
           curl --retry 5 --retry-all-errors -kfSs https://kurse.localhost/health | grep '"ok":true'
           test "$(curl -s -o /dev/null -w '%{redirect_url}' http://kurse.localhost/health)" = https://kurse.localhost/health

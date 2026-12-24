@@ -7,6 +7,20 @@ Native macOS-App in Swift und selbst gehosteter Kursserver mit Browsereditor. Di
 - [Kursserver, Sicherung und Unterrichtsablauf](Notizwerk-Server/README.md)
 - [Funktionsumfang](Funktionsvergleich.md)
 
+## Design wechseln
+
+Auf dem Mac öffnet die Palette rechts neben den Registerkarten die Designauswahl. Auch unter **Einstellungen → Design** stehen [Aqua Modern](Vorschau/Navigation.png), [Aqua Klassik](Vorschau/Klassik.png) und [Revu](Vorschau/Revu.png) bereit. Revu verwendet dunkle Leisten und ordnet die Zeichenwerkzeuge rechts an. Im Vollbild stehen sie wieder oben. Bei wenig Platz öffnet das Symbol mit drei Punkten weitere Werkzeuge.
+
+Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten Bildschirmen zeigt Revu die Werkzeuge rechts am Blatt. Die Auswahl wird lokal gespeichert und verändert keine Dokumente.
+
+## Bestehenden Kursserver aktualisieren
+
+Für eine mit install.sh eingerichtete AMD64-Installation unter /opt/notizwerk mit Standard-Tag latest. Alle offenen Änderungen zuerst speichern. Das Update legt eine geprüfte Datenbankkopie ohne Sitzungen unter /opt/notizwerk/backups ab und ersetzt nur den App-Container. Bei einem fehlgeschlagenen Start versucht das Skript, das bisherige Image erneut zu starten. Die Datenbank wird dabei nicht zurückgesetzt.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/makro5652/notizwerk/main/update.sh -o /root/notizwerk-update.sh && bash /root/notizwerk-update.sh
+```
+
 ## Hostinger mit vorhandenem Traefik
 
 Für Linux AMD64 mit Docker Compose, einem Traefik-Container im Host-Netzwerk, aktivem Docker-Provider, den Einstiegspunkten web und websecure sowie dem Zertifikatsresolver letsencrypt. Vorab eine eigene Subdomain auf die VPS-IP richten. Im Root-Terminal die Beispieldomain im folgenden Befehl ersetzen.
@@ -27,7 +41,7 @@ Für einen Linux-VPS mit x86_64, Bash, curl, Docker und aktuellem Docker Compose
 curl -fsSL https://raw.githubusercontent.com/makro5652/notizwerk/main/install.sh -o /root/notizwerk-install.sh && bash /root/notizwerk-install.sh
 ```
 
-Der [Installer](install.sh) fragt nach der Subdomain ohne https:// und dem neuen Passwort für **admin**. Er lädt das [öffentliche Docker-Archiv](https://github.com/makro5652/notizwerk/releases/tag/server-b9d5e5fa34d6), prüft die Dateien und startet den Kursserver und Caddy unter /opt/notizwerk. Keine GitHub-Anmeldung erforderlich. Bei bestehenden Installationen oder belegten Webports bricht er ab. Der Befehl dient ausschließlich der Erstinstallation. Für einen VPS mit laufendem Traefik oder Nginx den Dienst manuell in den vorhandenen Proxy einbinden.
+Der [Installer](install.sh) fragt nach der Subdomain ohne https:// und dem neuen Passwort für **admin**. Er lädt das [öffentliche Docker-Archiv](https://github.com/makro5652/notizwerk/releases/tag/server-9563e6dd80eb), prüft die Dateien und startet den Kursserver und Caddy unter /opt/notizwerk. Keine GitHub-Anmeldung erforderlich. Bei bestehenden Installationen oder belegten Webports bricht er ab. Der Befehl dient ausschließlich der Erstinstallation. Für einen VPS mit laufendem Traefik oder Nginx den Dienst manuell in den vorhandenen Proxy einbinden.
 
 Nach dem Start die HTTPS-Adresse im Browser öffnen. [Caddy](https://caddyserver.com/docs/automatic-https) übernimmt die Zertifikate. Für eine Statusabfrage im VPS-Terminal `cd /opt/notizwerk && docker compose ps` ausführen. Vor dem Schuleinsatz die [Hinweise zu Pilotbetrieb und Sicherung](Notizwerk-Server/README.md) beachten.
 

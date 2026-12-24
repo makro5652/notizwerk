@@ -7,5 +7,6 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -swift-version 5 -O -parse-as-library Sources/Notizwerk/*.swift -o "$APP/Contents/MacOS/Notizwerk"
 cp Info.plist "$APP/Contents/"
 if test -f Icon.icns; then cp Icon.icns "$APP/Contents/Resources/"; fi
+ditto Aqua "$APP/Contents/Resources/Aqua"
 ditto ../Testmaterial "$APP/Contents/Resources/Testmaterial"
 codesign --force --sign - "$APP"

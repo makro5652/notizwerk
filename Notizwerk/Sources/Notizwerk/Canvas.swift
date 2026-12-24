@@ -60,7 +60,9 @@ final class Canvas: NSView {
   func paintContent(_ c: CGContext, forClass: Bool) {
     let z = m.scale
     let s = m.page
-    NSColor(hex: "E1E6EB").setFill()
+    let design = UserDefaults.standard.string(forKey: "NWDesign")
+    NSColor(hex: design == "Revu" ? "505052" : design == "Aqua Klassik" ? "BDCEE1" : "E6EFF1")
+      .setFill()
     bounds.fill()
     c.saveGState()
     defer { c.restoreGState() }
