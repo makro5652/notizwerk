@@ -248,6 +248,10 @@ extension Desk {
       }
       Toggle("Einrasten", isOn: $m.snap)
     }
+    tile(
+      fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+      fullScreen ? "Fenster" : "Vollbild"
+    ) { toggleWindow() }
     tile("rectangle.expand.vertical", "Fokus") { m.toggleFocus() }
   }
   var selectionBar: some View {

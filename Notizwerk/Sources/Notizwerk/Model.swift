@@ -190,6 +190,9 @@ struct Editor: Identifiable {
 final class Board: ObservableObject {
   @Published var lib = Library()
   @Published var collapsed = Set<String>()
+  @Published var pinnedBooks = [String]()
+  @Published var recentBooks = [String]()
+  var lastPages = [String: UUID]()
   @Published var current = 0
   @Published var tool = Tool.pen
   @Published var ink = Ink()
@@ -380,10 +383,12 @@ final class Board: ObservableObject {
     finishInline()
     editor = nil
     annotationID = nil
+    rememberBook()
     positions[page.id] = (scale, offset)
     stop()
     selection = []
     current = i
+    rememberBook()
     collapsed.remove(page.book)
     if let v = positions[page.id] {
       scale = v.0
@@ -403,7 +408,10 @@ final class Board: ObservableObject {
     checkpoint()
     let i = current
     lib.trash = (lib.trash ?? []) + [page]
-    go(0)
+    let peers = lib.pages.indices.filter { $0 != i && lib.pages[$0].book == page.book }
+    let next = peers.first { $0 > i } ?? peers.last ?? (i > 0 ? i - 1 : 1)
+    go(next)
+    if next > i { current = next - 1 }
     lib.pages.remove(at: i)
     changed()
   }

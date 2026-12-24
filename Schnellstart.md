@@ -2,6 +2,14 @@
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
 
+## Heftwechsel und Vollbild
+
+- **Hefte** oder **⇧⌘O** öffnet die durchsuchbare Übersicht. Die Stecknadel hält häufig verwendete Hefte oben. Darunter stehen die zuletzt genutzten Hefte. Ein Klick führt zur zuletzt geöffneten Seite des jeweiligen Hefts.
+- **Liste** ersetzt die großen Vorschauen durch eine kompakte Ansicht. **Vorschau** schaltet zurück. Ein Klick auf das aktive Heft oder **⌃⌘S** klappt die Seitenspalte ein und aus. Die Suche und der Stern neben der Suche berücksichtigen alle Hefte. Über **Abschnitt** springst du zur ersten Seite des gewünschten Abschnitts.
+- Über die diagonalen Pfeile oben links, **Ansicht → Vollbild** oder die grüne Fenstertaste öffnest du das native Vollbild ohne Heft- und Seitenspalte. Beim Verlassen wird der vorherige Zustand wiederhergestellt. Der zusätzliche Fokusmodus mit ⇧⌘F reduziert die Werkzeugleiste.
+
+[Heftansicht](Vorschau/Navigation.png) · [Vollbild](Vorschau/Vollbild.png)
+
 ## Navigation
 
 **Mac** · Über die Suche im dunklen Kopfbereich oder mit ⇧⌘K findest du Seiten, Chemiesymbole, Werkzeuge und Aktionen. Die Pfeiltasten bewegen die Auswahl. Return führt den Eintrag aus, Esc schließt die Suche. ⌘K bleibt für Links reserviert. „Start“, „Einfügen“, „Zeichnen“ und „Ansicht“ sind als beschriftete Register erreichbar.
@@ -88,7 +96,7 @@ Die vorliegende Version ist für einen begleiteten Pilotversuch gedacht. Für wi
 
 ### Was geprüft ist
 
-- 0.6 wurde mit temporären Bibliotheken und Testkonten geprüft. Die Tests decken den Wechsel des Speicherorts während einer Änderung, Swift-Server-Austausch, Rollentrennung, Abgabe, Rückgabe, Versionskonflikte, Neustart, Webformulare im simulierten Browser und eine Datenbanksicherung ab. Der Docker-Start und echte Browser mit Stifteingabe stehen noch aus.
+- 0.6 wurde mit temporären Bibliotheken und Testkonten geprüft. Die Tests decken den Wechsel des Speicherorts während einer Änderung, Swift-Server-Austausch, Rollentrennung, Abgabe, Rückgabe, Versionskonflikte, Neustart, Webformulare im simulierten Browser und eine Datenbanksicherung ab. Der Docker-Start und die Installation mit lokaler Testdomain wurden auf GitHub geprüft. Der Navigationstest umfasst 100 Hefte und 1.000 Seiten. Die Vollbildumschaltung wurde im Testfenster mit simulierten macOS-Fensterereignissen geprüft. Ein Praxistest mit einem Stift im Browser steht noch aus.
 
 - 0.5 wurde mit einer getrennten Testbibliothek geprüft. Im Fenster wurden Tab, ⌥Tab, Zellformatierung, Tiefstellung, Nummerierung, Listenfortsetzung, erneutes Bearbeiten und PDF-Blattwechsel getestet. Automatische Tests prüfen zusätzlich Speicherung, Export, am Objekt befestigte Striche und 80 synthetische Vielecke mit unterschiedlichen Winkeln und leichtem Zittern. Die Erkennung echter Handschrift kann abweichen.
 

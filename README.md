@@ -7,7 +7,19 @@ Native macOS-App in Swift und selbst gehosteter Kursserver mit Browsereditor. Di
 - [Kursserver, Sicherung und Unterrichtsablauf](Notizwerk-Server/README.md)
 - [Funktionsumfang](Funktionsvergleich.md)
 
-## Hostinger · fertiges Image verwenden
+## Hostinger · Erstinstallation mit einem Befehl
+
+Für einen Linux-VPS mit x86_64, Bash, curl, Docker und aktuellem Docker Compose. Vorher eine Subdomain per DNS auf den VPS richten und die Ports 80 und 443 freihalten. Im VPS-Terminal als root ausführen.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/makro5652/notizwerk/main/install.sh -o /root/notizwerk-install.sh && bash /root/notizwerk-install.sh
+```
+
+Der [Installer](install.sh) fragt nach der Subdomain ohne https:// und dem neuen Passwort für **admin**. Er lädt das [öffentliche Docker-Archiv](https://github.com/makro5652/notizwerk/releases/tag/server-b9d5e5fa34d6), prüft die Dateien und startet den Kursserver und Caddy unter /opt/notizwerk. Keine GitHub-Anmeldung erforderlich. Bei bestehenden Installationen oder belegten Webports bricht er ab. Der Befehl dient ausschließlich der Erstinstallation. Für einen VPS mit laufendem Traefik oder Nginx den Dienst manuell in den vorhandenen Proxy einbinden.
+
+Nach dem Start die HTTPS-Adresse im Browser öffnen. [Caddy](https://caddyserver.com/docs/automatic-https) übernimmt die Zertifikate. Für eine Statusabfrage im VPS-Terminal `cd /opt/notizwerk && docker compose ps` ausführen. Vor dem Schuleinsatz die [Hinweise zu Pilotbetrieb und Sicherung](Notizwerk-Server/README.md) beachten.
+
+## Alternative mit Registry-Zugang
 
 GitHub Actions testet den Server und baut auf main das Linux-Image für amd64. Das private Paket liegt unter `ghcr.io/makro5652/notizwerk`. Zum Abruf auf dem VPS mit einem GitHub-Konto mit Paketleserecht und einem klassischen Personal Access Token mit `read:packages` anmelden. [Dokumentation der GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
 
@@ -22,7 +34,7 @@ docker compose -f compose.registry.yaml ps
 
 Bei weiteren Updates zuerst Daten sichern. Bei allen Befehlen der Serveranleitung für diesen Betrieb `docker compose -f compose.registry.yaml` verwenden. Der Image-Tag ist standardmäßig latest. Für einen festgelegten Stand in .env NOTIZWERK_TAG auf den vollständigen Commit-Hash eines erfolgreichen Container-Builds setzen. Das Projekt enthält keine Kontodaten oder lokalen Bibliotheken.
 
-## Import aus einem privaten Release
+## Manueller Import aus dem öffentlichen Release
 
 Im [Release-Bereich](https://github.com/makro5652/notizwerk/releases) gibt es zum Serverstand auch ein Docker-Archiv. Wer keine Registry-Anmeldung auf dem Zielrechner möchte, lädt die fünf Dateien notizwerk-amd64.tar.gz, SHA256SUMS, compose.yaml, Caddyfile und env.example über GitHub herunter und kopiert sie in ein eigenes Verzeichnis auf den Linux-AMD64-VPS. Die compose.yaml aus **dem Release** verwendet das fertige Image. Die gleichnamige Datei im Quellordner baut aus Quellcode.
 
@@ -43,5 +55,7 @@ docker compose ps
 ```
 
 ## Vorschau
+
+![Heftwechsel am Mac](Vorschau/Navigation.png)
 
 ![Notizwerk im Browser](Vorschau/Anmeldung.png)

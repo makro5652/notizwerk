@@ -281,6 +281,36 @@ import PDFKit
     ring.finish()
     ring.recognizeShape()
     precondition(ring.kind == .oval)
+    let root8 = tmp.appendingPathComponent("Navigation")
+    let nav = Board(root: root8)
+    nav.lib.pages = (0..<1000).map {
+      Sheet(book: "Heft " + String($0 / 10), name: "Seite " + String($0 % 10))
+    }
+    nav.go(8)
+    nav.scale = 1.75
+    nav.offset = CGPoint(x: 345, y: 221)
+    nav.togglePin("Heft 0")
+    for i in 1..<100 {
+      nav.openBook("Heft " + String(i))
+      precondition(nav.current == i * 10)
+    }
+    nav.openBook("Heft 0")
+    precondition(nav.current == 8 && nav.scale == 1.75 && nav.offset.x == 345)
+    nav.go(9)
+    nav.openBook("Heft 99")
+    nav.showSide = false
+    nav.save()
+    let again = Board(root: root8)
+    precondition(again.current == 990 && !again.showSide && again.recentBooks.count == 12)
+    precondition(again.pinnedBooks == ["Heft 0"])
+    again.openBook("Heft 0")
+    precondition(again.current == 9)
+    again.removePage()
+    precondition(again.current == 8 && again.page.book == "Heft 0")
+    again.go(0)
+    again.removePage()
+    precondition(again.current == 0 && again.page.name == "Seite 1")
+    print("100 Hefte, 1000 Seiten, Wechsel, Zoom, Pins, Neustart und Löschen OK")
     print("OK", tmp.path)
   }
 }

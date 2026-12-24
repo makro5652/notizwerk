@@ -10,6 +10,7 @@ struct WorkspaceState: Codable {
   var tabs: [UUID]
   var ink: Ink
   var collapsed: Set<String>
+  var pinnedBooks: [String]?, recentBooks: [String]?, lastPages: [String: UUID]?, showSide: Bool?
 }
 
 enum Arrange: String, CaseIterable {
@@ -71,13 +72,15 @@ extension Board {
   var workspaceFile: URL { root.appendingPathComponent("Fenster.json") }
   func keepWorkspace() {
     guard !damaged else { return }
+    rememberBook()
     positions[page.id] = (scale, offset)
     let ids = Set(lib.pages.map { $0.id })
     let state = WorkspaceState(
       current: page.id,
       views: positions.filter { ids.contains($0.key) }.mapValues {
         .init(zoom: $0.0, origin: $0.1)
-      }, tabs: tabs.filter { ids.contains($0) }, ink: ink, collapsed: collapsed)
+      }, tabs: tabs.filter { ids.contains($0) }, ink: ink, collapsed: collapsed,
+      pinnedBooks: pinnedBooks, recentBooks: recentBooks, lastPages: lastPages, showSide: showSide)
     do { try JSONEncoder().encode(state).write(to: workspaceFile, options: .atomic) } catch {
       status = "Ansicht nicht gesichert"
     }
@@ -95,6 +98,12 @@ extension Board {
     }
     ink = state.ink
     collapsed = state.collapsed
+    let books = Set(lib.pages.map(\.book))
+    pinnedBooks = (state.pinnedBooks ?? []).filter(books.contains)
+    recentBooks = (state.recentBooks ?? []).filter(books.contains)
+    lastPages = (state.lastPages ?? [:]).filter { books.contains($0.key) }
+    showSide = state.showSide ?? true
+    rememberBook()
   }
   func addChemistry(_ kind: Chemistry) {
     finishInline()
@@ -199,5 +208,36 @@ extension Board {
     finishInline()
     focusMode.toggle()
     canvas?.window?.makeFirstResponder(canvas)
+  }
+}
+
+extension Board {
+  func rememberBook() {
+    let book = page.book
+    lastPages[book] = page.id
+    if recentBooks.first != book {
+      recentBooks = [book] + recentBooks.filter { $0 != book }.prefix(11)
+    }
+  }
+  func togglePin(_ book: String) {
+    if pinnedBooks.contains(book) {
+      pinnedBooks.removeAll { $0 == book }
+    } else {
+      pinnedBooks.append(book)
+    }
+    keepWorkspace()
+  }
+  func openBook(_ book: String) {
+    let last = lastPages[book]
+    if let i = lib.pages.firstIndex(where: { $0.book == book && $0.id == last })
+      ?? lib.pages.firstIndex(where: { $0.book == book })
+    {
+      if page.book != book { go(i) }
+      rememberBook()
+    }
+  }
+  func bookHex(_ book: String) -> String {
+    let palette = ["6852C9", "167C78", "BC4D65", "346DB8", "A0621B", "7B4598", "34734C", "3B6582"]
+    return lib.colors?[book] ?? palette[book.utf8.reduce(0) { ($0 * 31 + Int($1)) % palette.count }]
   }
 }

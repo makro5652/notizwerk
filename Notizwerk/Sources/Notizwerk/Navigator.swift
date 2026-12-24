@@ -37,6 +37,10 @@ extension Desk {
         m.add(Sheet(book: m.page.book, paper: .portrait))
       },
       Jump("Endlose Tafel anlegen", "infinity", "Seiten") { m.add(Sheet(book: m.page.book)) },
+      Jump(
+        fullScreen ? "Vollbild beenden" : "Vollbild ohne Seitenleiste",
+        "arrow.up.left.and.arrow.down.right", "Ansicht"
+      ) { toggleWindow() },
       Jump("Fokusmodus", "viewfinder", "Ansicht") { m.toggleFocus() },
       Jump("Präsentationsfenster", "display", "Unterricht") { m.present() },
       Jump("Lernkarten", "rectangle.stack", "Unterricht") { m.study = true },

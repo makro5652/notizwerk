@@ -60,7 +60,7 @@ struct StudyPanel: View {
 extension Desk {
   func bookColor(_ book: String) -> Binding<Color> {
     Binding(
-      get: { Color(nsColor: NSColor(hex: m.lib.colors?[book] ?? "007D74")) },
+      get: { Color(nsColor: NSColor(hex: m.bookHex(book))) },
       set: { c in
         var colors = m.lib.colors ?? [:]
         colors[book] = NSColor(c).hex

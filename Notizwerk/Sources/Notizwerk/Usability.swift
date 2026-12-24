@@ -14,7 +14,7 @@ struct SheetPreview: View {
       } else {
         Image(systemName: page.paper == .free ? "infinity" : "doc.text").foregroundStyle(teal)
       }
-    }.frame(width: 46, height: 50).overlay(
+    }.frame(width: 92, height: 100).overlay(
       RoundedRectangle(cornerRadius: 5).stroke(Color.secondary.opacity(0.22))
     )
     .onChange(of: page, initial: true) { _, _ in refresh = UUID() }
@@ -28,15 +28,15 @@ struct SheetPreview: View {
 extension Paint {
   func miniature(_ sheet: Sheet) -> NSImage? {
     let objects = sheet.items.filter { sheet.visible($0) && !$0.hidden && $0.kind != .frame }
-    guard !objects.isEmpty else { return nil }
+
     let b =
-      sheet.paper == .free
+      sheet.paper == .free && !sheet.extent.isNull
       ? sheet.extent.insetBy(dx: -10, dy: -10) : CGRect(origin: .zero, size: sheet.paper.size)
-    let size = CGSize(width: 120, height: 132)
+    let size = CGSize(width: 230, height: 250)
     let z = min(size.width / max(1, b.width), size.height / max(1, b.height))
     guard
       let rep = NSBitmapImageRep(
-        bitmapDataPlanes: nil, pixelsWide: 120, pixelsHigh: 132, bitsPerSample: 8,
+        bitmapDataPlanes: nil, pixelsWide: 230, pixelsHigh: 250, bitsPerSample: 8,
         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
         bytesPerRow: 0, bitsPerPixel: 0), let c = NSGraphicsContext(bitmapImageRep: rep)?.cgContext
     else { return nil }
@@ -47,7 +47,7 @@ extension Paint {
     c.translateBy(x: -b.midX, y: -b.midY)
     c.clip(to: b)
     NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
-    paper(.plain, b, z, sheet.tint)
+    paper(sheet.grid, b, z, sheet.tint)
     for t in objects where t.bounds.intersects(b) { draw(t) }
     let result = NSImage(size: size)
     result.addRepresentation(rep)
@@ -80,50 +80,7 @@ extension Sheet {
   }
 }
 extension Desk {
-  var libraryList: some View {
-    let filter = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    let shown = m.lib.pages.filter { (!stars || $0.star == true) && $0.matches(filter) }
-    let sections = Dictionary(grouping: shown, by: { $0.book })
-    return ScrollViewReader { proxy in
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 5) {
-          if shown.isEmpty {
-            Text(stars ? "Keine passenden Favoriten" : "Keine Treffer").font(.headline)
-            Button("Alle Seiten anzeigen") {
-              stars = false
-              query = ""
-            }
-          }
-          ForEach(sections.keys.sorted(), id: \.self) { book in
-            let closed = m.collapsed.contains(book) && filter.isEmpty && !stars
-            HStack(spacing: 6) {
-              Button {
-                if closed { m.collapsed.remove(book) } else { m.collapsed.insert(book) }
-              } label: {
-                Image(systemName: closed ? "chevron.right" : "chevron.down").font(.caption).frame(
-                  width: 13, height: 20)
-              }.buttonStyle(.plain).disabled(!filter.isEmpty || stars)
-              ColorPicker("", selection: bookColor(book), supportsOpacity: false).labelsHidden()
-                .controlSize(.mini).fixedSize().help("Heftfarbe")
-              Text(book).font(.headline).lineLimit(1).help(book)
-              Spacer()
-              icon("plus", "Seite hinzufügen") {
-                query = ""
-                stars = false
-                m.add(Sheet(book: book))
-              }
-            }.padding(.top, 4)
-            if !closed {
-              ForEach(sections[book] ?? []) { page in pageRow(page, filter: filter).id(page.id) }
-            }
-          }
-        }
-      }.onChange(of: m.page.id, initial: true) { _, id in
-        DispatchQueue.main.async { proxy.scrollTo(id, anchor: .center) }
-      }
-    }
-  }
-  func pageRow(_ page: Sheet, filter: String) -> some View {
+  func pageRow(_ page: Sheet, filter: String, number: Int) -> some View {
     let active = m.page.id == page.id
     return HStack(spacing: 5) {
       Button {
@@ -139,9 +96,15 @@ extension Desk {
             Image(systemName: page.paper == .free ? "infinity" : "doc.text").frame(width: 19)
           }
           VStack(alignment: .leading, spacing: 3) {
-            Text(page.name).fontWeight(.medium).lineLimit(2)
-            Text(page.section ?? page.snippet(filter)).font(.caption).lineLimit(1).foregroundStyle(
-              .secondary)
+            Text(String(format: "%02d", number)).font(.caption.monospacedDigit().bold())
+              .foregroundStyle(active ? teal : Color.secondary)
+            Text(page.name).font(.callout.weight(.semibold)).lineLimit(3).minimumScaleFactor(0.9)
+              .help(page.name)
+            if !filter.isEmpty {
+              Text(page.snippet(filter)).font(.caption).lineLimit(2).foregroundStyle(.secondary)
+            } else if let section = page.section {
+              Text(section).font(.caption).lineLimit(1).foregroundStyle(.secondary)
+            }
           }
           Spacer(minLength: 1)
         }.contentShape(Rectangle())
@@ -161,6 +124,9 @@ extension Desk {
     }.padding(7).background(
       active ? teal.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 9)
     )
+    .overlay(alignment: .leading) {
+      if active { Capsule().fill(teal).frame(width: 3).padding(.vertical, 9) }
+    }
     .contextMenu {
       Button("Umbenennen …") {
         activate(page)
@@ -241,6 +207,7 @@ extension Desk {
       Spacer()
       if m.annotated != nil { Button("Beschriftung beenden") { m.endMarks() } }
       chemistry
+      screenButton
       icon("rectangle.compress.vertical", "Fokus beenden") { m.toggleFocus() }
     }.padding(.horizontal, 14).frame(height: 42)
   }

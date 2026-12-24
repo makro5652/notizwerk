@@ -114,6 +114,9 @@ struct Desk: View {
   @State var courses = false
   @State var jump = false
   @State var preview: PDFDocument?
+  @State var fullScreen = false
+  @State var choosingBook = false
+  @State var bookQuery = ""
   @State var stars = false
   @AppStorage("Seitenvorschau") var previews = true
   @FocusState var searching: Bool
@@ -127,8 +130,13 @@ struct Desk: View {
         Divider()
       }
       HStack(spacing: 0) {
-        if m.showSide && !m.privacy && !m.focusMode {
-          side.frame(width: previews ? 256 : 226)
+        if !m.privacy && !m.focusMode && !fullScreen {
+          bookRail
+          if choosingBook {
+            bookDirectory.frame(width: 256)
+          } else if m.showSide {
+            side.frame(width: previews ? 270 : 222)
+          }
           Divider()
         }
         VStack(spacing: 0) {
@@ -156,6 +164,7 @@ struct Desk: View {
         }
       }
     }.background(Color(nsColor: .windowBackgroundColor))
+      .modifier(WindowMode(board: m, fullScreen: $fullScreen))
       .disabled(jump || courses || preview != nil)
       .overlay {
         if jump { JumpPanel(items: jumps, show: $jump) }
@@ -186,6 +195,8 @@ struct Desk: View {
       } message: {
         Text(m.error ?? "")
       }
+      .onChange(of: m.page.book) { _, _ in m.rememberBook() }
+      .onChange(of: m.privacy) { _, v in if v { choosingBook = false } }
       .onChange(of: m.current) { _, _ in
         if !m.page.matches(query) { query = "" }
         if m.page.star != true { stars = false }
@@ -207,7 +218,11 @@ struct Desk: View {
   }
   var top: some View {
     HStack(spacing: 10) {
-      icon("sidebar.left", "Seitenleiste") { m.showSide.toggle() }
+      if !fullScreen && !m.privacy {
+        icon("sidebar.left", "Seiten ein- oder ausklappen") { togglePages() }.keyboardShortcut(
+          "s", modifiers: [.control, .command])
+      }
+      screenButton
       Mark()
       Text("Notizwerk").font(.system(size: 17, weight: .bold, design: .rounded))
       Divider().frame(height: 20)
@@ -235,7 +250,8 @@ struct Desk: View {
           .padding(.horizontal, 12).frame(height: 31).background(
             .white.opacity(0.10), in: Capsule()
           ).overlay(Capsule().stroke(.white.opacity(0.14)))
-        }.buttonStyle(.plain).keyboardShortcut("k",modifiers:[.command,.shift]).help("Seiten und Befehle finden")
+        }.buttonStyle(.plain).keyboardShortcut("k", modifiers: [.command, .shift]).help(
+          "Seiten und Befehle finden")
         Button {
           m.finishInline()
           courses = true
@@ -304,36 +320,22 @@ struct Desk: View {
   func rename() { m.prompt("Seite umbenennen", m.page.name) { s in m.edit { $0.name = s } } }
   var side: some View {
     VStack(alignment: .leading, spacing: 12) {
-      HStack(spacing: 5) {
-        TextField("Seiten durchsuchen", text: $query).textFieldStyle(.roundedBorder).focused(
-          $searching)
-        if !query.isEmpty { icon("xmark.circle", "Suche löschen") { query = "" } }
-        icon(stars ? "star.fill" : "star", "Nur Favoriten") { stars.toggle() }.foregroundStyle(
-          stars ? Color.orange : .secondary)
-        icon(previews ? "list.bullet" : "rectangle.stack", "Vorschauen umschalten") {
-          previews.toggle()
-        }
-      }
-      HStack {
-        Text("NOTIZHEFTE").tracking(1.5).font(.caption.bold()).foregroundStyle(.secondary)
-        Spacer()
-        icon("folder.badge.plus", "Neues Heft") {
-          m.prompt("Neues Heft") { s in m.add(Sheet(book: s)) }
-        }
-      }
+      pageHeader
       libraryList
       Divider()
-      Button {
-        m.study = true
-      } label: {
-        Label("Lernkarten", systemImage: "rectangle.stack")
-      }.buttonStyle(.plain).padding(.leading, 6)
-      Button {
-        query = ""
-        m.example()
-      } label: {
-        Label("Probestunde laden", systemImage: "sparkles")
-      }.buttonStyle(.plain).foregroundStyle(teal).padding(.leading, 6)
+      HStack {
+        Button {
+          m.study = true
+        } label: {
+          Label("Lernkarten", systemImage: "rectangle.stack")
+        }.buttonStyle(.plain).padding(.leading, 6)
+        Button {
+          query = ""
+          m.example()
+        } label: {
+          Label("Beispiel", systemImage: "sparkles")
+        }.buttonStyle(.plain).foregroundStyle(teal).padding(.leading, 6).help("Probestunde laden")
+      }.font(.callout)
       Menu {
         ForEach(Paper.allCases, id: \.self) { p in
           Button(p.rawValue) {
