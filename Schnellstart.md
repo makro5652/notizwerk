@@ -2,6 +2,12 @@
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
 
+## Navigation
+
+**Mac** · Über die Suche im dunklen Kopfbereich oder mit ⇧⌘K findest du Seiten, Chemiesymbole, Werkzeuge und Aktionen. Die Pfeiltasten bewegen die Auswahl. Return führt den Eintrag aus, Esc schließt die Suche. ⌘K bleibt für Links reserviert. „Start“, „Einfügen“, „Zeichnen“ und „Ansicht“ sind als beschriftete Register erreichbar.
+
+**Browser** · Oben rechts wechselt das Sonnen- oder Mondsymbol zwischen heller und dunkler Ansicht. Der Browser merkt sich die Wahl. Mit ⌘K oder Strg+K springst du in die Suche für Arbeitsstände oder Konten. [Desktop-Vorschau](Vorschau/Anmeldung.png) und [mobile Vorschau](Vorschau/Mobil.png).
+
 ## Neu in 0.6
 
 **Speicherort** · Mit ⌘, die Einstellungen öffnen. „Speicherordner wählen“ legt im gewählten Ziel einen neuen Unterordner **Notizwerk-Bibliothek** an. Notizwerk kopiert Hefte, Medien und gespeicherte Stände im Hintergrund und prüft die Kopien. Bis zum Abschluss bleibt der vorige Speicherort aktiv. Warten, bis „Kopie geprüft“ erscheint. Bestehende Bibliotheken werden nicht überschrieben. Die alte Kopie bleibt stehen. Beim Einsatz eines externen Laufwerks dieses vor dem Start verbinden. Die bisherigen Daten unter Application Support/Tafelwerk werden bei der Umbenennung weiterverwendet.
