@@ -282,11 +282,13 @@ extension Desk {
         }
       }
     }
-    ColorPicker(
-      "Blatt",
-      selection: Binding(
-        get: { Color(nsColor: NSColor(hex: m.page.tint ?? "FFFFFF")) },
-        set: { c in m.edit { $0.tint = NSColor(c).hex } }), supportsOpacity: false)
+    HStack(spacing: 2) {
+      PaletteButton(
+        title: "Blattfarbe",
+        hex: Binding(
+          get: { m.page.tint ?? "FFFFFF" }, set: { c in m.edit { $0.tint = c } }), size: 20)
+      Text("Blatt")
+    }
     Menu("Vorlagen") {
       Button("Seite als Vorlage speichern") { m.template() }
       ForEach(m.lib.templates ?? []) { s in Button(s.name) { m.restore(s) } }

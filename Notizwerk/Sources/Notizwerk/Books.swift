@@ -219,8 +219,7 @@ extension Desk {
     let place = chain.last { $0.kind != .section }?.id
     return VStack(spacing: 10) {
       HStack(spacing: 4) {
-        ColorPicker("", selection: bookColor(book), supportsOpacity: false).labelsHidden()
-          .controlSize(.mini).help("Heftfarbe")
+        PaletteButton(title: "Heftfarbe", hex: bookColor(book), size: 16)
         Button {
           showBooks()
         } label: {

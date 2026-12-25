@@ -98,7 +98,23 @@ import PDFKit
         format: "Speichern geprüft · alles %.0f ms, eine geänderte Seite %.0f ms", full * 1000,
         partial * 1000))
   }
+  static func palette() {
+    let hexes = Palette.colors.map(\.hex)
+    precondition(hexes.allSatisfy { $0.count == 6 && NSColor(hex: $0).hex.count == 6 && Int($0, radix: 16) != nil && $0 == $0.uppercased() })
+    precondition(Set(hexes).count == hexes.count && Set(Palette.colors.map(\.name)).count == hexes.count)
+    let suite = "NWPaletteTest-" + UUID().uuidString
+    let d = UserDefaults(suiteName: suite)!
+    defer { d.removePersistentDomain(forName: suite) }
+    Palette.remember("101820", d)
+    precondition(Palette.recent(d).isEmpty)
+    for i in 0..<12 { Palette.remember(String(format: "%06X", i + 1), d) }
+    Palette.remember("00000a", d)
+    precondition(
+      Palette.recent(d) == ["00000A", "00000C", "00000B", "000009", "000008", "000007", "000006", "000005"])
+    print("Palette und zuletzt benutzte Farben OK")
+  }
   static func main() throws {
+    palette()
     let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
     let tmp = cwd.appendingPathComponent("../../work/" + UUID().uuidString)
     let folder = cwd.appendingPathComponent("../Testmaterial")

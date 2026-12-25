@@ -2,10 +2,8 @@ import SwiftUI
 
 struct GridTools: View {
   @ObservedObject var s: GridSession
-  func paint(_ key: WritableKeyPath<CellStyle, String>) -> Binding<Color> {
-    Binding(
-      get: { Color(nsColor: NSColor(hex: s.current[keyPath: key])) },
-      set: { c in s.modify { $0[keyPath: key] = NSColor(c).hex } })
+  func paint(_ key: WritableKeyPath<CellStyle, String>) -> Binding<String> {
+    Binding(get: { s.current[keyPath: key] }, set: { c in s.modify { $0[keyPath: key] = c } })
   }
   func toggle(_ symbol: String, _ help: String, _ key: WritableKeyPath<CellStyle, Bool>)
     -> some View
@@ -76,8 +74,10 @@ struct GridTools: View {
             Image(systemName: ["text.alignleft", "text.aligncenter", "text.alignright"][n])
           }.buttonStyle(.plain)
         }
-        ColorPicker("Text", selection: paint(\.fg), supportsOpacity: false)
-        ColorPicker("Füllung", selection: paint(\.bg), supportsOpacity: false)
+        Text("Text")
+        PaletteButton(title: "Textfarbe", hex: paint(\.fg), size: 22)
+        Text("Füllung")
+        PaletteButton(title: "Füllfarbe", hex: paint(\.bg), size: 22)
       }
 
     }.padding(.vertical, 6).padding(.horizontal, 12).frame(minWidth: 720)
