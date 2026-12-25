@@ -407,13 +407,6 @@ struct ReadingBar: View {
     }
     @objc func readSelection() { m.readAloud() }
   }
-  extension WordSession {
-    @objc func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
-      menu.insertItem(readItem(self, #selector(readMarked)), at: 0)
-      return menu
-    }
-    @objc func readMarked() { read?() }
-  }
   extension GridField {
     @objc func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
       menu.insertItem(readItem(self, #selector(readMarked)), at: 0)

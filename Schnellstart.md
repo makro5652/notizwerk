@@ -1,4 +1,4 @@
-# Notizwerk 0.18 · Mac-Unterrichtspilot
+# Notizwerk 0.19 · Mac-Unterrichtspilot
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
 
@@ -120,11 +120,16 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 
 ## Direkt im Dokument arbeiten
 
-**Text.** Unter Zeichnen das Textwerkzeug wählen, auf die Seite klicken und schreiben. Bei vorhandenem Text mit dem Auswahlpfeil doppelklicken oder mit dem Textwerkzeug an die gewünschte Stelle klicken. Wörter und Absätze mit der Maus markieren. Die Formatierung steht direkt oben im Menüband. Ein Klick auf freie Fläche oder „Fertig“ beendet die Eingabe. Änderungen werden bereits beim Tippen gesichert.
+**Text.** Unter Zeichnen das Textwerkzeug wählen, auf die Seite klicken oder tippen und schreiben. Jeder Text ist ein Block. Mit dem Textwerkzeug beginnt der nächste Klick an freier Stelle gleich den nächsten Block, Esc oder „Fertig“ beendet das Schreiben. Leere Blöcke verschwinden. Änderungen werden bereits beim Tippen gesichert.
 
-- Schriftart, Punktgröße, Fett, Kursiv, Unterstreichen, Durchstreichen, Schriftfarbe, Hervorhebung sowie Hoch- und Tiefstellung wirken auf die Markierung. Ohne Markierung gilt das Format für die nächste Eingabe. Für H₂O die 2 markieren und „Tiefgestellt“ anklicken.
-- Aufzählung, Nummerierung oder Aufgaben auf markierte Absätze anwenden. Return führt die Liste fort. Return auf einem leeren Listenpunkt beendet sie. Tab und ⇧Tab ändern den Einzug im Listenabsatz. Für neue Listen gibt es zusätzlich „Start → Listen“.
-- Absatz ausrichten und Zeilenabstand einstellen. Der Breitenregler bestimmt den Zeilenumbruch. „Suchen & ersetzen“ arbeitet im aktiven Textfeld. Absatzstile und Listen sind einfache Formatierungen. Es gibt keinen automatischen seitenübergreifenden Umbruch und keinen DOCX-Editor.
+- Beim Schreiben (am Mac auch beim Überfahren) hat der Block einen feinen Rahmen. Die Leiste oben verschiebt ihn, der Griff rechts stellt die Breite ein, der Text bricht sofort neu um. Ein ausgewählter Block hat dafür den mittleren rechten Anfasser.
+- Zum Formatieren Text markieren. Neben der Markierung erscheint eine kleine Leiste mit Größe, Fett, Kursiv, Unter- und Durchstreichen, Schriftfarbe, Textmarker, Aufzählung, Weblink, Format übertragen und Vorlesen, unter „…“ Absatzstil, Schriftart, Hoch- und Tiefstellen, „Formatierung löschen“ und „Block hier teilen“. Dieselben Befehle stehen oben im Menüband. Ohne Markierung gilt das Format für die nächste Eingabe. Für H₂O die 2 markieren und „Tiefgestellt“ wählen.
+- In das Größenfeld lässt sich jede Größe schreiben. A− und A+ (⇧⌘, und ⇧⌘.) verkleinern oder vergrößern jeden Teil der Markierung im Verhältnis. Ein leeres Feld oder ein Strich bedeutet: gemischt.
+- Ist nur ein Block ausgewählt, ohne darin zu schreiben, wirkt die Leiste auf den ganzen Block. Mehrere ausgewählte Textblöcke lassen sich dort auch zusammenführen.
+- Absatzstile (Titel, Überschrift 1 bis 3, Standard, Code, Zitat) gelten für ganze Absätze. „- “ oder „1. “ am Zeilenanfang wird zur Liste, ein ⌘Z gibt die getippten Zeichen zurück. Return führt die Liste fort, auf einem leeren Punkt beendet es sie. Tab und ⇧Tab ändern den Einzug. Aufgabenkästchen lassen sich anklicken.
+- Weblinks (http, https, E-Mail) auf markierten Text legen. Geöffnet werden sie mit ⌘-Klick, mit dem Hand-Werkzeug, über das Kontextmenü beim Schreiben oder „Öffnen“ im Link-Fenster. In PDF-Exporten sind Links im Text nicht anklickbar.
+- Aus anderen Programmen Eingefügtes übernimmt Fett, Kursiv, Unterstreichungen und Links, aber nicht Schriftgrößen, Farben, Hintergründe oder Bilder. „Ohne Formatierung einfügen“ (⇧⌘V) übernimmt nur den Text.
+- Absatz ausrichten und Zeilenabstand einstellen. „Suchen & ersetzen“ arbeitet im aktiven Textblock. Es gibt keinen automatischen seitenübergreifenden Umbruch und keinen DOCX-Editor.
 
 **Tabellen.** „Einfügen → Tabelle“ setzt ein 3 × 3-Raster in die aktuelle Ansicht. Der Cursor steht in A1. Zum Weiterarbeiten mit dem Auswahlpfeil in eine Zelle klicken. Über „Format für“ zwischen Zelle, Zeile, Spalte und Tabelle wechseln. Schrift, Größe, Ausrichtung, Farbe, Hintergrund und Spaltenbreite im Menüband einstellen.
 

@@ -276,6 +276,121 @@ import SwiftUI
     UserDefaults.standard.set("Aqua Modern", forKey: "NWDesign")
     print("Zuschnittgriffe, Sticker und Handschrift-Prüfung abgebildet")
   }
+  // Writing and formatting in text blocks: pictures, and real clicks on the bar at the marked text.
+  @MainActor static func textBlocks(_ m: Board, _ window: NSWindow, _ view: NSHostingView<some View>, _ out: URL, redesign: (String, Bool) -> Void) async throws {
+    func wait(_ ms: UInt64 = 600) async throws { try await Task.sleep(nanoseconds: ms * 1_000_000) }
+    func shot(_ name: String) async throws {
+      view.layoutSubtreeIfNeeded()
+      try await wait()
+      view.displayIfNeeded()
+      let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+      view.cacheDisplay(in: view.bounds, to: rep)
+      try rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent(name + ".png"))
+    }
+    func frame() {
+      m.scale = 1.3
+      m.offset = CGPoint(x: 40, y: 140)
+    }
+    redesign("Aqua Modern", false)
+    window.setContentSize(NSSize(width: 1280, height: 860))
+    m.add(Sheet(book: "Chemie", name: "Textblöcke", paper: .portrait, grid: .squares))
+    m.showSide = false
+    m.tool = .text
+    try await wait()
+    frame()
+    func block(_ y: Double, _ value: String, _ edit: (WordSession) -> Void = { _ in }) async throws {
+      var t = Item(kind: .text, box: CGRect(x: 40, y: y, width: 0, height: 0), ink: Ink(color: "203040", width: 17), value: value)
+      t.textWidth = 390
+      m.beginWord(t)
+      try await wait(150)
+      edit(m.writing!)
+      try await wait(150)
+      m.finishInline()
+    }
+    func all(_ w: WordSession) { w.view.setSelectedRange(NSRange(location: 0, length: w.view.string.utf16.count)) }
+    try await block(30, "Säuren und Basen") { all($0); m.formatText { $0.style("Titel") } }
+    try await block(90, "Protokoll führen\nSchutzbrille tragen\nAbfälle entsorgen und den Arbeitsplatz gründlich reinigen") {
+      all($0)
+      m.formatText { $0.list("☐ ") }
+      m.writing!.check(0)
+    }
+    try await block(210, "Eine Säure ist ein Protonendonator, eine Base ein Protonenakzeptor nach Brönsted. Die Reaktion heißt Protolyse.\nMerksatz für das Heft\nH2O ist ein Ampholyt, siehe example.org") { w in
+      func mark(_ s: String) { w.view.setSelectedRange((w.view.string as NSString).range(of: s)) }
+      mark("Protonendonator"); m.formatText { $0.set(.boldFontMask, true); $0.property(.foregroundColor, NSColor(hex: "C62828")) }
+      mark("Protonenakzeptor"); m.formatText { $0.property(.backgroundColor, NSColor(hex: "FFF3A0")) }
+      mark("Merksatz"); m.formatText { $0.style("Zitat") }
+      mark("2"); m.formatText { $0.script(-1, true) }
+      mark("example.org"); m.formatText { $0.link("example.org") }
+    }
+    m.tool = .select
+    m.selection = []
+    m.canvas!.hovered = m.page.items[1].id
+    m.canvas!.needsDisplay = true
+    try await shot("Text-Bloecke")
+    m.canvas!.hovered = nil
+    m.selection = [m.page.items[2].id]
+    m.updateTextBar()
+    try await shot("Text-Block-gewaehlt")
+    m.selection = []
+    m.tool = .text
+    let target = m.page.items[2]
+    m.beginWord(target)
+    try await wait()
+    frame()
+    try await shot("Text-Schreiben")
+    let w = m.writing!
+    let mark = (w.view.string as NSString).range(of: "Protolyse")
+    window.makeFirstResponder(w.view)
+    w.view.setSelectedRange(mark)
+    try await shot("Text-Leiste")
+    precondition(m.textBar.anchor != nil, "Leiste fehlt")
+    // A real click on the bar must keep the marking and the keyboard.
+    m.finishInline()
+    window.setContentSize(NSSize(width: 960, height: 620))
+    redesign("Kompakt", false)
+    try await wait()
+    frame()
+    m.tool = .text
+    m.beginWord(m.page.items[2])
+    try await wait()
+    frame()
+    m.writing!.view.setSelectedRange(mark)
+    try await shot("Text-Leiste-Kompakt")
+    window.setContentSize(NSSize(width: 520, height: 700))
+    try await wait()
+    frame()
+    m.offset = CGPoint(x: 10, y: 140)
+    try await shot("Text-Leiste-schmal")
+    window.setContentSize(NSSize(width: 1280, height: 860))
+    redesign("Kompakt", true)
+    try await wait()
+    frame()
+    try await shot("Text-Leiste-dunkel")
+    redesign("Revu", true)
+    try await wait()
+    frame()
+    try await shot("Text-Leiste-Revu")
+    redesign("Aqua Klassik", false)
+    try await wait()
+    frame()
+    try await shot("Text-Leiste-Klassik")
+    m.finishInline()
+    // Turned block while writing and finished, to compare by eye.
+    var turned = m.page.items[2]
+    turned.angle = 0.25
+    m.page.items[2] = turned
+    redesign("Aqua Modern", false)
+    try await wait()
+    frame()
+    try await shot("Text-gedreht-fertig")
+    m.tool = .text
+    m.beginWord(turned)
+    try await wait()
+    frame()
+    try await shot("Text-gedreht-Schreiben")
+    m.finishInline()
+    redesign("Aqua Modern", false)
+  }
   @MainActor static func run() async throws {
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -475,6 +590,13 @@ import SwiftUI
     view.layoutSubtreeIfNeeded()
     precondition(m.open(start))
 
+    try await textBlocks(m, window, view, out) { name, dark in
+      UserDefaults.standard.set(name, forKey: "NWDesign")
+      window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      view.rootView = Desk(m: m).tint(teal).environment(\.colorScheme, dark ? .dark : .light)
+    }
+    window.appearance = nil
+    precondition(m.open(start))
     m.studio = true
     m.activateStudio(.bristle)
     try await Task.sleep(nanoseconds: 500_000_000)

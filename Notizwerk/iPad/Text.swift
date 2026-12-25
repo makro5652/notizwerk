@@ -11,6 +11,7 @@ protocol NSTextViewDelegate: AnyObject {
   func textDidChange(_ notification: Notification)
   func textViewDidChangeSelection(_ notification: Notification)
   func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool
+  func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool
 }
 
 private func readMenu(_ read: (() -> Void)?, _ others: [UIMenuElement]) -> UIMenu? {
@@ -20,8 +21,47 @@ private func readMenu(_ read: (() -> Void)?, _ others: [UIMenuElement]) -> UIMen
 }
 
 // Text view that sends Tab and Escape of a hardware keyboard to its owner.
-private final class PadTextView: UITextView {
+private final class PadTextView: UITextView, UIGestureRecognizerDelegate {
+  static let ownType = "de.tafelwerk.text"
   var command: ((Selector) -> Bool)?
+  weak var session: WordSession?
+  override func copy(_ sender: Any?) {
+    super.copy(sender)
+    mark()
+  }
+  override func cut(_ sender: Any?) {
+    super.cut(sender)
+    mark()
+  }
+  private func mark() {
+    var items = UIPasteboard.general.items
+    guard !items.isEmpty else { return }
+    items[0][Self.ownType] = Data("1".utf8)
+    UIPasteboard.general.items = items
+  }
+  // HTML is never parsed: it would load remote pictures.
+  override func paste(_ sender: Any?) {
+    let board = UIPasteboard.general
+    var rtf = board.data(forPasteboardType: "public.rtf")
+    if rtf == nil, let d = board.data(forPasteboardType: "com.apple.flat-rtfd"),
+      let a = try? NSAttributedString(data: d, options: [.documentType: NSAttributedString.DocumentType.rtfd], documentAttributes: nil)
+    {
+      rtf = try? a.data(from: NSRange(location: 0, length: a.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+    }
+    session?.paste(rtf: rtf, plain: board.string, own: board.contains(pasteboardTypes: [Self.ownType]))
+  }
+  override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+    if action == #selector(paste(_:)) { return UIPasteboard.general.hasStrings }
+    return super.canPerformAction(action, withSender: sender)
+  }
+  // A tap on a check box ticks it.
+  @objc func tapped(_ g: UITapGestureRecognizer) {
+    var p = g.location(in: self)
+    p.x -= textContainerInset.left
+    p.y -= textContainerInset.top
+    if let i = layoutManager.character(at: p, in: textContainer) { session?.check(i) }
+  }
+  func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
   override var keyCommands: [UIKeyCommand]? {
     let list = [
       UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(tab)),
@@ -46,10 +86,13 @@ final class NSTextView: NSView, UITextViewDelegate {
     v.textContainerInset = .zero
     v.allowsEditingTextAttributes = true
     v.smartQuotesType = .no
+    let tap = UITapGestureRecognizer(target: v, action: #selector(PadTextView.tapped))
+    tap.cancelsTouchesInView = false
+    tap.delegate = v
+    v.addGestureRecognizer(tap)
     return v
   }()
   weak var delegate: NSTextViewDelegate?
-  var read: (() -> Void)?  // Extra entry of the edit menu.
   var isRichText = true, importsGraphics = false, allowsUndo = true, usesFindBar = false
   var isIncrementalSearchingEnabled = false, isContinuousSpellCheckingEnabled = true
   var isAutomaticQuoteSubstitutionEnabled = false
@@ -69,6 +112,15 @@ final class NSTextView: NSView, UITextViewDelegate {
   convenience init() { self.init(frame: .zero) }
   required init?(coder: NSCoder) { fatalError() }
   override var backgroundColor: UIColor? { didSet { text.backgroundColor = backgroundColor } }
+  var drawsBackground = true
+  weak var session: WordSession? {
+    didSet { text.session = session }
+  }
+  var linkTextAttributes: [NSAttributedString.Key: Any] {
+    get { text.linkTextAttributes }
+    set { text.linkTextAttributes = newValue }
+  }
+  func breakUndoCoalescing() {}
   var textStorage: NSTextStorage? { text.textStorage }
   var textContainer: NSTextContainer? { text.textContainer }
   var layoutManager: NSLayoutManager? { text.layoutManager }
@@ -111,17 +163,23 @@ final class NSTextView: NSView, UITextViewDelegate {
   }
   private let note = Notification(name: UITextView.textDidChangeNotification)
   func textViewDidChange(_ textView: UITextView) { delegate?.textDidChange(note) }
-  func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement])
-    -> UIMenu?
-  { readMenu(read, suggestedActions) }
   func textViewDidChangeSelection(_ textView: UITextView) {
     delegate?.textViewDidChangeSelection(note)
   }
   func textView(
     _ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText s: String
   ) -> Bool {
+    _ = delegate?.textView(self, shouldChangeTextIn: range, replacementString: s)
     guard s == "\n" else { return true }
     return delegate?.textView(self, doCommandBy: #selector(NSResponder.insertNewline(_:))) != true
+  }
+  // Own commands join the system menu instead of covering it with another bar.
+  func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+    var own = [UIAction(title: "Vorlesen", image: UIImage(systemName: "speaker.wave.2")) { [weak self] _ in self?.text.session?.readMarked() }]
+    own.append(UIAction(title: "Ohne Formatierung einfügen") { [weak self] _ in self?.text.session?.pastePlain() })
+    if text.session?.linked != nil { own.append(UIAction(title: "Link öffnen") { [weak self] _ in self?.text.session?.openHere() }) }
+    own.append(UIAction(title: "Block hier teilen") { [weak self] _ in self?.text.session?.splitHere() })
+    return UIMenu(children: suggestedActions + own)
   }
 }
 

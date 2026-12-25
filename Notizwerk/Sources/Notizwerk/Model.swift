@@ -249,10 +249,18 @@ final class Board: ObservableObject {
     }
   }
   @Published var warpSize = 44.0
-  @Published var tool = Tool.pen { didSet { if tool != .select && cropDraft != nil { cropDraft = nil } } }
+  @Published var tool = Tool.pen {
+    didSet {
+      if tool != .select && cropDraft != nil { cropDraft = nil }
+      updateTextBar()
+    }
+  }
   @Published var ink = PenPreset.defaults[0].ink
   @Published var selection = Set<UUID>() {
-    didSet { if let c = cropDraft, selection != [c.id] { cropDraft = nil } }
+    didSet {
+      if let c = cropDraft, selection != [c.id] { cropDraft = nil }
+      updateTextBar()
+    }
   }
   @Published var cropDraft: CropDraft?
   @Published var transcript: Transcript?
@@ -269,6 +277,7 @@ final class Board: ObservableObject {
   private func viewMoved() {
     canvas?.needsDisplay = true
     positionInline()
+    updateTextBar()
   }
   @Published var privacy = false
   @Published var showSide = true
@@ -280,6 +289,9 @@ final class Board: ObservableObject {
   var inlineHost: GridDocument?
   var inlineOrigin = CGPoint.zero
   var inlineUnit = CGSize(width: 1, height: 1)
+  var inlineAngle = 0.0
+  let textBar = TextBarState()
+  var textBarItems = [Item]()
   var dismissing = false
   var activeCell = (0, 0)
   @Published var editor: Editor?

@@ -40,6 +40,7 @@ struct Surface: NSViewRepresentable {
   }
   func updateNSView(_ v: Canvas, context: Context) {
     v.m.positionInline()
+    v.m.updateTextBar()
     v.needsDisplay = true
     v.window?.invalidateCursorRects(for: v)
   }
@@ -60,6 +61,7 @@ final class Canvas: NSView {
   var hull: SelectionBox?, grip = Grip.move, shift = false
   var lasso = [CGPoint](), gap: CGPoint?
   var cropGrip: CropGrip?
+  var hovered: UUID?, reopen: (UUID, NSRange)?
   var start = CGPoint.zero, last = CGPoint.zero, draft: Item?, marquee: CGRect?, laser: CGPoint?,
     moving = [Item](), resizing = false, space = false, panning = false, erasing = false
   #if !os(macOS)
@@ -116,6 +118,13 @@ final class Canvas: NSView {
     CGPoint(x: (p.x - m.offset.x) / m.scale, y: (p.y - m.offset.y) / m.scale)
   }
   #if os(macOS)
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    trackingAreas.forEach(removeTrackingArea)
+    addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+  }
+  override func mouseMoved(with e: NSEvent) { hover(world(local(e))) }
+  override func mouseExited(with e: NSEvent) { hover(nil) }
   override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
   override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
     guard
@@ -187,6 +196,7 @@ final class Canvas: NSView {
     let z = m.scale
     let s = m.page
     let view = viewport
+    if !forClass { frames.forEach { $0.draw(c) } }
     if !forClass, let crop = m.cropping {
       paintCrop(c, crop.item, crop.unit)
     } else if !forClass, m.tool == .select, !m.selection.isEmpty {
@@ -329,6 +339,8 @@ final class Canvas: NSView {
     }
   }
   override func mouseDown(with e: NSEvent) {
+    last = local(e)
+    if !space && m.tool != .hand && !m.reading.picking && pressFrame(world(last)) { return }
     m.finishInline()
     window?.makeFirstResponder(self)
     last = local(e)
@@ -354,6 +366,11 @@ final class Canvas: NSView {
     if m.tool != .select { m.selection = [] }
     if [.select, .hand].contains(m.tool), m.readOnly || e.clickCount == 2, let id = m.courseLink(at: p) {
       m.follow(id)
+      return
+    }
+    if [.select, .text, .hand].contains(m.tool), !e.modifierFlags.contains(.shift),
+      m.textClick(p, open: m.tool == .hand || e.modifierFlags.contains(.command))
+    {
       return
     }
     if m.readOnly && ![.select, .lasso, .laser, .pipette, .hand].contains(m.tool) {
@@ -551,11 +568,17 @@ final class Canvas: NSView {
     erasing = false
     resizing = false
     cropGrip = nil
+    reopen = nil
     needsDisplay = true
   }
   override func mouseUp(with e: NSEvent) {
     shift = e.modifierFlags.contains(.shift)
-    defer { cancelInput() }
+    let back = reopen
+    defer {
+      cancelInput()
+      if let back { m.reopen(back.0, back.1) }
+      m.updateTextBar()
+    }
     if panning || m.cropping != nil { return }
     let p = world(local(e))
     if m.reading.picking {

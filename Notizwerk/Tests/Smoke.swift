@@ -906,6 +906,7 @@ import PDFKit
     again.removePage()
     precondition(again.current == 0 && again.page.name == "Seite 1")
     print("100 Hefte, 1000 Seiten, Wechsel, Zoom, Pins, Neustart und Löschen OK")
+    try TextBlockTests.run(tmp.appendingPathComponent("Textbloecke"))
     print("OK", tmp.path)
   }
 }

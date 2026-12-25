@@ -79,6 +79,8 @@ final class NSGraphicsContext {
   }
 }
 
+func inLight(_ draw: () -> Void) { UITraitCollection(userInterfaceStyle: .light).performAsCurrent(draw) }
+
 final class NSAppearance {
   enum Name { case aqua }
   init?(named: Name) {}
@@ -109,11 +111,12 @@ extension UIView {
     if let fill { backgroundColor = fill }
   }
   // Shows content of the given size scaled into the frame.
-  func fit(_ rect: CGRect, content size: CGSize) {
+  func fit(_ rect: CGRect, content size: CGSize, angle: CGFloat = 0) {
     guard size.width > 0, size.height > 0 else { return }
     bounds = CGRect(origin: .zero, size: size)
     center = CGPoint(x: rect.midX, y: rect.midY)
     transform = CGAffineTransform(scaleX: rect.width / size.width, y: rect.height / size.height)
+      .concatenating(CGAffineTransform(rotationAngle: angle))
   }
 }
 final class NSScrollView: NSView {

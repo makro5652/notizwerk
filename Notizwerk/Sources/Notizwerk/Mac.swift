@@ -43,6 +43,7 @@
       }
     }
   }
+  func inLight(_ draw: () -> Void) { NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance(draw) }
   extension NSView {
     func outline(_ width: CGFloat, _ color: NSColor, fill: NSColor? = nil) {
       wantsLayer = true
@@ -51,9 +52,15 @@
       if let fill { layer?.backgroundColor = fill.cgColor }
     }
     // Shows content of the given size scaled into the frame.
-    func fit(_ rect: CGRect, content size: CGSize) {
-      if frame != rect { frame = rect }
+    func fit(_ rect: CGRect, content size: CGSize, angle: CGFloat = 0) {
+      // A turned view rotates around its origin, so the origin is turned around the middle first.
+      var frame = rect
+      frame.origin = rect.origin.applying(
+        CGAffineTransform(translationX: rect.midX, y: rect.midY).rotated(by: angle).translatedBy(x: -rect.midX, y: -rect.midY))
+      let degrees = angle * 180 / .pi
+      if self.frame != frame { self.frame = frame }
       if bounds.size != size { bounds = CGRect(origin: .zero, size: size) }
+      if frameRotation != degrees { frameRotation = degrees }
     }
   }
   extension View {

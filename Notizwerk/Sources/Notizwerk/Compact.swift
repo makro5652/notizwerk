@@ -58,6 +58,7 @@ extension Desk {
 
   var compactCanvas: some View {
     Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+      .overlay { TextBarLayer(m: m, state: m.textBar) }
       .overlay(alignment: .bottom) { undoNotice.padding(.bottom, narrow ? 52 : 0) }
       .overlay(alignment: toolEdge == "rechts" ? .bottomLeading : .bottomTrailing) { compactHUD }
       .overlay(alignment: .top) { compactPanels }
