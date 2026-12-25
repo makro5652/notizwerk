@@ -50,3 +50,33 @@ jobs:
           test "$(sudo docker compose -f /opt/notizwerk/compose.yaml port app 8080)" = 127.0.0.1:18746
       - if: failure()
         run: docker logs --tail 30 existing-traefik
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Update von 0.10 mit Kursdaten und Rückweg testen
+        run: |
+          sudo systemctl stop apache2.service || true
+          echo '127.0.0.1 kurse.localhost' | sudo tee -a /etc/hosts
+          git show 3839736:install.sh > "$RUNNER_TEMP/old.sh"
+          pw=$(openssl rand -hex 20)
+          printf 'kurse.localhost\n%s\n%s\n' "$pw" "$pw" | sudo bash "$RUNNER_TEMP/old.sh"
+          api() { curl --retry 5 --retry-all-errors -kfSs -b "$RUNNER_TEMP/c" -c "$RUNNER_TEMP/c" -H 'Origin: https://kurse.localhost' -H 'X-Notizwerk: 1' -H 'Content-Type: application/json' --data "$1" https://kurse.localhost/api; }
+          login() { api "{\"op\":\"login\",\"api\":2,\"login\":\"admin\",\"password\":\"$pw\"}" > /dev/null; }
+          login
+          api '{"op":"createCourse","title":"Altkurs"}'
+          id=$(api '{"op":"courses"}' | jq -r '.courses[0].id')
+          api "{\"op\":\"course\",\"course\":\"$id\"}" | jq -e '.sections' > /dev/null
+          # Prüfung nach dem Start absichtlich scheitern lassen.
+          sed "s/includes('Inhaltsbibliothek')/includes('gibt es nicht')/" update.sh > "$RUNNER_TEMP/broken.sh"
+          if sudo bash "$RUNNER_TEMP/broken.sh" > "$RUNNER_TEMP/log" 2>&1; then exit 1; fi
+          cat "$RUNNER_TEMP/log"
+          grep 'vor dem Update wiederhergestellt' "$RUNNER_TEMP/log"
+          login
+          api "{\"op\":\"course\",\"course\":\"$id\"}" | jq -e '.sections and .course.title == "Altkurs"'
+          sudo bash update.sh
+          login
+          api "{\"op\":\"course\",\"api\":2,\"course\":\"$id\"}" | jq -e '.nodes and .course.title == "Altkurs"'

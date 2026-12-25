@@ -40,4 +40,4 @@
 - [x] 2. Browser: Baum, Seiten, Gruppen, Verteilen, Korrektur, Adressen `/#Kennung`.
 - [x] 3. App: Kursbaum in der Seitenleiste, automatische Übertragung, Schülerseiten, Umstellung der Kurshefte. Test: `Course.swift`.
 - [x] 4. App: Verteilen, Gruppen, Korrekturebene, Kurslinks. Test: `Course.swift`, `Interface.swift`, PadTests.
-- [ ] 5. Release: Serverversion, `update.sh`, Anleitungen.
+- [x] 5. Release: Serverversion, `update.sh`, Anleitungen.
