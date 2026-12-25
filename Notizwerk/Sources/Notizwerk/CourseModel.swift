@@ -41,6 +41,7 @@ struct Question: Identifiable {
   let id = UUID()
   var title: String, button: String
   let action: () -> Void
+  var second: (title: String, action: () -> Void)?
 }
 
 extension Library {

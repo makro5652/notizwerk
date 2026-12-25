@@ -96,7 +96,7 @@ final class Files: NSObject, UIDocumentPickerDelegate, PHPickerViewControllerDel
     let f = Files()
     f.done = done
     running = f
-    let folder = types == [.folder]
+    let folder = types.contains(.folder)  // Folders cannot be picked as copies.
     func files() {
       let p = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: !folder)
       p.allowsMultipleSelection = multiple

@@ -15,6 +15,7 @@
         p.canCreateDirectories = true
       } else {
         p.allowedContentTypes = types
+        p.canChooseDirectories = types.contains(.folder)
       }
       p.allowsMultipleSelection = multiple
       if let prompt { p.prompt = prompt }

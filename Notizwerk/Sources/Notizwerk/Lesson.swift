@@ -75,15 +75,7 @@ extension Board {
       go(indices[p + d])
     }
   }
-  func importBackup() {
-    pickFiles([.folder], prompt: "Als Kopie hinzufügen") { [self] urls in
-      guard let url = urls.first else { return }
-      do { try merge(url) } catch {
-        self.error = "Sicherung nicht lesbar. " + error.localizedDescription
-      }
-    }
-  }
-  func merge(_ url: URL) throws {
+  func merge(_ url: URL, missing: Set<String> = []) throws {
     var other = try JSONDecoder().decode(
       Library.self, from: Data(contentsOf: url.appendingPathComponent("Bibliothek.json")))
     guard !other.pages.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
@@ -101,7 +93,7 @@ extension Board {
       for j in other.pages[i].items.indices {
         other.pages[i].items[j].id = UUID()
         let name = other.pages[i].items[j].asset
-        if name.isEmpty || name == Board.linkMark { continue }
+        if name.isEmpty || name == Board.linkMark || missing.contains(name) { continue }
         guard !name.contains("/"), !name.hasPrefix("."),
           UUID(uuidString: (name as NSString).deletingPathExtension) != nil
         else { throw CocoaError(.fileReadCorruptFile) }

@@ -30,8 +30,8 @@ Die App nicht löschen, um sie zu erneuern: Mit der App löscht iPadOS auch ihre
 
 Mac und iPad haben getrennte Bibliotheken und gleichen private Hefte **nicht** automatisch ab. Kursnotizbücher erscheinen nach der Anmeldung unter **Kurse** auf beiden Geräten.
 
-1. Auf dem Mac **Export → Bibliothek sichern …** und einen Ordner in iCloud Drive wählen.
-2. Auf dem iPad **Export → Sicherung als Kopie laden …** und den Ordner „Notizwerk-…“ öffnen.
+1. Auf dem Mac **Export → Alle Notizbücher sichern …** und die Datei in iCloud Drive sichern.
+2. Auf dem iPad **Export → Sicherung laden …**, die Datei „Notizwerk-….notizwerk“ öffnen und „Als Kopie hinzufügen“ oder „Alles ersetzen“ wählen.
 
 Der Weg zurück geht genauso. Es wird immer eine Kopie hinzugefügt, nichts wird überschrieben. Der Mac braucht dafür Version 0.14, sonst erscheinen Texte vom iPad in einer anderen Schrift.
 
