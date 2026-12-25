@@ -91,7 +91,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
       throw SchoolError("Serverantwort ungültig.")
     }
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-    if status == 404 && op != "login" {
+    if status == 404 && ["", "Unbekannte Aktion."].contains(obj.text("error")) {
       throw SchoolError(Self.oldServer)
     }
     if let e = obj["error"] as? String { throw SchoolError(e, status: status) }

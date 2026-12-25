@@ -1,4 +1,6 @@
+import CoreImage
 import CryptoKit
+import PDFKit
 import Security
 import SwiftUI
 
@@ -41,6 +43,7 @@ enum DeviceKey {
   @Published var used = 0.0
   @Published var quota = 0.0
   @Published private(set) var running = false
+  @Published private(set) var web = [String: String]()  // Notebooks shown in the browser, with their shared address.
   var device = DeviceKey.name
   private var seen = -1, done = -1, changedAt = Date.distantPast, checked = Date.distantPast
   private let scan = SyncScan()
@@ -72,9 +75,32 @@ enum DeviceKey {
       seen = board.generation
       changedAt = .now
     }
+    if seen == done, pictured != seen, Date.now.timeIntervalSince(changedAt) > 30 {
+      Task { await showInBrowser() }
+      return
+    }
     let mine = seen != done && Date.now.timeIntervalSince(changedAt) > 4
     guard mine || Date.now.timeIntervalSince(checked) > 20 else { return }
     Task { await run() }
+  }
+  // The app is about to be suspended, or is back.
+  func hurry() {
+    checked = .distantPast
+    guard !active.isEmpty else { return }
+    #if os(macOS)
+      Task { await run() }
+    #else
+      var id = UIBackgroundTaskIdentifier.invalid
+      let end = {
+        if id != .invalid { UIApplication.shared.endBackgroundTask(id) }
+        id = .invalid
+      }
+      id = UIApplication.shared.beginBackgroundTask { end() }
+      Task {
+        await run()
+        end()
+      }
+    #endif
   }
   private var idle: Bool {
     guard let board else { return false }
@@ -408,6 +434,108 @@ enum DeviceKey {
         progress = Double(ready) / Double(list.count)
         if let item = next.next() { group.addTask { try await step(item) } }
       }
+    }
+  }
+
+  // MARK: Browser
+
+  private var pictured = -1
+  func isShown(_ id: UUID) -> Bool { web[key(id)] != nil }
+  func address(_ id: UUID) -> String? {
+    guard let link = web[key(id)], !link.isEmpty, let school else { return nil }
+    return school.server + "/heft#" + link
+  }
+  // QR code of an address.
+  static func code(_ text: String) -> CGImage? {
+    let f = CIFilter(name: "CIQRCodeGenerator", parameters: ["inputMessage": Data(text.utf8), "inputCorrectionLevel": "M"])
+    return f?.outputImage.flatMap { CIContext().createCGImage($0, from: $0.extent) }
+  }
+  func loadWeb() async throws {
+    guard let school else { return }
+    web = Dictionary(
+      try await school.call("webState").rows("books").map { ($0.text("id").uppercased(), $0.text("link")) },
+      uniquingKeysWith: { a, _ in a })
+  }
+  func show(_ id: UUID, _ on: Bool) async throws {
+    _ = try await school?.call("webOn", ["book": key(id).lowercased(), "on": on])
+    try await loadWeb()
+    pictured = -1
+    if on { await showInBrowser() }
+  }
+  // Without a password sharing ends.
+  func share(_ id: UUID, _ password: String?) async throws {
+    _ = try await school?.call("share", ["book": key(id).lowercased(), "password": password as Any? ?? NSNull()])
+    try await loadWeb()
+  }
+  // Renders every page that changed since its last picture. Private objects are not part of it.
+  func showInBrowser() async {
+    guard !running, online, let board, let school else { return }
+    running = true
+    defer {
+      running = false
+      progress = nil
+    }
+    let start = board.generation
+    do {
+      try await loadWeb()
+      let o = board.outline
+      for (book, state) in active where web[book] != nil {
+        let id = book.lowercased()
+        let there = Dictionary(
+          try await school.call("webViews", ["book": id]).rows("views").map { ($0.text("id").uppercased(), $0.text("source")) },
+          uniquingKeysWith: { a, _ in a })
+        // The number in front changes when pages have to be rendered again by a newer app.
+        let list = o.treePages(UUID(uuidString: book)!).map { board.lib.pages[$0] }.compactMap { s in
+          state.marks[s.id.uuidString]?.hash.map { (sheet: s, source: "1-" + $0) }
+        }.filter { there[$0.sheet.id.uuidString] != $0.source }
+        for (n, e) in list.enumerated() {
+          try await pause()
+          // Somebody went on writing: later, with the new state.
+          guard board.generation == start else { return }
+          let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+          defer { try? FileManager.default.removeItem(at: tmp) }
+          let (sheet, assets) = (e.sheet, board.assets)
+          let (hash, size, text) = try await Task.detached(priority: .utility) {
+            try Board.writePDF(tmp, [sheet], assets)
+            // Only what can be seen in the picture can be found.
+            return (try MediaIndex.hash(tmp), try tmp.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0,
+              String((PDFDocument(url: tmp)?.string ?? "").prefix(50_000)))
+          }.value
+          let missing = try await school.call("blobs", ["hashes": [hash]])
+          if let m = missing.rows("missing").first {
+            let chunk = missing["chunk"] as? Int ?? 8 << 20
+            let handle = try FileHandle(forReadingFrom: tmp)
+            defer { try? handle.close() }
+            var offset = m["offset"] as? Int ?? 0
+            while offset < size {
+              try handle.seek(toOffset: UInt64(offset))
+              guard let part = try handle.read(upToCount: chunk), !part.isEmpty else { break }
+              try await school.sendBlob(hash, offset, size, part)
+              offset += part.count
+            }
+          }
+          _ = try await school.call(
+            "putViews",
+            [
+              "book": id,
+              "pages": [
+                [
+                  "id": e.sheet.id.uuidString.lowercased(), "source": e.source, "title": String(e.sheet.name.prefix(500)),
+                  "node": (e.sheet.node?.uuidString ?? book).lowercased(), "text": text, "hash": hash,
+                ]
+              ],
+            ])
+          status = "Browseransicht · \(n + 1) von \(list.count)"
+          progress = Double(n + 1) / Double(list.count)
+        }
+      }
+      pictured = start
+      if progress != nil { status = "Browseransicht ist aktuell" }
+    } catch is CancellationError {
+    } catch {
+      // Not again every second.
+      pictured = start
+      status = "Browseransicht pausiert · " + error.localizedDescription
     }
   }
 

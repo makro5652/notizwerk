@@ -2,7 +2,7 @@ FROM node:24-bookworm-slim
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=optional --omit=dev --ignore-scripts --no-audit --no-fund && mkdir /data && chown node:node /data
-COPY server.mjs checks.mjs notebook.mjs sync.mjs backup.mjs ./
+COPY server.mjs checks.mjs notebook.mjs sync.mjs web.mjs backup.mjs ./
 COPY public/ public/
 ENV NODE_ENV=production DATA_DIR=/data PORT=8080
 USER node

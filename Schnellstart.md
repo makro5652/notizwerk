@@ -1,4 +1,4 @@
-# Notizwerk 0.16 · Mac-Unterrichtspilot
+# Notizwerk 0.17 · Mac-Unterrichtspilot
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
 
@@ -38,6 +38,23 @@ Die Eingabe unterstützt einen Teil der StarMath-Schreibweise. Geschweifte Klamm
 - **Link kopieren** im Rechtsklickmenü und auf einer Seite einfügen. Alternativ **⌘K** und das Ziel suchen. Ein Doppelklick mit der Auswahl öffnet das Ziel. Links überstehen Umbenennen und Verschieben.
 - Gelöschte Hefte, Ordner und Abschnitte liegen im **Archiv** unter der Heftauswahl. Hefte werden dort nach 30 Tagen automatisch endgültig gelöscht. Vorher lassen sie sich zurückholen oder selbst löschen.
 - Beim ersten Start mit 0.13 wird die bisherige Bibliothek als **Stand-vor-0.13.json** gesichert. Diese Datei enthält auch später gelöschte Inhalte und lässt sich bei Bedarf von Hand entfernen.
+
+## Eigene Hefte auf Mac und iPad abgleichen
+
+Braucht den Kursserver ab 0.17 und auf allen Geräten dasselbe Konto.
+
+1. Unter **Kurse** anmelden. **Auf diesem Gerät angemeldet bleiben** erspart die Anmeldung beim nächsten Start.
+2. In der Heftauswahl **Abgleich …** öffnen und den Schalter beim gewünschten Heft einschalten. Jedes Heft wird einzeln eingeschaltet, alle anderen bleiben nur auf diesem Gerät.
+3. Auf dem anderen Gerät **Abgleich …** öffnen. Unter **Nur auf dem Server** steht das Heft bereit. Mit **Auf dieses Gerät holen** laden.
+
+Danach gleicht die App von selbst ab, wenige Sekunden nach einer Schreibpause und etwa alle 20 Sekunden. Ohne Verbindung einfach weiterarbeiten.
+
+- Schreiben zwei Geräte auf derselben Seite, bleiben alle Striche erhalten. Wurde genau dasselbe Objekt an beiden Orten geändert, liegt der eigene Stand als Seite **… · Stand vom iPad** daneben.
+- Gelöschtes wandert auch auf den anderen Geräten ins Archiv.
+- Beim Ausschalten fragt die App, ob der Abgleich nur hier endet oder das Heft auch vom Server gelöscht wird. Auf den Geräten bleibt es.
+- Vor dem ersten Einschalten am Tag entsteht eine Kopie der Bibliothek als **Stand-vor-Abgleich-….json**.
+
+**Im Browser ansehen** · Neben einem abgeglichenen Heft auf **Browser …** tippen und **Im Browser anzeigen** einschalten. Nach der Anmeldung steht es auf dem Server unter **Meine Notizbücher**. Lehrkräfte können dort ein Passwort für dieses Heft setzen. Die App zeigt dann Adresse und QR-Code. Private Objekte und ausgeblendete Ebenen fehlen. Der Browser zeigt nur an, geschrieben wird in der App.
 
 ## Kursnotizbuch
 
@@ -160,7 +177,7 @@ Für die Werkzeugtasten zuerst auf die Zeichenfläche klicken. Bei schmalem Fens
 
 Notizwerk speichert standardmäßig unter ~/Library/Application Support/Tafelwerk. Beim ersten Öffnen einer bestehenden Bibliothek mit dieser Version wird der bisherige Datenstand einmal als Stand-vor-0.6.json im selben Ordner kopiert. Die Bibliothek liegt in Bibliothek.json, die Originaldateien im Unterordner Medien. ⌘S speichert sofort. Warte vor dem Beenden auf „Gesichert“. Über Export → Alle Notizbücher sichern entsteht eine Datei „Notizwerk-Datum.notizwerk“ (ohne Passwort). „Sicherung laden“ öffnet sie oder einen alten Sicherungsordner und fragt: „Als Kopie hinzufügen“ ergänzt die aktiven Seiten und Lernkarten, „Alles ersetzen“ holt deine privaten Notizbücher samt Vorlagen, Versionen und Archiv zurück. Kursnotizbücher bleiben dabei, der bisherige Stand liegt als Stand-vor-Import-….json im Speicherordner. Medien können auch nach Entfernen einer Seite im lokalen Ordner verbleiben.
 
-Die vorliegende Version ist für einen begleiteten Pilotversuch gedacht. Für wichtige Stunden Originalunterlagen und ein zusätzliches PDF bereithalten. Außerhalb der Kurse keine Synchronisation, keine verschlüsselte Bibliothek und kein garantierter Schutz vor Bildschirmspiegelung. Die App ist lokal signiert und nicht für die öffentliche Verteilung notarisiert.
+Die vorliegende Version ist für einen begleiteten Pilotversuch gedacht. Für wichtige Stunden Originalunterlagen und ein zusätzliches PDF bereithalten. Es gibt keine verschlüsselte Bibliothek und keinen garantierten Schutz vor Bildschirmspiegelung. Die App ist lokal signiert und nicht für die öffentliche Verteilung notarisiert.
 
 ### Was geprüft ist
 

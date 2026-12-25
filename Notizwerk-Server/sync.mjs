@@ -27,7 +27,10 @@ const schema = `
   FOREIGN KEY(owner,book) REFERENCES sync_books(owner,id) ON DELETE CASCADE);
  CREATE INDEX IF NOT EXISTS sync_entries_seq ON sync_entries(owner,book,seq);
  CREATE TABLE IF NOT EXISTS sync_blobs(owner TEXT NOT NULL REFERENCES users(id),hash TEXT NOT NULL,size INTEGER NOT NULL,
-  added INTEGER NOT NULL,PRIMARY KEY(owner,hash));`;
+  added INTEGER NOT NULL,PRIMARY KEY(owner,hash));
+ CREATE TABLE IF NOT EXISTS sync_views(owner TEXT NOT NULL,book TEXT NOT NULL,id TEXT NOT NULL,source TEXT NOT NULL,
+  title TEXT NOT NULL,node TEXT NOT NULL,text TEXT NOT NULL,file TEXT NOT NULL,PRIMARY KEY(owner,book,id),
+  FOREIGN KEY(owner,book) REFERENCES sync_books(owner,id) ON DELETE CASCADE);`;
 
 export function books({ db, get, all, run, atomic, directory, quota = 5120, largest = 1024, chunk = 8 }) {
   db.exec(schema);
@@ -53,6 +56,12 @@ export function books({ db, get, all, run, atomic, directory, quota = 5120, larg
         JSON.parse(e.files).map((f) => f.hash),
       ),
     );
+    run(
+      `delete from sync_views where owner=? and not exists(select 1 from sync_entries e
+       where e.owner=sync_views.owner and e.book=sync_views.book and e.id=sync_views.id and e.body is not null)`,
+      owner,
+    );
+    for (const v of all("select file from sync_views where owner=?", owner)) keep.add(v.file);
     for (const b of all("select hash from sync_blobs where owner=? and added<?", owner, now() - 86400))
       if (!keep.has(b.hash)) {
         run("delete from sync_blobs where owner=? and hash=?", owner, b.hash);

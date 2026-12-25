@@ -10,6 +10,8 @@ struct SyncPanel: View {
   @State private var ending: Node?
   @State private var busy: UUID?
   @State private var problem = ""
+  @State private var web: UUID?
+  @State private var password = ""
   // Nested notebooks go along with the outer one, course notebooks have their own way.
   private var books: [Node] {
     let o = m.outline
@@ -52,7 +54,10 @@ struct SyncPanel: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 4) {
           Text("Auf diesem Gerät").font(.headline)
-          ForEach(books) { row($0) }
+          ForEach(books) { n in
+            row(n)
+            if web == n.id && sync.isOn(n.id) { browser(n) }
+          }
           if !elsewhere.isEmpty {
             Text("Nur auf dem Server").font(.headline).padding(.top, 10)
             ForEach(elsewhere.map { $0.text("id") }, id: \.self) { id in
@@ -60,7 +65,7 @@ struct SyncPanel: View {
                 HStack {
                   VStack(alignment: .leading) {
                     Text(b.text("title"))
-                    Text("\(b["pages"] as? Int ?? 0) Seiten").font(.caption).foregroundStyle(.secondary)
+                    Text(pages(b["pages"] as? Int ?? 0)).font(.caption).foregroundStyle(.secondary)
                   }
                   Spacer()
                   if busy == uuid { ProgressView().controlSize(.small) }
@@ -78,7 +83,7 @@ struct SyncPanel: View {
         ).font(.caption).foregroundStyle(.secondary)
       }
     }.padding(20).frame(minWidth: 480, idealWidth: 600, minHeight: 440, idealHeight: 580)
-      .task(id: sync.online) { if sync.online { await attempt { try await sync.refresh() } } }
+      .task(id: sync.online) { if sync.online { await attempt { try await sync.refresh(); try await sync.loadWeb() } } }
       .confirmationDialog(
         "„\(ending?.title ?? "")“ nicht mehr abgleichen?",
         isPresented: Binding(get: { ending != nil }, set: { if !$0 { ending = nil } }), titleVisibility: .visible,
@@ -105,13 +110,68 @@ struct SyncPanel: View {
       ) {
         VStack(alignment: .leading) {
           Text(n.title)
-          Text(foreign ? "Gehört zu einem anderen Konto" : "\(m.outline.treePages(n.id).count) Seiten")
+          Text(foreign ? "Gehört zu einem anderen Konto" : pages(m.outline.treePages(n.id).count))
             .font(.caption).foregroundStyle(.secondary)
-        }
+        }.frame(maxWidth: .infinity, alignment: .leading)
       }.toggleStyle(.switch).disabled(!sync.online || foreign || busy != nil || sync.running)
       if busy == n.id { ProgressView().controlSize(.small) }
+      if sync.isOn(n.id) && sync.online && !foreign {
+        Button {
+          web = web == n.id ? nil : n.id
+          password = ""
+        } label: {
+          Label(
+            sync.address(n.id) != nil ? "Freigegeben" : sync.isShown(n.id) ? "Im Browser" : "Browser …",
+            systemImage: "globe")
+        }.accessibilityHint("Ansicht im Browser und Passwort einstellen")
+      }
     }.padding(.vertical, 5)
   }
+  private func browser(_ n: Node) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Toggle(
+        "Im Browser anzeigen",
+        isOn: Binding(
+          get: { sync.isShown(n.id) },
+          set: { on in act(n.id) { try await sync.show(n.id, on) } })
+      ).disabled(busy != nil || sync.running)
+      Text(
+        "Nach der Anmeldung steht das Heft auf \(school.server) unter „Meine Notizbücher“. Als privat markierte Objekte und ausgeblendete Ebenen fehlen dort. Änderungen erscheinen etwa eine halbe Minute nach dem Schreiben."
+      ).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      if sync.isShown(n.id) && school.teacher {
+        Divider()
+        if let address = sync.address(n.id) {
+          HStack(alignment: .top, spacing: 14) {
+            if let code = BookSyncer.code(address) {
+              Image(decorative: code, scale: 1).interpolation(.none).resizable().frame(width: 110, height: 110)
+                .accessibilityLabel("QR-Code der Adresse")
+            }
+            VStack(alignment: .leading, spacing: 8) {
+              Text(address).font(.caption.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+              Button("Adresse kopieren") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(address, forType: .string)
+              }
+              Button("Freigabe beenden", role: .destructive) { act(n.id) { try await sync.share(n.id, nil) } }
+            }
+          }
+        }
+        HStack {
+          SecureField("Passwort für dieses Heft (ab 8 Zeichen)", text: $password).textFieldStyle(.roundedBorder)
+          Button(sync.address(n.id) == nil ? "Freigeben" : "Passwort ändern") {
+            act(n.id) {
+              try await sync.share(n.id, password)
+              password = ""
+            }
+          }.disabled(password.count < 8 || busy != nil)
+        }
+        Text(
+          "Wer Adresse und Passwort hat, kann das ganze Heft ohne Konto lesen. Namen und Leistungen von Lernenden gehören nicht hinein."
+        ).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
+    }.padding(12).background(teal.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+  }
+  private func pages(_ n: Int) -> String { n == 1 ? "1 Seite" : "\(n) Seiten" }
   private func size(_ bytes: Double) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
   private func act(_ id: UUID?, _ step: @escaping @MainActor () async throws -> Void) {
     busy = id

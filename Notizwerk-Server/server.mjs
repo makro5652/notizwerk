@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { bad, now, requireValue, str } from "./checks.mjs";
 import { notebook } from "./notebook.mjs";
 import { books } from "./sync.mjs";
+import { web } from "./web.mjs";
 const derive = promisify(scrypt);
 const here = fileURLToPath(new URL(".", import.meta.url));
 const uid = () => randomUUID();
@@ -27,10 +28,10 @@ function loginName(x) {
   );
   return n;
 }
-async function hash(p, salt = randomBytes(16).toString("hex")) {
+async function hash(p, salt = randomBytes(16).toString("hex"), least = 12) {
   requireValue(
-    typeof p === "string" && p.length >= 12 && p.length <= 256,
-    "Passwort muss 12–256 Zeichen lang sein.",
+    typeof p === "string" && p.length >= least && p.length <= 256,
+    `Passwort muss ${least}–256 Zeichen lang sein.`,
     400,
   );
   const k = await derive(p, salt, 64, {
@@ -41,9 +42,9 @@ async function hash(p, salt = randomBytes(16).toString("hex")) {
   });
   return salt + ":" + k.toString("hex");
 }
-async function valid(p, saved) {
-  if (typeof p !== "string" || p.length < 12 || p.length > 256) return false;
-  const actual = await hash(p, saved.split(":")[0]);
+async function valid(p, saved, least = 12) {
+  if (typeof p !== "string" || p.length < least || p.length > 256) return false;
+  const actual = await hash(p, saved.split(":")[0], least);
   return timingSafeEqual(Buffer.from(actual), Buffer.from(saved));
 }
 export async function app({
@@ -95,9 +96,19 @@ export async function app({
   }
   const dummy = await hash(randomBytes(24).toString("hex"));
   const attempts = new Map();
-  let hashing = 0;
+  let hashing = 0,
+    waiting = 0;
+  // A class signs in at the same moment. Everybody gets a turn, three at a time.
   async function guarded(f) {
-    if (hashing >= 3) bad("Bitte kurz warten.", 429);
+    if (hashing >= 3) {
+      if (waiting >= 100) bad("Bitte kurz warten.", 429);
+      waiting++;
+      try {
+        while (hashing >= 3) await new Promise((ok) => setTimeout(ok, 25));
+      } finally {
+        waiting--;
+      }
+    }
     hashing++;
     try {
       return await f();
@@ -121,6 +132,7 @@ export async function app({
         new RegExp(`(?:^|; *)${name}=([0-9a-f]{64})`),
       )?.[1] ?? "",
     );
+  const pages = web({ db, get, all, run, atomic, hash, valid, guarded, digest, cookie, token, download: sync.download });
   // A device that signed in before has its own attempt counter. Failed logins
   // elsewhere cannot lock its owner out. The cookie never replaces the password.
   const deviceAge = 180 * 86400;
@@ -209,6 +221,7 @@ export async function app({
       requireValue(user, "Bitte erneut anmelden.", 401);
       return session(user, res);
     }
+    if (typeof op === "string" && Object.hasOwn(pages.open, op)) return pages.open[op](a, req, res);
     const { me, key } = signedIn(req);
     if (op === "logout") {
       run("delete from sessions where key=?", key);
@@ -317,7 +330,7 @@ export async function app({
       });
       return { id };
     }
-    const own = sync.ops(me);
+    const own = { ...sync.ops(me), ...pages.ops(me) };
     if (typeof op === "string" && Object.hasOwn(own, op)) return own[op](a);
     const { ops, manage, prepareBook } = course(me);
     if (op === "member") {
@@ -349,6 +362,8 @@ export async function app({
   const staticFiles = {
     "/": ["public/index.html", "text/html"],
     "/app.js": ["public/app.js", "text/javascript"],
+    "/heft": ["public/heft.html", "text/html"],
+    "/heft.js": ["public/heft.js", "text/javascript"],
     "/style.css": ["public/style.css", "text/css"],
     "/pdf.mjs": [
       "node_modules/pdfjs-dist/build/pdf.min.mjs",
@@ -391,6 +406,7 @@ export async function app({
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
     const reply = (code, data) => {
       res.writeHead(code, {
         "Content-Type": "application/json; charset=utf-8",
@@ -408,14 +424,15 @@ export async function app({
       }
       const url = new URL(req.url, "http://server");
       const blob = url.pathname === "/blob" && ["GET", "POST"].includes(req.method);
+      const view = url.pathname === "/view" && req.method === "GET";
       requireValue(
-        blob || (req.method === "POST" && req.url === "/api"),
+        blob || view || (req.method === "POST" && req.url === "/api"),
         "Unbekannter Pfad.",
         404,
       );
       requireValue(
         req.headers["x-notizwerk"] === "1" &&
-          (blob || req.headers["content-type"]?.split(";")[0] === "application/json"),
+          (blob || view || req.headers["content-type"]?.split(";")[0] === "application/json"),
       );
       if (local)
         requireValue(
@@ -426,6 +443,7 @@ export async function app({
           req.headers.origin ===
             (local ? "http://" + req.headers.host : origin),
         );
+      if (view) return await pages.file(url, req, res, signedIn);
       if (blob) {
         const { me } = signedIn(req);
         requireValue(!me.reset, "Zuerst Startpasswort ändern.");

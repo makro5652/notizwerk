@@ -162,6 +162,7 @@ let user,
   cid,
   cur = "",
   courses = [],
+  own = [],
   course,
   users = [],
   dirty = false,
@@ -370,7 +371,7 @@ function rootHTML(key, label, extra = "") {
   );
 }
 function treeHTML() {
-  const own = (m) =>
+  const handed = (m) =>
     course.nodes.filter((n) => n.owner === m.id && n.state === "submitted").length;
   return (
     `<h2>Kursnotizbücher</h2>` +
@@ -381,8 +382,12 @@ function treeHTML() {
         (staff
           ? rootHTML("prep", areas.prep) +
             `<h3>Schülerhefte · ${pupils().length}</h3>` +
-            pupils().map((m) => rootHTML("book:" + m.id, m.name, own(m) ? `<span class="tag submitted">${own(m)}</span>` : "")).join("")
+            pupils().map((m) => rootHTML("book:" + m.id, m.name, handed(m) ? `<span class="tag submitted">${handed(m)}</span>` : "")).join("")
           : rootHTML("book:" + user.id, "Mein Heft"))
+      : "") +
+    (own.length
+      ? "<hr><h2>Meine Notizbücher</h2>" +
+        own.map((b) => `<a class="own" href="/heft#mein/${esc(b.id)}">${line("book")}<span class="grow">${esc(b.title)}</span></a>`).join("")
       : "") +
     (staff ? "<hr>" + form("createCourse", field("title", "Neuer Kurs"), "+ Kurs anlegen") : "")
   );
@@ -392,7 +397,7 @@ function drawTree() {
   if (side) side.innerHTML = treeHTML();
 }
 async function load(id = cid) {
-  courses = (await api("courses")).courses;
+  [courses, own] = await Promise.all([api("courses"), api("webState")]).then(([c, w]) => [c.courses, w.books]);
   cid = courses.find((c) => c.id === id)?.id || courses[0]?.id || null;
   course = cid ? await api("course", { course: cid }) : null;
 }

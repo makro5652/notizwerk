@@ -55,7 +55,7 @@ test("Kursnotizbuch im Browser", { skip: !existsSync(firefox) }, async (t) => {
     const { context } = await cmd("browsingContext.create", { type: "tab", userContext });
     await cmd("browsingContext.setViewport", { context, viewport: { width, height } });
     const p = {
-      open: (hash = "") => cmd("browsingContext.navigate", { context, url: url + "/" + hash, wait: "complete" }),
+      open: (path = "") => cmd("browsingContext.navigate", { context, url: url + "/" + path, wait: "complete" }),
       async js(expression) {
         const r = await cmd("script.evaluate", { expression, awaitPromise: true, target: { context }, userActivation: true });
         if (r.type === "exception") throw Error(login + ": " + r.exceptionDetails.text + " · " + expression);
@@ -205,5 +205,54 @@ test("Kursnotizbuch im Browser", { skip: !existsSync(firefox) }, async (t) => {
   assert.ok(await phone.js("document.documentElement.scrollWidth<=innerWidth"), "Nichts ragt über den Rand");
   assert.equal(await phone.js("!!document.querySelector('aside [data-do=go]').offsetParent"), false);
   await phone.shot("telefon");
+
+  // A private notebook: signed in, then as a guest with its password.
+  const pdf = (text) => {
+    const stream = `BT /F1 40 Tf 60 700 Td (${text}) Tj ET 60 600 300 4 re f`;
+    return `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>/Annots[<</Type/Annot/Subtype/Link/Rect[60 690 300 740]/A<</S/URI/URI(https://example.org/)>>>>]>>endobj\n4 0 obj<</Length ${stream.length}>>stream\n${stream}\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF`;
+  };
+  const link = await teacher.js(`(async()=>{
+    const call=async(op,d={})=>{const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Notizwerk':'1'},body:JSON.stringify({op,api:2,...d})});const v=await r.json();if(!r.ok)throw Error(op+v.error);return v};
+    const book=crypto.randomUUID(),part=crypto.randomUUID(),ids=[crypto.randomUUID(),crypto.randomUUID()];
+    const {born}=await call('bookOn',{book,title:'Biologie'});
+    const e=(id,kind,x)=>({id,kind,base:0,files:[],body:JSON.stringify({v:1,...x})});
+    await call('push',{book,born,title:'Biologie',entries:[e(book,'node',{node:{title:'Biologie',kind:'book'}}),e(part,'node',{node:{title:'Zelle <b>',kind:'section',parent:book.toUpperCase()}}),
+      e(ids[0],'page',{page:{}}),e(ids[1],'page',{page:{}}),e(crypto.randomUUID(),'order',{order:[book,part,ids[1],ids[0]].map(x=>x.toUpperCase())})]});
+    await call('webOn',{book,on:true});
+    const pages=[];
+    for(const [i,text] of [[0,'Mitose'],[1,'Organellen']]){
+      const data=new TextEncoder().encode(${JSON.stringify(pdf("@@"))}.replace('@@',text).replace(/Length \\d+/,m=>'Length '+(+m.slice(7)+text.length-2)));
+      const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(b=>b.toString(16).padStart(2,'0')).join('');
+      const r=await fetch('/blob?hash='+hash+'&offset=0&size='+data.length,{method:'POST',headers:{'X-Notizwerk':'1'},body:data});if(!r.ok)throw Error(await r.text());
+      pages.push({id:ids[i],source:'1',title:text+' <i>',node:part,text:'Suchwort'+i,hash});
+    }
+    await call('putViews',{book,pages});
+    return (await call('share',{book,password:'Zellkern'})).link})()`);
+  await teacher.open();
+  await teacher.see("Biologie", "aside");
+  await teacher.js("document.querySelector('a.own').click()");
+  await teacher.until("document.querySelector('.sheets')?.dataset.ready");
+  assert.match(await teacher.text(), /Organellen <i>[^]*Mitose <i>/, "Reihenfolge der App");
+  await teacher.shot("heft");
+  const guest = await person("gast", 390, 800);
+  await guest.open("heft#" + link);
+  await guest.see("Gib das Passwort ein");
+  assert.ok(!(await guest.js("document.documentElement.innerText+document.title")).includes("Biologie"));
+  await guest.shot("heft-passwort");
+  const type = (word) => guest.js(`(()=>{const f=document.querySelector('main form');f.password.value='${word}';f.requestSubmit()})()`);
+  await type("Falsches1");
+  await guest.see("Adresse oder Passwort stimmt nicht.", "#notice");
+  await type("Zellkern");
+  await guest.until("document.querySelector('.sheets')?.dataset.ready");
+  assert.ok(await guest.js("document.documentElement.scrollWidth<=innerWidth"), "Heft passt auf das Telefon");
+  assert.ok(await guest.js("(()=>{const c=document.querySelector('.sheet canvas'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=0;i<d.length;i+=4)if(d[i]<90&&d[i+3]>200)return true})()"), "Seite ist gezeichnet");
+  assert.equal(await guest.js("document.querySelector('.sheet a').href"), "https://example.org/");
+  await guest.js("document.querySelector('.sidebar').open=true");
+  await guest.js("(()=>{const i=document.querySelector('aside input');i.value='suchwort0';i.oninput()})()");
+  assert.deepEqual(await guest.js("[...document.querySelectorAll('.tree button:not([hidden])')].map(b=>b.textContent).join()"), "Mitose <i>");
+  await guest.js("document.querySelector('.tree button:not([hidden])').click()");
+  await guest.see("Mitose <i>", "#view h1");
+  await guest.until("document.querySelector('.sheets')?.dataset.ready===document.querySelector('.tree .active').dataset.page");
+  await guest.shot("heft-telefon");
   assert.deepEqual(errors, []);
 });

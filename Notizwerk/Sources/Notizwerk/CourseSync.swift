@@ -13,7 +13,7 @@ extension School {
     return t.course
   }
   static let oldServer =
-    "Der Kursserver ist zu alt für diese App. Bitte zuerst den Server auf 0.15 aktualisieren."
+    "Der Kursserver ist zu alt dafür. Bitte zuerst den Server aktualisieren."
   nonisolated static func stable(_ name: String) -> UUID {
     let b = Array(SHA256.hash(data: Data(name.utf8)))
     return b.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }

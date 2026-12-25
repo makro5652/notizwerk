@@ -1,4 +1,4 @@
-# Notizwerk · Kursserver 0.15
+# Notizwerk · Kursserver 0.17
 
 Pilot mit lokalen Konten und einer SQLite-Datenbank. Für einen Test mit erfundenen Namen und Arbeitsblättern vorgesehen. Die Mac-App funktioniert auch ohne Server.
 
@@ -25,7 +25,15 @@ Beim ersten Start mit 0.15 legt der Server neben der Datenbank eine Sicherung `k
 
 Der Browser braucht eine Verbindung. Die Apps gleichen Kurse automatisch ab, solange man angemeldet ist, und zeigen geladene Seiten auch offline. Bei gleichzeitigen Änderungen gilt der Stand des Servers, die App behält den eigenen als private Kopie.
 
-Seiten aus der App werden als sichtbare Druckbilder übertragen. Ausgeblendete und private Objekte fehlen, ebenso abspielbares Audio und Dateianhänge. Private Hefte bleiben auf dem Gerät. Höchstens 40 Blätter pro Seite, 32 MiB je Anfrage, maximal 6,5 Millionen Zeichen pro Bild einschließlich Base64. Große PDFs aufteilen.
+Seiten aus der App werden als sichtbare Druckbilder übertragen. Ausgeblendete und private Objekte fehlen, ebenso abspielbares Audio und Dateianhänge. Private Hefte bleiben auf dem Gerät, solange ihr Abgleich nicht eingeschaltet ist. Höchstens 40 Blätter pro Seite, 32 MiB je Anfrage, maximal 6,5 Millionen Zeichen pro Bild einschließlich Base64. Große PDFs aufteilen.
+
+## Private Hefte abgleichen und im Browser zeigen
+
+In der App unter **Abgleich** hat jedes Heft einen eigenen Schalter, voreingestellt ist aus. Eingeschaltete Hefte sind auf allen Geräten desselben Kontos gleich. Der Server speichert dafür den vollständigen Inhalt samt Medien. Wer ihn betreibt, kann ihn technisch lesen.
+
+**Im Browser anzeigen** ist je Heft ein zweiter Schalter. Die App lädt dann von jeder Seite ein PDF hoch, ohne private und ausgeblendete Objekte. Nach der Anmeldung stehen diese Hefte unter **Meine Notizbücher**. Lehrkräfte können ein Heft zusätzlich mit einem eigenen Passwort freigeben. Wer Adresse und Passwort hat, liest genau dieses Heft zwölf Stunden lang ohne Konto. Ein neues Passwort oder das Ende der Freigabe beendet alle Zugriffe sofort. Ein gesperrtes Konto gibt nichts mehr frei. Namen und Leistungen von Lernenden gehören nicht in freigegebene Hefte.
+
+Je Konto stehen 5 GB zur Verfügung. `SYNC_QUOTA_MB` in .env ändert das. Die Medien liegen im Volume unter `medien`, der freie Platz des Servers muss für alle Konten reichen.
 
 ## Hostinger-VPS mit Docker Compose
 
@@ -59,6 +67,14 @@ umask 077
 docker compose exec -T app node backup.mjs > "kurse-$(date +%Y%m%d-%H%M%S).sqlite"
 ```
 
+Diese Datei enthält Kurse, Konten und die Texte der privaten Hefte, aber nicht deren Bilder, PDFs und Aufnahmen. Sie getrennt sichern, nach der Datenbank. Ein Update rührt sie nicht an.
+
+```sh
+docker compose exec -T app sh -c 'mkdir -p /data/medien && tar -C /data -cf - medien' > "medien-$(date +%Y%m%d-%H%M%S).tar"
+```
+
+Zurückspielen mit `docker compose exec -T app tar -C /data -xf - < medien-….tar`.
+
 Nur bei erfolgreichem Exit und nichtleerer Datei als gültig behandeln. Die Kopie wird auf Konsistenz geprüft und enthält keine aktiven Sitzungen. Für einen Wiederherstellungstest ein separates Compose-Projekt mit neuem Volume und eigener Testdomain anlegen. Vor dem ersten Start im Projektordner mit einer Kopie namens `restore.sqlite` ausführen.
 
 ```sh
@@ -70,10 +86,10 @@ Den Teststack nur bei freien Ports auf einem getrennten Testhost starten. Konten
 
 ## Grenzen des Piloten
 
-Die Administration hat Einblick in alle Kurse. Lehrkräfte sehen für die Zuweisung das gesamte Schülerverzeichnis und die Arbeiten ihrer eigenen oder zugewiesenen Kurse. Mehrere Schulen sind nicht voneinander getrennt. Das System erlaubt weder Selbstregistrierung noch eine öffentliche Linkfreigabe. Lokale Kopien und die SQLite-Datei sind nicht anwendungsseitig verschlüsselt. Es gibt noch keine Mehrfaktor-Anmeldung, Löschfristen, vollständigen Prüfprotokolle oder automatischen Backups. Vor echten Schülerdaten Datenschutz, Zugriffskonzept, Löschung, Wiederherstellung und Last mit der Schule klären.
+Die Administration hat Einblick in alle Kurse. Lehrkräfte sehen für die Zuweisung das gesamte Schülerverzeichnis und die Arbeiten ihrer eigenen oder zugewiesenen Kurse. Mehrere Schulen sind nicht voneinander getrennt. Das System erlaubt weder Selbstregistrierung noch eine Linkfreigabe ohne Passwort. Lokale Kopien und die SQLite-Datei sind nicht anwendungsseitig verschlüsselt. Es gibt noch keine Mehrfaktor-Anmeldung, Löschfristen, vollständigen Prüfprotokolle oder automatischen Backups. Vor echten Schülerdaten Datenschutz, Zugriffskonzept, Löschung, Wiederherstellung und Last mit der Schule klären.
 
 `npm ci --ignore-scripts --omit=optional` und `npm test` prüfen das Backend mit temporären Konten. PDF.js wird lokal ausgeliefert. Der Server wurde direkt mit Node getestet. Der Container-Build und die Installation hinter Traefik werden auf GitHub geprüft.
 
 ## Anmeldesperre
 
-Nach 12 Fehlversuchen ist ein Konto für neue Geräte bis zu 5 Minuten gesperrt. Browser, in denen sich die Person in den letzten 180 Tagen bereits angemeldet hat, zählen getrennt. Fremde Fehlversuche sperren sie dort nicht aus. Die Gerätekennung ersetzt nie das Passwort. Passwortwechsel, Zurücksetzen und Deaktivieren löschen sie. Die Mac-App speichert keine Gerätekennung und verwendet nach einem Neustart den allgemeinen Zähler.
+Nach 12 Fehlversuchen ist ein Konto für neue Geräte bis zu 5 Minuten gesperrt. Browser, in denen sich die Person in den letzten 180 Tagen bereits angemeldet hat, zählen getrennt. Fremde Fehlversuche sperren sie dort nicht aus. Die Gerätekennung ersetzt nie das Passwort. Passwortwechsel, Zurücksetzen und Deaktivieren löschen sie. Die Apps behalten auf Wunsch einen eigenen Gerätezugang im Schlüsselbund. Abmelden, Passwortwechsel, Zurücksetzen und Sperren des Kontos machen ihn ungültig.

@@ -129,6 +129,7 @@ struct Desk: View {
   @StateObject var school = School()
   @StateObject var sync = BookSyncer()
   @State var syncing = false
+  @Environment(\.scenePhase) var phase
   @State var courses = false
   @State var sending: UUID?
   @State var jump = false
@@ -281,6 +282,7 @@ struct Desk: View {
           do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
         }
       }
+      .onChange(of: phase) { _, now in if now != .inactive { sync.hurry() } }
       .sheet(isPresented: $syncing) {
         SyncPanel(m: m, school: school, sync: sync, show: $syncing) { courses = true }
       }

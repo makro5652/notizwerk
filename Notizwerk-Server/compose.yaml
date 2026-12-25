@@ -11,6 +11,7 @@ services:
       PUBLIC_ORIGIN: https://${DOMAIN:?Domain fehlt}
       ADMIN_LOGIN: ${ADMIN_LOGIN:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SYNC_QUOTA_MB: ${SYNC_QUOTA_MB:-}
     volumes:
       - kurse:/data
   proxy:

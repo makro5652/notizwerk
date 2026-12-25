@@ -236,7 +236,8 @@ final class Paint {
   }
 }
 extension Board {
-  func printRects(_ sheet: Sheet) -> [CGRect] {
+  func printRects(_ sheet: Sheet) -> [CGRect] { Self.printRects(sheet) }
+  static func printRects(_ sheet: Sheet) -> [CGRect] {
     let frames = sheet.items.filter { sheet.visible($0) && $0.kind == .frame && !$0.hidden }.map {
       $0.box
     }
@@ -246,10 +247,6 @@ extension Board {
     return [b.isNull ? CGRect(origin: .zero, size: a4) : b.insetBy(dx: -18, dy: -18)]
   }
   func exportPDF(_ url: URL, _ pages: [Sheet], grid: Bool = true, flat: Bool = false) throws {
-    guard let c = CGContext(url as CFURL, mediaBox: nil, nil) else {
-      throw CocoaError(.fileWriteUnknown)
-    }
-    let paint = Paint(assets)
     // Links work inside the PDF if their target is part of it.
     let exported = Set(pages.map(\.id))
     let tree = outline
@@ -259,6 +256,17 @@ extension Board {
       return tree.treePages(id).lazy.map { self.lib.pages[$0].id }.first(where: exported.contains)?
         .uuidString
     }
+    try Self.writePDF(url, pages, assets, grid: grid, flat: flat, destination: destination)
+  }
+  // Touches nothing of the open library, so it may run in the background.
+  static func writePDF(
+    _ url: URL, _ pages: [Sheet], _ assets: URL, grid: Bool = true, flat: Bool = false,
+    destination: (String) -> String? = { _ in nil }
+  ) throws {
+    guard let c = CGContext(url as CFURL, mediaBox: nil, nil) else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    let paint = Paint(assets)
     for s in pages {
       for (n, b) in printRects(s).enumerated() {
         let size =

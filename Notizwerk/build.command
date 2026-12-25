@@ -9,4 +9,6 @@ cp Info.plist "$APP/Contents/"
 if test -f Icon.icns; then cp Icon.icns "$APP/Contents/Resources/"; fi
 ditto Aqua "$APP/Contents/Resources/Aqua"
 ditto ../Testmaterial "$APP/Contents/Resources/Testmaterial"
-codesign --force --sign - "$APP"
+# With a certificate the app keeps its identity, and the keychain its trust, across versions.
+ID=$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/ {print $2; exit}')
+codesign --force --sign "${ID:--}" "$APP"

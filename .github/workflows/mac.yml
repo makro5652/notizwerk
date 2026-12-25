@@ -37,6 +37,8 @@ jobs:
         run: ./Notizwerk/Tests/tree.command
       - name: Kursabgleich mit dem Server
         run: ./Notizwerk/Tests/course.command
+      - name: Abgleich privater Hefte
+        run: ./Notizwerk/Tests/sync.command
       - name: Sichern und Laden
         run: ./Notizwerk/Tests/backup.command
       - name: Oberfläche und Eingaben

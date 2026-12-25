@@ -1295,3 +1295,70 @@ nav:not(:empty) + .styles {
     }
   }
 }
+/* Private notebooks */
+.own,
+.tree button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.own:hover,
+.tree button:hover {
+  background: var(--hover);
+}
+.tree button.active {
+  box-shadow: none;
+  background: var(--hover);
+  color: var(--link);
+  font-weight: 600;
+}
+.tree details {
+  margin: 0;
+  padding: 0 0 0 10px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.tree summary {
+  padding: 6px 0;
+  font-weight: 600;
+}
+[data-page="heft"] .sheets {
+  margin-top: 14px;
+  overflow-x: auto;
+}
+[data-page="heft"] .sheet {
+  position: relative;
+  margin: 0 auto 18px;
+  max-width: none;
+  background: #fff;
+  box-shadow: 0 1px 6px #0003;
+}
+[data-page="heft"] .sheet canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+}
+[data-page="heft"] .sheet a {
+  position: absolute;
+}
+@media print {
+  [data-page="heft"] :is(aside, .eyebrow, h1) {
+    display: none;
+  }
+}

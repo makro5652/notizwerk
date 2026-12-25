@@ -36,6 +36,13 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     return s.id
   }
 }
+extension School {
+  static func fresh(_ server: String) -> School {
+    let s = School()
+    s.server = server
+    return s
+  }
+}
 func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
   var t = Item(kind: .pen)
   t.ink.color = color
@@ -219,6 +226,54 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
     await b.run()
     await a.run()
     check(a.page("Zellkern")?.items.count == 2 && b.page("Zellkern")?.items.count == 2, "Verlorener Stand schadet nicht")
+
+    // In the browser: only finished pictures, without private objects.
+    let web = a.m.newNode(.book, "Web", in: nil)!
+    let shownPage = a.add("Sichtbar", in: web)
+    a.edit("Sichtbar") {
+      var open = Item(kind: .text, box: CGRect(x: 40, y: 40, width: 300, height: 30), value: "Zellatmung")
+      open.ink.width = 18
+      var secret = open
+      secret.id = UUID()
+      secret.box.origin.y = 100
+      secret.value = "Musterlösung"
+      secret.hidden = true
+      $0.items = [open, secret]
+    }
+    try await a.sync.turnOn(web, "Web")
+    check(!a.sync.isShown(web), "Im Browser nur auf Wunsch")
+    try await a.sync.show(web, true)
+    check(a.sync.isShown(web) && a.sync.address(web) == nil && a.sync.web.count == 1, "Nur dieses Heft, noch ohne Freigabe")
+    var seen = try await a.school.call("webBook", ["book": web.uuidString.lowercased()])
+    // A new notebook starts with an empty page of its own.
+    func own() -> JSON { seen.rows("pages").first { $0.text("id") == shownPage.uuidString.lowercased() } ?? [:] }
+    let text = own().text("text")
+    check(text.contains("Zellatmung") && !text.contains("Muster"), "Privates fehlt: " + text)
+    check(seen.rows("pages").count == 2, "Alle Seiten des Hefts")
+    a.edit("Sichtbar") { $0.name = "Atmung" }
+    await a.run()
+    await a.sync.showInBrowser()
+    seen = try await a.school.call("webBook", ["book": web.uuidString.lowercased()])
+    check(own().text("title") == "Atmung", "Änderung erscheint")
+    try await a.sync.share(web, "Glucose1")
+    check(a.sync.address(web)?.contains("/heft#") == true && BookSyncer.code(a.sync.address(web)!) != nil, "Adresse und QR-Code")
+    try await a.sync.share(web, nil)
+    check(a.sync.address(web) == nil && a.sync.isShown(web), "Freigabe beendet")
+    try await a.sync.show(web, false)
+    check(!a.sync.isShown(web), "Nicht mehr im Browser")
+    print("✓ Browseransicht")
+
+    // Signed in without a password after a restart. Only in the test's own keychain entry.
+    defer { DeviceKey.write(a.school.server, nil) }
+    await a.school.remember(true)
+    let again = School()
+    again.server = a.school.server
+    let back = try await again.resume()
+    check(back && again.user.text("login") == "lehrer", "Angemeldet bleiben")
+    _ = try await a.school.call("unlinkDevice", ["id": a.school.device!])
+    let blocked = try await School.fresh(a.school.server).resume()
+    check(!blocked && DeviceKey.read(a.school.server) == nil, "Gesperrtes Gerät")
+    print("✓ Angemeldet bleiben")
 
     // Switching off.
     try await b.sync.turnOff(bio, everywhere: false)
