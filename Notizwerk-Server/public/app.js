@@ -109,7 +109,7 @@ function appearance(mode) {
   const revu = design.value === "revu";
   theme.hidden = revu;
   document.documentElement.dataset.theme = revu ? "dark" : mode;
-  theme.innerHTML = ico(mode === "dark" ? "sun" : "moon");
+  theme.innerHTML = ico(mode === "dark" ? "sun" : "moon") + (mode === "dark" ? "Hell" : "Dunkel");
   theme.title = mode === "dark" ? "Helle Ansicht" : "Dunkle Ansicht";
 }
 let mode = "light";
@@ -155,6 +155,9 @@ const btn = (label, action, id = "", css = "") =>
   `<button type="button" data-do="${action}" data-id="${id}" class="${css}">${ico(label.includes("Aktualisieren") ? "refresh" : action === "next" ? "" : action)}${esc(label)}</button>`;
 const field = (name, label, type = "text") =>
   `<input name="${name}" placeholder="${label}" aria-label="${label}" required type="${type}" ${type === "password" ? 'minlength="12" maxlength="256"' : 'maxlength="150"'}>`;
+// Without a title the page is named after today, as in the app.
+const pageTitle = '<input name="title" placeholder="Titel (ohne Titel: Datum)" aria-label="Titel der Seite" maxlength="150">';
+const today = () => new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const form = (action, body, label) =>
   `<form data-form="${action}">${body}<button type="submit">${label}</button></form>`;
 let user,
@@ -763,8 +766,20 @@ async function show() {
   const list = view.querySelector(".contents");
   if (list) filterList(list, "In diesem Bereich suchen");
 }
-const crumbs = () =>
-  `<div class="crumbs">${btn(course.course.title, "go")}${trail(cur).slice(0, -1).map((k) => "›" + btn(placeName(k), "go", k)).join("")}</div>`;
+// Notebook, section and page as three named selections from left to right.
+function crumbs() {
+  const here = node(cur), place = here?.kind === "page" ? placeOf(here) : cur;
+  const option = (value, text, chosen) => `<option value="${esc(value)}" ${value === chosen ? "selected" : ""}>${esc(text)}</option>`;
+  const roots = ["library", ...(staff ? ["prep", ...pupils().map((m) => "book:" + m.id)] : ["book:" + user.id])];
+  const places = roots.flatMap((key) => [key, ...below(key).filter((n) => n.kind !== "page").map((n) => n.id)]);
+  const pages = place ? kids(place).filter((n) => n.kind === "page") : [];
+  const pick = (kind, label, options, off) =>
+    `<label>${label}<select data-place="${kind}" ${off ? "disabled" : ""}>${options}</select></label>`;
+  const listed = archived ? [...courses, { id: cid, title: course.course.title + " (Archiv)" }] : courses;
+  return `<div class="crumbs">${pick("course", "Notizbuch", listed.map((c) => option(c.id, c.title, cid)).join(""))}<span aria-hidden="true">›</span>${
+    pick("section", "Abschnitt", option("", "Übersicht", place) + places.map((k) => option(k, trail(k).map(placeName).join(" › "), place)).join(""))}<span aria-hidden="true">›</span>${
+    pick("page", "Seite", option(place, !place ? "Erst Abschnitt wählen" : pages.length ? "Seite wählen" : "Keine Seiten", cur) + pages.map((n) => option(n.id, n.title, cur)).join(""), !pages.length)}</div>`;
+}
 function actions(key) {
   const n = node(key);
   if (!n) return "";
@@ -790,8 +805,8 @@ function placeHTML() {
   const add = may
     ? `<details class="add"><summary>＋ Neu</summary>` +
       (staff
-        ? form("newPage", field("title", "Titel der Seite") + '<textarea name="body" placeholder="Arbeitsauftrag (optional)"></textarea><label>PDF oder Bild <input type="file" name="asset" accept="application/pdf,image/*"></label>', "Seite anlegen")
-        : form("newPage", field("title", "Titel der Seite"), "Seite anlegen")) +
+        ? form("newPage", pageTitle + '<textarea name="body" placeholder="Arbeitsauftrag (optional)"></textarea><label>PDF oder Bild <input type="file" name="asset" accept="application/pdf,image/*"></label>', "Seite anlegen")
+        : form("newPage", pageTitle, "Seite anlegen")) +
       (n?.kind === "section"
         ? ""
         : form("newNode", field("title", "Name") + `<select name="kind" aria-label="Art"><option value="section">Abschnitt</option><option value="folder">Ordner</option><option value="book">Heft</option></select>`, "Anlegen")) +
@@ -833,7 +848,7 @@ function manageHTML() {
     ${may ? btn("Lehrkraft hinzufügen …", "addTeacher") : '<p class="muted">Umbenennen, Archivieren und Lehrkräfte verwaltet, wem der Kurs gehört, oder die Administration.</p>'}</details>`;
 }
 async function courseHTML() {
-  const head = `<div class="row banner"><div class="grow"><div class="eyebrow">KURSNOTIZBUCH${archived ? " · ARCHIV" : ""}</div><h1>${esc(course.course.title)}</h1></div>${archived && ownsCourse() ? btn("Zurückholen", "unarchive", cid) : ""}${btn("Aktualisieren", "home")}</div>` +
+  const head = crumbs() + `<div class="row banner"><div class="grow"><div class="eyebrow">KURSNOTIZBUCH${archived ? " · ARCHIV" : ""}</div><h1>${esc(course.course.title)}</h1></div>${archived && ownsCourse() ? btn("Zurückholen", "unarchive", cid) : ""}${btn("Aktualisieren", "home")}</div>` +
     (archived ? '<p class="warn">Dieser Kurs ist archiviert. Lernende haben keinen Zugriff, Verteilen und Codes sind nicht möglich.</p>' : "");
   const recent = (list, title, empty) =>
     `<article><h2>${title}</h2>${list.slice().sort((a, b) => b.updated - a.updated).slice(0, 8).map((n) => `<div class="row line"><span class="grow"><strong>${esc(n.title)}</strong>${staff && n.owner ? " · " + esc(person(n.owner)) : ""}${n.fresh ? newMark : ""}</span>${n.state ? `<span class="tag ${n.state}">${states[n.state]}</span>` : ""}${btn("Öffnen", "go", n.id)}</div>`).join("") || empty}</article>`;
@@ -1132,7 +1147,7 @@ async function openPage(data) {
  <div class="row pageActions">${actions(job.id)}</div>
  ${feedback ? '<article class="body"><b>Rückmeldung</b><br>' + esc(feedback) + "</article>" : ""}
  ${correction?.stale ? '<p class="warn">Die Korrektur bezieht sich auf einen älteren Stand dieser Seite.</p>' : ""}
- <article><p id="body" class="body"></p><div class="tools">${btn("‹", "prev")}<b id="number"></b>${btn("›", "next")}${btn("−", "out")}${btn("+", "in")}${tools ? (correcting ? "<b>Korrektur</b>" : "") + btn("Stift", "pen", "", "active") + btn("Text", "text") + '<input id="insertText" maxlength="1000" placeholder="Text eingeben, dann platzieren" hidden>' + btn("Radierer", "erase") + `<input type="color" value="${correcting ? "#c8102e" : "#15468a"}" aria-label="Farbe"><input type="range" min="1" max="16" value="3" aria-label="Strichbreite">` + btn("Rückgängig", "undo") : ""}${correction ? box("layer", "1", "Korrektur zeigen", true) : ""}${btn("Drucken", "print")}</div>
+ <article><p id="body" class="body"></p><div class="tools">${btn("‹ Vorige", "prev")}<b id="number"></b>${btn("Nächste ›", "next")}${btn("− Kleiner", "out")}${btn("+ Größer", "in")}${tools ? (correcting ? "<b>Korrektur</b>" : "") + btn("Stift", "pen", "", "active") + btn("Text", "text") + '<input id="insertText" maxlength="1000" placeholder="Text eingeben, dann platzieren" hidden>' + btn("Radierer", "erase") + `<input type="color" value="${correcting ? "#c8102e" : "#000000"}" aria-label="Farbe"><input type="range" min="1" max="16" value="3" aria-label="Strichbreite">` + btn("Rückgängig", "undo") : ""}${correction ? box("layer", "1", "Korrektur zeigen", true) : ""}${btn("Drucken", "print")}</div>
  <div class="paper"><div class="sheet"><canvas width="1600" class="${tools ? "edit" : ""}"></canvas></div></div><label>Antwort<textarea maxlength="50000" id="answers" ${edit ? "" : "readonly"}></textarea></label></article>
  ${review ? '<article><h2>Rückmeldung</h2><textarea id="feedback" maxlength="10000" aria-label="Rückmeldung">' + esc(drafts.get(job.id) ?? feedback) + "</textarea>" + snippetsHTML() + btn("Überarbeiten lassen", "returned") + " " + btn("Korrektur abschließen", "reviewed", "", "primary") + "</article>" : ""}${statusHTML(job.id)}`;
   const canvas = $("canvas"),
@@ -1442,6 +1457,7 @@ document.onsubmit = (e) => {
       msg("Standardabschnitte gespeichert.");
       return;
     }
+    if (op === "newPage") d.title = d.title.trim() || today();
     const at = { ...inside(cur), course: cid, title: d.title };
     const { id } =
       op === "newPage"
@@ -1453,6 +1469,19 @@ document.onsubmit = (e) => {
   });
 };
 document.onchange = (e) => {
+  const { place } = e.target.dataset;
+  if (place) {
+    const select = e.target, value = select.value;
+    return run(async () => {
+      if (!(await settle())) {
+        select.value = [...select.options].find((o) => o.defaultSelected)?.value ?? "";
+        return;
+      }
+      if (place === "course") await load(value);
+      await go(place === "course" ? "" : value);
+      $(`[data-place="${place}"]`)?.focus();
+    });
+  }
   if (e.target.id !== "groupFilter") return;
   groupFilter = e.target.value;
   e.target.closest(".status").outerHTML = statusHTML(cur);
@@ -1607,7 +1636,7 @@ setInterval(async () => {
   try {
     const next = await api("course", { course: cid });
     if (!idle() || JSON.stringify(next) === JSON.stringify(before)) return;
-    const typing = main.querySelector("#view details[open], #view :is(input, textarea):focus");
+    const typing = main.querySelector("#view details[open], #view :is(input, textarea, select):focus");
     course = next;
     if (!$("aside").contains(document.activeElement)) drawTree();
     if (!current) {

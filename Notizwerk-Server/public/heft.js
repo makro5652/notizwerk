@@ -140,9 +140,9 @@ function show(data) {
     return b;
   };
   const bar = el("div", { className: "tools" },
-    tool("Vorige Seite", "‹", () => step(-1)), tool("Nächste Seite", "›", () => step(1)),
-    tool("Kleiner", "−", () => size(1 / 1.25)), tool("Größer", "+", () => size(1.25)),
-    ...(coded ? [] : [tool("Seite als PDF speichern", "PDF", save)]));
+    tool("Vorige Seite", "‹ Vorige", () => step(-1)), tool("Nächste Seite", "Nächste ›", () => step(1)),
+    tool("Kleiner", "− Kleiner", () => size(1 / 1.25)), tool("Größer", "+ Größer", () => size(1.25)),
+    ...(coded ? [] : [tool("Seite als PDF speichern", "PDF speichern", save)]));
   const small = matchMedia("(max-width: 800px)").matches;
   main.replaceChildren(
     el("div", { className: "grid" },

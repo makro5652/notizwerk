@@ -233,8 +233,7 @@ svg,
   flex-shrink: 0;
 }
 #theme {
-  padding: 0;
-  width: 36px;
+  padding: 0 12px;
   height: 36px;
   margin-left: 5px;
 }
@@ -669,17 +668,30 @@ aside .leaf button.fold {
 .crumbs {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
+  align-items: flex-end;
+  gap: 6px;
   margin-bottom: 10px;
   color: var(--dim);
 }
-.crumbs button {
-  background: none;
-  border: none;
-  box-shadow: none;
-  padding: 4px 6px;
-  color: var(--link);
+.crumbs label {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 150px;
+  min-width: 0;
+  max-width: 280px;
+  font-size: 12px;
+}
+.crumbs select {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: var(--field);
+  color: var(--ink);
+  font-size: 14px;
+}
+.crumbs > span {
+  padding-bottom: 9px;
 }
 .warn {
   background: #fff1cc;
@@ -883,6 +895,7 @@ fieldset {
   header,
   button,
   .tools,
+  .crumbs,
   #notice,
   #status,
   #feedback {
@@ -1057,7 +1070,7 @@ nav:not(:empty) + .styles {
       border-color: var(--edge);
     }
     & #theme {
-      border-radius: 50%;
+      border-radius: 18px;
     }
     & nav button {
       border-color: transparent;
