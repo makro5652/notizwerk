@@ -17,7 +17,7 @@ final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
   let item: Item
   @Published var name = "System"
   @Published var size = 18.0
-  @Published var color = "202B3C"
+  @Published var color = "000000"
   @Published var flags = NSFontTraitMask()
   @Published var under = false
   @Published var strike = false
@@ -75,7 +75,7 @@ final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
       let family: String? = f.familyName
       return f.fontName.hasPrefix(".") ? "System" : family ?? "System"
     }
-    let colors = runs.map { ($0[.foregroundColor] as? NSColor)?.hex ?? "202B3C" }
+    let colors = runs.map { ($0[.foregroundColor] as? NSColor)?.hex ?? "000000" }
     set(\.name, names[0])
     set(\.mixedName, names.contains { $0 != names[0] })
     set(\.size, fonts[0].pointSize)
@@ -247,6 +247,10 @@ final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
       finish?()
       return true
     }
+    if item.role == Heading.title, commandSelector == #selector(NSResponder.insertNewline(_:)) {
+      finish?()
+      return true
+    }
     let range = view.selectedRange()
     let body = view.string as NSString
     let para = body.paragraphRange(for: range)
@@ -322,7 +326,7 @@ final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
     let text = view.attributedString()
     try t.setStyled(text)
     t.textWidth = width
-    t.box.size = Item.textSize(text, width)
+    t.box.size = t.role == Heading.title ? t.titleSize(text) : Item.textSize(text, width)
     t.pin(origin)
     return t
   }

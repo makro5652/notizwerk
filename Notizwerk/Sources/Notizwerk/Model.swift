@@ -88,7 +88,7 @@ enum Tool: String, Codable, CaseIterable {
   }
 }
 struct Ink: Codable, Equatable {
-  var color = "194B98", end = "00A991", gradient = false, width = 2.5, smooth = 25.0, enabled = true
+  var color = "000000", end = "00A991", gradient = false, width = 2.5, smooth = 25.0, enabled = true
   var tip: BrushTip?
   var opacity: Double?, spacing: Double?, texture: Double?, taper: Double?
   var nib: String?, presetTool: Tool?, pressure: Bool?
@@ -117,6 +117,7 @@ struct Item: Identifiable, Codable, Equatable {
   var formula: Bool?
   var textWidth: Double?, marks: [Int: [Item]]?, pdfCount: Int?, rich: Data?, cells: CellGrid?
   var group: UUID?
+  var role: String?  // Title or date in the heading of a page.
   var crop: CGRect?  // Shown part of a picture in unit coordinates. The file stays whole.
   var angle: Double?, sx: Double?, sy: Double?, layer: String?, second: Double?,
     recordingID: String?
@@ -329,6 +330,10 @@ final class Board: ObservableObject {
   @Published var blackout = false
   @Published var projector: NSWindow?
   var copied = [Item](), copyToken: String?
+  @Published var headings = UserDefaults.standard.object(forKey: Heading.key) as? Bool ?? true {
+    didSet { UserDefaults.standard.set(headings, forKey: Heading.key) }
+  }
+  var beforeTitle: (tool: Tool, ribbon: String)?  // Drawing goes on after the title.
   @Published var autoShapes = UserDefaults.standard.bool(forKey: "FormenErkennen") {
     didSet { UserDefaults.standard.set(autoShapes, forKey: "FormenErkennen") }
   }
@@ -535,6 +540,9 @@ final class Board: ObservableObject {
     s.node = landing(node ?? chosen ?? page.node)
     for n in outline.chain(s.node) { collapsed.remove(n.tag) }
     add(s)
+    #if os(macOS)
+      if canvas != nil { editTitle() }
+    #endif
   }
   // Paper, grid and color of the current page.
   func like(_ sheet: Sheet, _ paper: Paper? = nil) -> Sheet {
@@ -542,7 +550,7 @@ final class Board: ObservableObject {
     s.paper = paper ?? page.paper
     s.grid = page.grid
     s.tint = page.tint
-    return s
+    return headed(s)
   }
   func removePage() {
     guard lib.pages.count > 1 else { return }
@@ -579,7 +587,7 @@ final class Board: ObservableObject {
         $0.union($1.bounds)
       }
     }
-    if b.isNull {
+    if b.isNull || (page.paper == .free && page.onlyHeading) {
       scale = 1
       offset = CGPoint(x: 50, y: 50)
       return
@@ -654,7 +662,7 @@ final class Board: ObservableObject {
       formula(old)
       return
     }
-    var t = old ?? Item(kind: .text, box: CGRect(origin: p, size: .zero), ink: ink)
+    var t = old ?? Item(kind: .text, box: CGRect(origin: p, size: .zero))
     if old == nil {
       t.value = prefix
       t.ink.width = fontSize

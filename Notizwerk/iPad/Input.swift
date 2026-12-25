@@ -136,7 +136,10 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
     canvas.mouseDown(with: event(t, at: origin))
   }
   private func drop(_ touches: Set<UITouch>) {
-    if let t = pan, touches.contains(t) { pan = nil }
+    if let t = pan, touches.contains(t) {
+      pan = nil
+      if t.phase == .ended, t.tapCount == 1 { m.tapTitle(canvas.world(t.location(in: canvas))) }
+    }
     if fingers.contains(where: touches.contains) {
       // Remaining fingers of a zoom must not start to draw.
       fingers = fingers.filter { !touches.contains($0) }

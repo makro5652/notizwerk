@@ -293,6 +293,12 @@ import SwiftUI
     }
     redesign("Aqua Modern", false)
     window.setContentSize(NSSize(width: 1280, height: 860))
+    m.newPage(.portrait)
+    try await shot("Seitenkopf-Schreiben")
+    m.finishInline()
+    try await shot("Seitenkopf-leer")
+    m.renamePage("Säuren und Basen im Alltag")
+    try await shot("Seitenkopf")
     m.add(Sheet(book: "Chemie", name: "Textblöcke", paper: .portrait, grid: .squares))
     m.showSide = false
     m.tool = .text

@@ -271,12 +271,16 @@ extension Board {
   func renamePage(_ title: String) {
     let id = page.id
     if let c = page.course, !(c.original && c.tag.staff) {
-      if c.tag.writable && !c.tag.fixed { course("renameNode", id, ["title": title]) }
+      if c.tag.writable && !c.tag.fixed {
+        if page.titleItem.map({ $0.value != title }) == true { edit { $0.setTitle(title) } }
+        course("renameNode", id, ["title": title])
+      }
       return
     }
     rearrange {
       guard let i = $0.pages.firstIndex(where: { $0.id == id }) else { return }
       $0.pages[i].name = title
+      $0.pages[i].setTitle(title)
       $0.relabel(id, title)
     }
   }

@@ -117,7 +117,7 @@ extension Board {
     } else if let text = pb.string(forType: .string), let id = NodeLink.target(text) {
       insertLink(id)
     } else if let text = pb.string(forType: .string) {
-      var item = Item(kind: .text, box: CGRect(origin: middle, size: .zero), ink: ink, value: text)
+      var item = Item(kind: .text, box: CGRect(origin: middle, size: .zero), value: text)
       item.ink.width = fontSize
       item.box.size = (text as NSString).size(withAttributes: [
         .font: NSFont.systemFont(ofSize: fontSize)

@@ -1,4 +1,4 @@
-# Notizwerk 0.19 · Mac-Unterrichtspilot
+# Notizwerk 0.19.1 · Mac-Unterrichtspilot
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
 
@@ -119,6 +119,8 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 **Unterricht** · Seitenvorschau und Favoriten erleichtern den Wechsel. Notizwerk merkt sich beim Speichern auch Tabs, Ausschnitt und Zoom. Mehrfachauswahl mit ⌘G gruppieren, mit ⇧⌘G lösen. Das Menü Chemie fügt unter anderem Benzolringe und Gleichgewichtspfeile ein. Unter Export zeigt die PDF-Vorschau die Druckblätter der aktuellen Seite. Im Präsentationsbetrieb blendet „Abdunkeln“ den Inhalt im separaten Klassenfenster aus. Der Fokusmodus behält eine kompakte Werkzeugleiste.
 
 ## Direkt im Dokument arbeiten
+
+**Seitenüberschrift.** Neue Seiten beginnen mit einem Titel und dem heutigen Datum. Auf dem Mac steht der Cursor gleich im Titel, Return beendet ihn. Auf dem iPad den Titel mit dem Finger antippen. Die Seite heißt danach wie ihr Titel, bis dahin wie das Datum. Umbenennen in der Seitenspalte ändert auch den Titel. Abschalten: Ansicht → Papier (klassisch) oder im Menü Ansicht (Kompakt) „Überschrift mit Datum auf neuen Seiten“.
 
 **Text.** Unter Zeichnen das Textwerkzeug wählen, auf die Seite klicken oder tippen und schreiben. Jeder Text ist ein Block. Mit dem Textwerkzeug beginnt der nächste Klick an freier Stelle gleich den nächsten Block, Esc oder „Fertig“ beendet das Schreiben. Leere Blöcke verschwinden. Änderungen werden bereits beim Tippen gesichert.
 

@@ -54,7 +54,7 @@ extension Item {
   }
 }
 struct CellStyle: Codable, Equatable {
-  var face = "System", size = 14.0, fg = "163449", bg = "FFFFFF", bold = false, italic = false,
+  var face = "System", size = 14.0, fg = "000000", bg = "FFFFFF", bold = false, italic = false,
     underline = false, align = 0
   var attrs: [NSAttributedString.Key: Any] {
     var font = NSFont(name: face, size: size) ?? .systemFont(ofSize: size)

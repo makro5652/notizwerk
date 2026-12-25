@@ -242,8 +242,8 @@ struct PenPreset {
       pressure: pressure)
   }
   static let defaults = [
-    PenPreset("Füller", "pencil.tip", .pen, "194B98", 2.5, 35, true, "fountain"),
-    PenPreset("Kugelschreiber", "pencil", .pen, "172532", 1.4, 18, false, "ball"),
+    PenPreset("Füller", "pencil.tip", .pen, "000000", 2.5, 35, true, "fountain"),
+    PenPreset("Kugelschreiber", "pencil", .pen, "000000", 1.4, 18, false, "ball"),
     PenPreset("Bleistift", "pencil.line", .pen, "515968", 1.7, 8, true, "pencil"),
     PenPreset("Pinsel", "paintbrush.pointed", .pen, "00877A", 5.2, 52, true, "brush"),
     PenPreset("Korrekturstift", "pencil.and.outline", .pen, "D33548", 2.2, 26, false, "ball"),

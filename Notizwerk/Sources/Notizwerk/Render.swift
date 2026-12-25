@@ -162,6 +162,10 @@ final class Paint {
       if t.formula == true, let layout = try? FormulaParser.layout(t.value, size: t.ink.width) {
         layout.paint(b.origin, col)
       } else {
+        if t.role == Heading.title {
+          c.setFillColor(NSColor(hex: "BFC6D0").cgColor)
+          c.fill(CGRect(x: b.minX, y: b.maxY + 2, width: b.width, height: 1))
+        }
         // The sheet is light in every appearance, also the colour of its links.
         inLight {
           if let w = t.textWidth {

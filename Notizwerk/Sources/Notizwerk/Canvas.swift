@@ -197,6 +197,13 @@ final class Canvas: NSView {
     let s = m.page
     let view = viewport
     if !forClass { frames.forEach { $0.draw(c) } }
+    if !forClass, !m.readOnly, var ghost = s.titleItem, ghost.value.isEmpty, ghost.id != m.editingID, s.visible(ghost) {
+      ghost.value = "Titel"
+      ghost.rich = nil
+      ghost.role = nil
+      ghost.ink.color = "A3ABB6"
+      paint.draw(ghost)
+    }
     if !forClass, let crop = m.cropping {
       paintCrop(c, crop.item, crop.unit)
     } else if !forClass, m.tool == .select, !m.selection.isEmpty {
@@ -440,7 +447,7 @@ final class Canvas: NSView {
           m.table(t, point: p)
           return
         }
-        if e.clickCount == 2 && t.kind == .text {
+        if t.kind == .text && (e.clickCount == 2 || t.role == Heading.title && t.value.isEmpty) {
           m.write(at: p, old: t)
           if t.formula != true { m.wordCaret(at: p, item: t, word: true) }
           return

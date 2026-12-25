@@ -97,6 +97,11 @@ extension Board {
       offset = v.1
     }
     ink = state.ink
+    // Once: the former standard blue becomes the new standard black.
+    if !UserDefaults.standard.bool(forKey: "NWSchwarz") {
+      UserDefaults.standard.set(true, forKey: "NWSchwarz")
+      if ink.color == "194B98" { ink.color = Ink().color }
+    }
     pressure = ink.pressure ?? true
     if let preset = ink.presetTool { tool = preset }
     collapsed = state.collapsed

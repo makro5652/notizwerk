@@ -217,7 +217,7 @@ extension Desk {
       Button("Aufgaben") { m.write(at: m.middle, prefix: "☐ ") }
     }
     tile("bolt", "Schnellnotiz") {
-      m.add(Sheet(book: "Schnellnotizen", name: Date.now.formatted()))
+      m.add(m.headed(Sheet(book: "Schnellnotizen", name: Date.now.formatted())))
       m.tool = .text
     }
     tile("star", "Favorit") { m.edit { $0.star = !($0.star ?? false) } }
@@ -277,6 +277,8 @@ extension Desk {
       }
     }
     Menu("Papier") {
+      Toggle("Überschrift mit Datum auf neuen Seiten", isOn: $m.headings)
+      Divider()
       ForEach(Grid.allCases, id: \.self) { g in Button(g.rawValue) { m.edit { $0.grid = g } } }
       Divider()
       ForEach(Paper.allCases, id: \.self) { p in

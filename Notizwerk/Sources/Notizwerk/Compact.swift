@@ -463,7 +463,7 @@ extension Desk {
         Label("Sticker", systemImage: "face.smiling")
       }
       menuRow("Schnellnotiz", "bolt") {
-        m.add(Sheet(book: "Schnellnotizen", name: Date.now.formatted()))
+        m.add(m.headed(Sheet(book: "Schnellnotizen", name: Date.now.formatted())))
         m.tool = .text
       }
       Divider()
@@ -646,6 +646,8 @@ extension Desk {
       Divider()
       if !m.privacy {
         Toggle("Einrasten", isOn: $m.snap)
+        Toggle("Überschrift mit Datum auf neuen Seiten", isOn: $m.headings)
+          .fixedSize(horizontal: false, vertical: true)
         Toggle("Seitenspalte anheften", isOn: $sidePinned)
       }
       #if !os(macOS)

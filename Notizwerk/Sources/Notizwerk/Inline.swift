@@ -202,7 +202,8 @@ extension Board {
     guard editingInline, !dismissing else { return }
     dismissing = true
     let id = editingID
-    let empty = writing?.view.string.allSatisfy { $0.isWhitespace } == true
+    let title = writing?.item.role == Heading.title
+    let empty = !title && writing?.view.string.allSatisfy { $0.isWhitespace } == true
     writing?.changed = nil
     spreadsheet?.changed = nil
     if let canvas { canvas.window?.makeFirstResponder(canvas) }
@@ -214,10 +215,16 @@ extension Board {
       page.items.removeAll { $0.id == id }
       changed()
     }
-    if tool == .select, let id, page.items.contains(where: { $0.id == id }) { selection = [id] }
+    let back = beforeTitle
+    beforeTitle = nil
+    if let back, tool == .select {
+      tool = back.tool
+      ribbon = back.ribbon
+    } else if tool == .select, let id, page.items.contains(where: { $0.id == id }) { selection = [id] }
     updateTextBar()
     inlineCheckpoint = false
     dismissing = false
+    if title { nameFromTitle() }
     canvas?.needsDisplay = true
   }
 }

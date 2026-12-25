@@ -138,8 +138,8 @@ import AppleArchive
     try other.merge(staged.folder, missing: staged.missing)
     other.save()
     check(other.lib.pages.count == before.pages.count + 1, "hinzugefügt")
-    let copied = other.lib.pages.flatMap(\.items).map { contents(other.assets)[$0.asset]! }
-    check(copied == before.pages.flatMap(\.items).map { media[$0.asset]! }, "Medien der Kopie")
+    let copied = other.lib.pages.flatMap(\.items).filter { !$0.asset.isEmpty }.map { contents(other.assets)[$0.asset]! }
+    check(copied == before.pages.flatMap(\.items).filter { !$0.asset.isEmpty }.map { media[$0.asset]! }, "Medien der Kopie")
     print("Hinzufügen OK")
 
     // Change, then replace.

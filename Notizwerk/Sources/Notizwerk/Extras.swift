@@ -21,7 +21,7 @@ extension Item {
 }
 extension Board {
   func textItem(_ str: String, _ size: CGFloat = 18) {
-    var t = Item(kind: .text, ink: ink, value: str)
+    var t = Item(kind: .text, value: str)
     t.ink.width = size
     let s = (str as NSString).size(withAttributes: t.attributes)
     t.box = CGRect(
@@ -216,6 +216,7 @@ extension Board {
   func newItem(_ original: Item) -> Item {
     var t = original
     t.layer = layer
+    t.role = nil
     if recording, let rec = recorder {
       t.recordingID = rec.url.lastPathComponent
       t.second = rec.currentTime

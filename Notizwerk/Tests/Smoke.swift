@@ -373,6 +373,47 @@ import PDFKit
     precondition(m.page.items.isEmpty && m.lib.pages[0].items.count == written.count + 2)
     print("Handschrift in Text: Ersetzen, Daneben, Rückgängig und Schutz OK")
   }
+  // Title and date of new pages. The title names the page and the other way round.
+  static func heading(_ tmp: URL) throws {
+    precondition(Ink().color == "000000" && PenPreset.defaults[0].ink.color == "000000")
+    let m = Board(root: tmp.appendingPathComponent("kopf"))
+    m.headings = true
+    m.tool = .pen
+    let book = m.newNode(.book, "Chemie", in: nil)!
+    for paper in [Paper.portrait, .free] {
+      m.newPage(paper, in: book)
+      let date = Heading.text(.now)
+      precondition(m.page.items.map(\.role) == [Heading.title, Heading.date] && m.page.items[1].value == date)
+      precondition(m.page.name == date && m.page.onlyHeading)
+      m.fit()
+      // Drawing goes on after typing the title.
+      m.editTitle()
+      precondition(m.writing != nil)
+      m.finishInline()
+      precondition(m.tool == .pen && m.page.items.count == 2 && m.page.name == date, "leerer Titel bleibt")
+      m.editTitle()
+      m.writing!.view.insertText("Säuren und Basen", replacementRange: NSRange(location: 0, length: 0))
+      precondition(m.writing!.textView(m.writing!.view, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+      precondition(m.writing == nil && m.tool == .pen && m.selection.isEmpty)
+      precondition(m.page.name == "Säuren und Basen" && m.page.titleItem!.box.width == m.page.titleItem!.textWidth!)
+      precondition(m.page.items[1].box.minY >= m.page.titleItem!.box.maxY)
+      m.undo()
+      precondition(m.page.name == date && m.page.titleItem!.value.isEmpty, "Rückgängig nimmt Titel und Namen zurück")
+      m.undo(true)
+      m.renamePage(String(repeating: "Neutralisation im Alltag ", count: 5))
+      precondition(m.page.titleItem!.value == m.page.name && m.page.items[1].box.minY >= m.page.titleItem!.box.maxY)
+      m.write(at: CGPoint(x: 60, y: 300))
+      m.writing!.view.insertText("Text", replacementRange: NSRange(location: 0, length: 0))
+      m.finishInline()
+      precondition(m.page.items.last!.role == nil && m.page.items.last!.ink.color == "000000" && m.page.name.hasPrefix("Neutral"))
+      m.tool = .pen
+    }
+    m.headings = false
+    m.newPage(in: book)
+    precondition(m.page.items.isEmpty && m.page.name == "Neue Seite")
+    UserDefaults.standard.removeObject(forKey: Heading.key)
+    print("Seitenüberschrift: Titel, Datum, Seitenname, Rückgängig und Abschalten OK")
+  }
   // What is read aloud, without speaking anything.
   static func speech(_ tmp: URL) throws {
     let m = Board(root: tmp.appendingPathComponent("vorlesen"))
@@ -563,6 +604,7 @@ import PDFKit
       "16 Pinsel, Shift, Winkel, Teilradierer, Spiegelungen, Füllung, Verformen, Zoom, Speichern und PDF OK"
     )
     try eraserKeepsAppearance(tmp)
+    try heading(tmp)
     try speech(tmp)
     try writerMatchesEncoder()
     try crop(tmp)
