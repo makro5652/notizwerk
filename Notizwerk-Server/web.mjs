@@ -1,7 +1,7 @@
 // Private notebooks in the browser: after signing in, or with the password of one notebook.
 // Only finished pictures (PDF) of pages leave the server here, never the raw content.
 import { randomBytes } from "node:crypto";
-import { bad, now, requireValue, str } from "./checks.mjs";
+import { bad, limiter, now, requireValue, str, visitor } from "./checks.mjs";
 
 const isID = (x) => typeof x === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x);
 const isLink = (x) => typeof x === "string" && /^[0-9a-f]{32}$/.test(x);
@@ -144,22 +144,12 @@ export function web({ db, get, all, run, atomic, hash, valid, guarded, digest, c
   });
 
   // Successful visits do not count, so a whole class can come in behind one address.
-  const tries = new Map();
+  const count = limiter();
   let dummy;
-  function count(key, most) {
-    const stamp = now();
-    if (tries.size > 5000) for (const [k, v] of tries) if (v.end <= stamp) tries.delete(k);
-    let v = tries.get(key);
-    if (!(v?.end > stamp)) tries.set(key, (v = { end: stamp + 300, count: 0 }));
-    if (v.count >= most || tries.size > 10000) bad("Zu viele Versuche. Später erneut versuchen.", 429);
-    v.count++;
-    return () => v.count--;
-  }
   const open = {
     async guestLogin(a, req, res) {
       requireValue(isLink(a.link), "Adresse oder Passwort stimmt nicht.", 401);
-      const from = req.headers["x-forwarded-for"]?.split(",").pop().trim() || req.socket.remoteAddress;
-      const back = [count(a.link + from, 40), count(a.link, 400)];
+      const back = [count(a.link + visitor(req), 40), count(a.link, 400)];
       const w = shared(a.link);
       dummy ??= await hash(randomBytes(24).toString("hex"));
       const ok = await guarded(() => valid(a.password, w ? w.pass : dummy, 8));

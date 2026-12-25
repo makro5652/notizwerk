@@ -719,3 +719,16 @@ extension School {
     }
   }
 }
+
+extension School {
+  // Without a search the list shows who is in the course.
+  nonisolated static func find(_ all: [JSON], _ members: Set<String>, _ search: String, _ grade: String) -> [JSON] {
+    let words = search.split(whereSeparator: \.isWhitespace)
+    if words.isEmpty && grade.isEmpty { return all.filter { members.contains($0.text("id")) } }
+    return all.filter { u in
+      let text = "\(u.text("name")) \(u.text("login")) \(u.text("class"))"
+      return (grade.isEmpty || u.text("class") == grade)
+        && words.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+  }
+}

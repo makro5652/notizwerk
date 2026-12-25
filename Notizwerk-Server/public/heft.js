@@ -1,4 +1,5 @@
 // Shows one private notebook. Address: /heft#LINK with a password, /heft#mein/ID after signing in.
+// /code#CODE shows a part of a course to everybody who knows its code.
 const $ = (s) => document.querySelector(s),
   main = $("main");
 const el = (tag, props = {}, ...children) => {
@@ -16,7 +17,8 @@ try {
   root.theme = kind === "revu" ? "dark" : localStorage.getItem("nwTheme") || "light";
 } catch {}
 
-let link, mine, book, sorted, cur, doc, zoom = 1, turn = 0;
+const coded = location.pathname === "/code";
+let link, mine, book, sorted, cur, doc, code, end, zoom = 1, turn = 0;
 const headers = { "X-Notizwerk": "1" };
 async function api(op, data) {
   const r = await fetch("/api", {
@@ -30,10 +32,13 @@ async function api(op, data) {
 }
 function ask() {
   document.title = "Notizwerk";
+  book = null;
+  $("nav").replaceChildren();
   const input = el("input", {
-    type: "password", name: "password", required: true, minLength: 8, maxLength: 256, autocomplete: "off",
+    type: coded ? "text" : "password", name: "password", required: true, minLength: 8, maxLength: 256, autocomplete: "off",
+    ...(coded ? { autocapitalize: "characters", spellcheck: false } : {}),
   });
-  input.setAttribute("aria-label", "Passwort des Notizbuchs");
+  input.setAttribute("aria-label", coded ? "Code" : "Passwort des Notizbuchs");
   const form = el("form", {}, input, el("button", { type: "submit", textContent: "Öffnen" }));
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -41,7 +46,8 @@ function ask() {
     const button = form.querySelector("button");
     button.disabled = true;
     try {
-      show(await api("guestLogin", { link, password: input.value }));
+      if (coded) await enter(input.value);
+      else show(await api("guestLogin", { link, password: input.value }));
     } catch (e) {
       msg(e.message);
       input.select();
@@ -50,13 +56,36 @@ function ask() {
     }
   };
   main.replaceChildren(
-    el("article", { className: "login" }, el("h1", { textContent: "Notizbuch öffnen" }),
-      el("p", { textContent: "Gib das Passwort ein, das du zu dieser Adresse bekommen hast." }), form),
+    el("article", { className: "login" }, el("h1", { textContent: coded ? "Mit Code ansehen" : "Notizbuch öffnen" }),
+      el("p", { textContent: coded ? "Gib den Code ein, den du bekommen hast. Ein Konto brauchst du nicht." : "Gib das Passwort ein, das du zu dieser Adresse bekommen hast." }), form),
   );
   input.focus();
 }
+async function enter(value) {
+  const data = await api("openCode", { code: value });
+  code = value;
+  history.replaceState(null, "", "#" + encodeURIComponent(value.replace(/[\s-]/g, "").toUpperCase()));
+  show(data);
+  // The page closes by itself when the code runs out or is ended.
+  clearInterval(end);
+  end = setInterval(() => api("openCode", { code }).catch((e) => e.status === 401 && start()), 20000);
+}
 async function start() {
   msg();
+  clearInterval(end);
+  if (coded) {
+    let value = "";
+    try {
+      value = decodeURIComponent(location.hash.slice(1));
+    } catch {}
+    if (!value) return ask();
+    try {
+      return await enter(value);
+    } catch (e) {
+      ask();
+      return msg(e.message);
+    }
+  }
   const hash = location.hash.slice(1);
   mine = hash.startsWith("mein/") ? hash.slice(5) : null;
   link = mine ? null : hash;
@@ -113,16 +142,44 @@ function show(data) {
   const bar = el("div", { className: "tools" },
     tool("Vorige Seite", "‹", () => step(-1)), tool("Nächste Seite", "›", () => step(1)),
     tool("Kleiner", "−", () => size(1 / 1.25)), tool("Größer", "+", () => size(1.25)),
-    tool("Seite als PDF speichern", "PDF", save));
+    ...(coded ? [] : [tool("Seite als PDF speichern", "PDF", save)]));
   const small = matchMedia("(max-width: 800px)").matches;
   main.replaceChildren(
     el("div", { className: "grid" },
-      el("aside", {}, el("details", { className: "sidebar", open: !small }, el("summary", { textContent: "Inhalt" })), el("div", {}, search, list)),
-      el("section", { id: "view" }, el("p", { className: "eyebrow", textContent: book.title }), el("h1"), bar, el("div", { className: "sheets" }))),
+      el("aside", { hidden: sorted.length === 1 && !book.nodes.length }, el("details", { className: "sidebar", open: !small }, el("summary", { textContent: "Inhalt" })), el("div", {}, search, list)),
+      el("section", { id: "view" }, el("p", { className: "eyebrow", textContent: book.title + (coded ? until(book.left) : "") }), el("h1"), bar, el("div", { className: "sheets" }))),
   );
   $("nav").replaceChildren(...(mine ? [el("a", { href: "/", textContent: "Zur Übersicht" })] : []));
   if (sorted.length) go(sorted[0], false);
   else $("#view h1").textContent = "Noch keine Seiten. Sie erscheinen, sobald die App sie übertragen hat.";
+}
+const until = (left) =>
+  " · sichtbar bis " + new Date(Date.now() + left * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+// Pages of a course are pictures with an optional task above them.
+async function pictures(page, own) {
+  const { pages, links } = await api("codePage", { code, id: page.id });
+  if (own !== turn) return;
+  $(".sheets").replaceChildren(
+    ...pages.flatMap((p, i) => {
+      const sheet = el("div", { className: "sheet" });
+      sheet.style.aspectRatio = p.landscape ? "1.4143" : "0.707";
+      if (p.image) sheet.append(el("img", { src: p.image, alt: `${page.title}, Blatt ${i + 1} von ${pages.length}` }));
+      for (const l of links.filter((l) => l.page === i)) {
+        const target = sorted.find((x) => x.id === l.target);
+        const a = el("a", { href: "#", title: target.title, onclick: (e) => (e.preventDefault(), go(target)) });
+        a.setAttribute("aria-label", target.title);
+        Object.assign(a.style, { left: l.x * 100 + "%", top: l.y * 100 + "%", width: l.w * 100 + "%", height: l.h * 100 + "%" });
+        sheet.append(a);
+      }
+      return [...(p.body ? [el("p", { className: "body", textContent: p.body })] : []), ...(p.image || !p.body ? [sheet] : [])];
+    }),
+  );
+  widen();
+  $(".sheets").dataset.ready = page.id;
+}
+function widen() {
+  const box = $(".sheets");
+  for (const s of box.querySelectorAll(".sheet")) s.style.width = Math.min(box.clientWidth, 1000) * zoom + "px";
 }
 const step = (by) => {
   const next = sorted[sorted.indexOf(cur) + by];
@@ -142,6 +199,7 @@ async function go(page, close = true) {
   const box = $(".sheets");
   box.replaceChildren(el("p", { textContent: "Lade Seite …" }));
   try {
+    if (coded) return await pictures(page, own);
     const q = new URLSearchParams({ page: page.id, ...(mine ? { book: mine } : { link }) });
     const [pdf, r] = await Promise.all([import("/pdf.mjs"), fetch("/view?" + q, { headers })]);
     if (!r.ok) {
@@ -158,13 +216,15 @@ async function go(page, close = true) {
     await draw();
   } catch (e) {
     if (own !== turn) return;
+    if (coded && e.status === 401) return start();
     box.replaceChildren();
     msg(e.message);
   }
 }
 async function size(by) {
   zoom = Math.min(4, Math.max(0.5, zoom * by));
-  if (doc) await draw();
+  if (coded) widen();
+  else if (doc) await draw();
 }
 let drawing = 0;
 async function draw() {

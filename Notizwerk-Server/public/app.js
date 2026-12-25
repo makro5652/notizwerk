@@ -142,7 +142,7 @@ function filterList(root, label) {
 }
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-    const input = $(".filter input") || $("aside input");
+    const input = [...document.querySelectorAll(".filter input")].find((x) => !x.closest("details:not([open])")) || $("aside input");
     if (input) {
       e.preventDefault();
       input.focus();
@@ -218,6 +218,7 @@ function login() {
  <label>Passwort<span>${ico("key")}<input name="password" type="password" autocomplete="current-password" placeholder="Dein Passwort" required minlength="12" maxlength="256"><button type="button" id="reveal" aria-label="Passwort anzeigen">${ico("eye")}</button></span></label>
  <button type="submit">Anmelden ${ico("next")}</button>
  </form>
+ <p><a href="/code">Mit einem Code ansehen, ohne Konto</a></p>
  <details><summary>Hilfe bei der Anmeldung</summary>Deine Schule vergibt die Zugangsdaten. Falls du dein Passwort vergessen hast, kann die Administration es zurücksetzen.</details>
  </article></div>`;
   $("#reveal").onclick = (e) => {
@@ -254,7 +255,7 @@ async function start(v) {
     (user.reset
       ? ""
       : btn("Kurse", "home") +
-        (user.role === "admin" ? btn("Nutzer", "users") : "") +
+        (staff ? btn("Nutzer", "users") : "") +
         btn("Passwort", "password")) +
     btn("Abmelden", "logout");
   if (user.reset) return password();
@@ -275,25 +276,168 @@ async function follow() {
 async function accounts() {
   document.body.dataset.page = "users";
   users = (await api("users")).users;
+  const admin = user.role === "admin";
   main.innerHTML =
-    "<h1>Nutzerverwaltung</h1><article>" +
-    form(
-      "createUser",
-      field("name", "Anzeigename") +
-        field("login", "Benutzername") +
-        '<select name="role"><option value="student">Schüler/in</option><option value="teacher">Lehrkraft</option></select>' +
-        field("password", "Startpasswort (12+)", "password"),
-      "Konto anlegen",
-    ) +
-    "</article><article>" +
-    users
-      .map(
-        (u) =>
-          `<div class="row line"><div class="grow"><strong>${esc(u.name)}</strong> · ${esc(u.login)}<br><small>${roles[u.role]} ${u.disabled ? "· gesperrt" : u.reset ? "· Startpasswort aktiv" : ""}</small></div>${u.role === "admin" ? "" : btn(u.disabled ? "Aktivieren" : "Sperren", "disable", u.id) + btn("Passwort zurücksetzen", "reset", u.id)}</div>`,
-      )
-      .join("") +
-    '<div id="reset"></div></article>';
-  filterList(main.querySelector("article:last-child"), "Personen suchen");
+    `<h1>${admin ? "Nutzerverwaltung" : "Schülerkonten"}</h1><article>${picker()}<div id="reset"></div></article>` +
+    (admin
+      ? "<article><h2>Einzelnes Konto mit eigenem Benutzernamen</h2>" +
+        form(
+          "createUser",
+          field("name", "Anzeigename") +
+            field("login", "Benutzername") +
+            '<select name="role" aria-label="Rolle"><option value="teacher">Lehrkraft</option><option value="student">Schüler/in</option></select>' +
+            field("password", "Startpasswort (12+)", "password"),
+          "Konto anlegen",
+        ) + "</article>"
+      : "");
+  drawHits();
+}
+// Finds people by name, login and class. Used for the accounts and for the members of a course.
+const seek = { text: "", cls: "" };
+const plain = (t) => t.toLocaleLowerCase("de").normalize("NFD").replace(/\p{M}/gu, "");
+const inCourse = () => document.body.dataset.page === "home";
+const isMember = (u) => course.members.some((m) => m.id === u.id);
+function picker() {
+  const classes = [...new Set(users.map((u) => u.class).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "de", { numeric: true }));
+  if (!classes.includes(seek.cls)) seek.cls = "";
+  return `<div class="row"><div class="filter grow">${ico("search")}<input type="search" id="seek" autocomplete="off" aria-label="Name, Benutzername oder Klasse suchen" placeholder="Name, Benutzername oder Klasse suchen" value="${esc(seek.text)}"></div>
+    ${classes.length ? `<select id="seekClass" aria-label="Klasse"><option value="">Alle Klassen</option>${classes.map((c) => `<option ${c === seek.cls ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>` : ""}
+    ${btn("Neues Schülerkonto …", "newPupil")}${btn("Liste einfügen …", "importPupils")}</div><div id="hits" aria-live="polite"></div>`;
+}
+function matches() {
+  const words = plain(seek.text).split(/\s+/).filter(Boolean);
+  return users.filter((u) => {
+    if (inCourse() && (u.role === "admin" || u.id === course.course.owner)) return false;
+    // Without a search the course shows who is in it.
+    if (inCourse() && !words.length && !seek.cls) return isMember(u);
+    const t = plain(`${u.name} ${u.login} ${u.class}`);
+    return (!seek.cls || u.class === seek.cls) && words.every((w) => t.includes(w));
+  });
+}
+const missing = () => matches().filter((u) => u.role === "student" && !u.disabled && !isMember(u));
+function drawHits() {
+  const box = $("#hits");
+  if (!box) return;
+  const list = matches(), admin = user.role === "admin", most = 50;
+  const buttons = (u) => {
+    if (inCourse()) return isMember(u) ? btn("Entfernen", "member", u.id) : u.disabled ? "" : btn("Hinzufügen", "member", u.id, "primary");
+    if (!admin || u.role === "admin") return "";
+    return (u.role === "student" ? btn("Klasse …", "setClass", u.id) : "") +
+      btn(u.disabled ? "Aktivieren" : "Sperren", "disable", u.id) + btn("Passwort zurücksetzen", "reset", u.id);
+  };
+  const open = inCourse() && (seek.text.trim() || seek.cls) ? missing().length : 0;
+  box.innerHTML =
+    (open > 1 ? `<div class="row line"><span class="grow">${list.length} Treffer</span>${btn(`Alle ${open} hinzufügen`, "addAll", "", "primary")}</div>` : "") +
+    list.slice(0, most).map((u) =>
+      `<div class="row line"><span class="grow"><strong>${esc(u.name)}</strong>${u.class ? " · " + esc(u.class) : ""}<br><small>${esc(u.login)}${u.role === "student" ? "" : " · " + roles[u.role]}${u.disabled ? " · gesperrt" : u.reset ? " · Startpasswort aktiv" : ""}</small></span>${buttons(u)}</div>`).join("") +
+    (list.length > most ? `<p class="muted">${most} von ${list.length} angezeigt. Suche eingrenzen, um weitere zu sehen.</p>` : "") +
+    (list.length ? "" : `<p class="muted">${seek.text.trim() || seek.cls ? "Niemand gefunden." : inCourse() ? "Noch niemand im Kurs. Namen oder Klasse suchen." : "Noch keine Konten."}</p>`);
+}
+document.addEventListener("input", (e) => {
+  if (e.target.id === "seek") seek.text = e.target.value;
+  else if (e.target.id === "seekClass") seek.cls = e.target.value;
+  else return;
+  drawHits();
+});
+// Draws the current page again, ready for the next name.
+async function again() {
+  const kept = [...main.querySelectorAll("details[data-key][open]")].map((x) => x.dataset.key);
+  await (inCourse() ? home() : accounts());
+  for (const x of main.querySelectorAll("details[data-key]")) x.open = kept.includes(x.dataset.key);
+  $("#seek")?.focus();
+  $("#seek")?.select();
+}
+const classField = (value) =>
+  `<label>Klasse<input name="class" maxlength="20" autocomplete="off" value="${esc(value)}"></label>`;
+async function newPupil() {
+  const data = await ask(
+    "Neues Schülerkonto",
+    `<label>Vor- und Nachname<input name="name" required maxlength="150" autocomplete="off" value="${esc(matches().length ? "" : seek.text.trim())}"></label>${classField(seek.cls)}
+     <p class="muted">Benutzername und Startpasswort entstehen automatisch.${inCourse() ? " Das Konto kommt gleich in diesen Kurs." : ""}</p>`,
+    "Konto anlegen",
+  );
+  if (!data) return;
+  const args = { course: inCourse() ? cid : undefined, list: [{ name: data.get("name"), class: data.get("class") }] };
+  let [p] = (await api("createUsers", args)).list;
+  if (p.known) {
+    const more = await ask(
+      "Dieses Konto gibt es schon",
+      `<p>${esc(p.name)} · ${esc(p.class || "ohne Klasse")}${p.login ? " · " + esc(p.login) : ""}</p><p>${inCourse() && !p.unclear ? "Das vorhandene Konto ist jetzt im Kurs. " : ""}Ist eine andere Person mit gleichem Namen gemeint?</p>`,
+      "Weiteres Konto anlegen",
+    );
+    if (!more) return again();
+    [p] = (await api("createUsers", { ...args, again: true })).list;
+  }
+  seek.text = "";
+  await handOut([p]);
+  await again();
+}
+const layouts = [["nk", "Name · Klasse"], ["lfk", "Nachname · Vorname · Klasse"], ["flk", "Vorname · Nachname · Klasse"]];
+function readPupils(text, layout, cls) {
+  return text.split(/\r?\n/).map((l) => l.split(/[\t;]/).map((c) => c.trim().replace(/^"(.*)"$/, "$1").trim()))
+    .filter((c, i) => c.some(Boolean) && !(i === 0 && c.some((x) => /^(klasse|name|nachname)$/i.test(x))))
+    .map((c) => ({
+      name: layout === "nk" ? c[0] : (layout === "lfk" ? [c[1], c[0]] : [c[0], c[1]]).filter(Boolean).join(" "),
+      class: c[layout === "nk" ? 1 : 2] || cls,
+    }));
+}
+async function importPupils() {
+  const admin = user.role === "admin", target = inCourse() ? cid : undefined;
+  const data = await ask(
+    "Liste einfügen",
+    `<p class="muted">Zeilen aus Excel oder einer Textdatei einfügen, eine Person je Zeile.${target ? " Alle kommen gleich in diesen Kurs." : ""}</p>
+     <label>Spalten<select name="layout">${layouts.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></label>
+     <label>Liste<textarea name="text" required rows="8" placeholder="Anna Muster&#9;7b"></textarea></label>
+     <label>Klasse, falls die Spalte fehlt<input name="class" maxlength="20" autocomplete="off"></label>
+     ${admin ? box("move", "1", "Klasse vorhandener Konten auf den Stand der Liste bringen (Schuljahreswechsel)") : ""}`,
+  );
+  if (!data) return;
+  const list = readPupils(data.get("text"), data.get("layout"), data.get("class").trim());
+  const wrong = list.find((p) => !p.name || p.name.length > 150 || p.class.length > 20);
+  if (!list.length || wrong) throw Error(wrong ? `Zeile nicht lesbar: ${wrong.name || "ohne Name"} ${wrong.class}` : "Die Liste ist leer.");
+  const ok = await ask(
+    `${list.length} ${list.length === 1 ? "Person" : "Personen"} erkannt`,
+    `<p>Stimmen Name und Klasse?</p><ul>${list.slice(0, 5).map((p) => `<li><strong>${esc(p.name)}</strong> · ${esc(p.class || "ohne Klasse")}</li>`).join("")}</ul>${list.length > 5 ? `<p class="muted">und ${list.length - 5} weitere</p>` : ""}`,
+    "Anlegen",
+  );
+  if (!ok) return;
+  const done = [];
+  let error;
+  try {
+    for (let i = 0; i < list.length; i += 25) {
+      msg(`${i} von ${list.length} bearbeitet. Bitte das Fenster offen lassen.`);
+      done.push(...(await api("createUsers", { course: target, move: data.has("move"), list: list.slice(i, i + 25) })).list);
+    }
+    msg("");
+  } catch (e) {
+    error = `Nach ${done.length} von ${list.length} abgebrochen: ${e.message} Dieselbe Liste noch einmal einfügen, vorhandene Konten werden erkannt.`;
+  }
+  await handOut(done, error);
+  await again();
+}
+// First passwords are shown once, afterwards they can only be reset.
+async function handOut(list, error) {
+  const made = list.filter((p) => p.password), unclear = list.filter((p) => p.unclear), known = list.length - made.length - unclear.length;
+  const cell = (t) => '"' + String(t ?? "").replace(/^[=+@-]/, "'$&").replaceAll('"', '""') + '"';
+  const url = URL.createObjectURL(new Blob(
+    ["\ufeff" + [["Name", "Klasse", "Benutzername", "Startpasswort"], ...made.map((p) => [p.name, p.class, p.login, p.password])]
+      .map((r) => r.map(cell).join(";")).join("\r\n")],
+    { type: "text/csv" },
+  ));
+  await ask(
+    made.length === 1 ? "Konto angelegt" : `${made.length} Konten angelegt`,
+    (error ? `<p><strong>${esc(error)}</strong></p>` : "") +
+      (made.length
+        ? `<p>Startpasswörter erscheinen nur jetzt. Beim ersten Anmelden im Browser wählt jede Person ein eigenes.</p>
+          <div class="people"><table><tr><th>Name</th><th>Klasse</th><th>Benutzername</th><th>Startpasswort</th></tr>${made.map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.class)}</td><td>${esc(p.login)}</td><td><code>${esc(p.password)}</code></td></tr>`).join("")}</table></div>
+          <p><a href="${url}" download="Zugangsdaten.csv">Zugangsdaten für Excel speichern</a></p>`
+        : "") +
+      (known ? `<p>${known} schon vorhanden${inCourse() ? " und jetzt im Kurs" : ""}.</p>` : "") +
+      (unclear.length ? `<p>Nicht zugeordnet, weil es den Namen in anderer Klasse, mehrfach oder gesperrt gibt:</p><ul>${unclear.map((p) => `<li>${esc(p.name)} · vorhanden in ${esc(p.class)}</li>`).join("")}</ul>` : ""),
+    "Fertig",
+  );
+  URL.revokeObjectURL(url);
 }
 const kinds = { book: "Heft", folder: "Ordner", section: "Abschnitt", page: "Seite" };
 const areas = { library: "Inhaltsbibliothek", prep: "Vorbereitung" };
@@ -430,6 +574,7 @@ async function show() {
   const n = node(cur);
   if (n?.kind === "page") return openPage(await api("page", { id: n.id }));
   view.innerHTML = cur ? placeHTML() : await courseHTML();
+  drawHits();
   if (!cur) return;
   const list = view.querySelector(".contents");
   if (list) filterList(list, "In diesem Bereich suchen");
@@ -442,7 +587,7 @@ function actions(key) {
   const mine = shapes(key) && !n.fixed;
   return (
     btn("Link kopieren", "copy", key) +
-    (staff && n.area !== "student" ? btn("Verteilen …", "distribute", key, "primary") : "") +
+    (staff && n.area !== "student" ? btn("Verteilen …", "distribute", key, "primary") + btn(n.shown ? "Code aktiv …" : "Mit Code zeigen …", "code", key) : "") +
     (mine ? btn("Umbenennen", "rename", key) + btn("Verschieben …", "move", key) + btn("Löschen", "remove", key) : "")
   );
 }
@@ -472,7 +617,7 @@ function placeHTML() {
     (note ? `<p class="muted">${note}</p>` : "") + add +
     `<article class="contents">${
       list.map((k) =>
-        `<div class="row line">${line(k.kind)}<span class="grow"><strong>${esc(k.title)}</strong>${k.updated ? `<br><small>${new Date(k.updated * 1000).toLocaleString("de-DE")}</small>` : ""}</span>${k.state ? `<span class="tag ${k.state}">${states[k.state]}</span>` : ""}${k.correction ? '<span class="tag">Korrektur</span>' : ""}${btn("Öffnen", "go", k.id)}</div>`,
+        `<div class="row line">${line(k.kind)}<span class="grow"><strong>${esc(k.title)}</strong>${k.updated ? `<br><small>${new Date(k.updated * 1000).toLocaleString("de-DE")}</small>` : ""}</span>${k.state ? `<span class="tag ${k.state}">${states[k.state]}</span>` : ""}${k.correction ? '<span class="tag">Korrektur</span>' : ""}${k.shown ? '<span class="tag">Code aktiv</span>' : ""}${btn("Öffnen", "go", k.id)}</div>`,
       ).join("") || "Noch keine Inhalte."
     }</article>` + statusHTML(cur)
   );
@@ -500,16 +645,10 @@ async function courseHTML() {
     return head + recent(pages.filter((n) => n.owner), "Mein Heft", "Noch keine Seiten.") +
       recent(pages.filter((n) => !n.owner), "Neu in der Inhaltsbibliothek", "Noch keine Inhalte.");
   users = (await api("users")).users;
-  const roster = users
-    .filter((u) => u.role !== "admin" && u.id !== course.course.owner)
-    .map((u) => {
-      const yes = course.members.some((m) => m.id === u.id);
-      return `<div class="row line"><span class="grow">${esc(u.name)} · ${esc(u.login)} <small>${roles[u.role]}${u.disabled ? " · gesperrt" : ""}</small></span>${btn(yes ? "Entfernen" : "Hinzufügen", "member", u.id, yes ? "" : "primary")}</div>`;
-    }).join("");
   return (
     head +
     recent(pages.filter((n) => n.state === "submitted" && exists("book:" + n.owner)), "Zur Korrektur abgegeben", "Nichts abgegeben.") +
-    `<details data-key="klasse"><summary>Klasse · ${course.members.length} zugewiesen</summary>${roster || "Zuerst Nutzer in der Administration anlegen."}</details>
+    `<details data-key="klasse"><summary>Schülerinnen und Schüler · ${pupils().length}</summary>${picker()}</details>
     <details data-key="gruppen"><summary>Gruppen · ${course.groups.length}</summary><p class="muted">Lernende sehen Gruppen nicht.</p>${course.groups.map((g) => `<div class="row line"><span class="grow"><strong>${esc(g.title)}</strong><br><small>${esc(g.members.map(person).filter(Boolean).join(", ") || "ohne Mitglieder")}</small></span>${btn("Bearbeiten", "group", g.id)}${btn("Löschen", "ungroup", g.id)}</div>`).join("")}${btn("Neue Gruppe", "group", "", "primary")}</details>
     <details data-key="standard"><summary>Standardabschnitte im Schülerheft</summary><p class="muted">Jedes Schülerheft enthält diese Abschnitte, auch bei späterem Beitritt. Ein Name je Zeile.</p>${form("standards", `<textarea name="titles" aria-label="Standardabschnitte" required>${esc(course.standards.join("\n"))}</textarea>`, "Speichern")}</details>
     <details data-key="papierkorb"><summary>Kurspapierkorb · ${course.trash.length}</summary>${course.trash.map((n) => `<div class="row line"><span class="grow"><strong>${esc(n.title)}</strong> · ${kinds[n.kind]}<br><small>${esc(n.owner ? "Heft von " + (person(n.owner) || "ehemaligem Mitglied") : areas[n.area])} · gelöscht ${new Date(n.deleted * 1000).toLocaleDateString("de-DE")}</small></span>${btn("Zurückholen", "restore", n.id)}</div>`).join("") || "Leer."}</details>`
@@ -519,7 +658,7 @@ async function courseHTML() {
 function ask(title, body, label = "Weiter") {
   return new Promise((done) => {
     const d = document.createElement("dialog");
-    d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${body}<div class="row"><button value="" formnovalidate>Abbrechen</button><button value="ok" class="primary">${esc(label)}</button></div></form>`;
+    d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${body}<div class="row">${label === "Fertig" ? "" : `<button value="" formnovalidate>Abbrechen</button>`}<button value="ok" class="primary">${esc(label)}</button></div></form>`;
     // Enter must confirm, not press the first button.
     d.querySelector("form").onkeydown = (e) => {
       if (e.key === "Enter" && e.target.matches("input:not([type=checkbox])")) {
@@ -532,6 +671,17 @@ function ask(title, body, label = "Weiter") {
       d.remove();
       done(data);
     };
+    for (const people of d.querySelectorAll(".people:has(label:nth-of-type(9))")) {
+      const find = document.createElement("input");
+      Object.assign(find, { type: "search", placeholder: "Namen suchen" });
+      find.setAttribute("aria-label", "Namen suchen");
+      find.oninput = () => {
+        for (const l of people.querySelectorAll("label")) l.hidden = !plain(l.textContent).includes(plain(find.value.trim()));
+      };
+      // Enter in the search must not send the dialog.
+      find.onkeydown = (e) => e.key === "Enter" && (e.preventDefault(), e.stopPropagation());
+      people.before(find);
+    }
     document.body.append(d);
     d.showModal();
     d.querySelector("input,select,textarea")?.focus();
@@ -602,6 +752,41 @@ async function distribute(n) {
   const result = await api("distribute", args);
   await home();
   msg(result.count + " neue Kopien verteilt. Vorhandene Arbeiten sind unverändert.");
+}
+const spans = [[45, "45 Minuten"], [90, "90 Minuten"], [1440, "1 Tag"], [10080, "1 Woche"], [40320, "4 Wochen"]];
+async function showCode(n) {
+  const old = await api("code", { id: n.id });
+  const time = (s) => new Date(s * 1000).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
+  const local = new Date(Date.now() + 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  const wait = ask(
+    "„" + n.title + "“ mit Code zeigen",
+    (old.code
+      ? `<p class="code"><b>${esc(old.code)}</b><br><small>gilt bis ${time(old.expires)} · ${esc(location.host)}/code</small></p>${box("end", "1", "Code jetzt beenden")}`
+      : "") +
+      `<p class="muted">Wer den Code kennt, kann ${n.kind === "page" ? "diese Seite" : "alles hierin, auch später Ergänztes,"} ohne Konto ansehen.${n.area === "prep" ? " Für den Kurs bleibt es in der Vorbereitung unsichtbar." : ""}</p>
+      <label>Code (leer lassen für einen zufälligen)<input name="code" minlength="8" maxlength="50" autocomplete="off" value="${esc(old.code)}"></label>
+      <label>Gültig<select name="span">${spans.map(([m, t]) => `<option value="${m}">${t}</option>`).join("")}<option value="">Bis zu einem Zeitpunkt …</option></select></label>
+      <label hidden>Gültig bis<input type="datetime-local" name="until" value="${local}"></label>`,
+    old.code ? "Übernehmen" : "Code erstellen",
+  );
+  const pick = document.querySelector("dialog [name=span]");
+  pick.onchange = () => (document.querySelector("dialog [name=until]").closest("label").hidden = !!pick.value);
+  const data = await wait;
+  if (!data) return;
+  if (data.has("end")) {
+    await api("endCode", { id: n.id });
+    await home();
+    return msg("Der Code gilt nicht mehr.");
+  }
+  const minutes = Number(data.get("span"));
+  const expires = Math.floor((minutes ? Date.now() + minutes * 6e4 : new Date(data.get("until")).getTime()) / 1000);
+  const now = await api("setCode", { id: n.id, code: data.get("code") || undefined, expires });
+  await home();
+  await ask(
+    "Code für „" + n.title + "“",
+    `<p class="code"><b>${esc(now.code)}</b></p><p>Eingeben unter <b>${esc(location.host)}/code</b><br>Gilt bis ${time(now.expires)}.</p>`,
+    "Fertig",
+  );
 }
 async function editGroup(g) {
   const data = await ask(
@@ -1021,7 +1206,26 @@ document.onclick = (e) => {
       history.replaceState(null, "", "/");
       return login();
     }
-    if (a === "users") return accounts();
+    if (a === "users") {
+      Object.assign(seek, { text: "", cls: "" });
+      return accounts();
+    }
+    if (a === "newPupil") return newPupil();
+    if (a === "importPupils") return importPupils();
+    if (a === "addAll") {
+      const list = missing();
+      if (list.length > 40 && !confirm(`${list.length} Personen in den Kurs aufnehmen?`)) return;
+      for (let i = 0; i < list.length; i += 500)
+        await api("member", { course: cid, users: list.slice(i, i + 500).map((u) => u.id), add: true });
+      return again();
+    }
+    if (a === "setClass") {
+      const u = users.find((u) => u.id === id);
+      const data = await ask("Klasse von " + u.name, classField(u.class), "Speichern");
+      if (!data) return;
+      await api("setClass", { user: id, class: data.get("class") });
+      return again();
+    }
     if (a === "password") return password();
     if (a === "home") return home();
     if (a === "go") return go(id);
@@ -1045,6 +1249,7 @@ document.onclick = (e) => {
     const n = node(id);
     if (a === "move") return moveTo(n);
     if (a === "distribute") return distribute(n);
+    if (a === "code") return showCode(n);
     const kept = [...main.querySelectorAll("details[data-key][open]")].map((x) => x.dataset.key);
     if (a === "rename") {
       const data = await ask("Umbenennen", `<label>Name<input name="title" required maxlength="180" value="${esc(n.title)}"></label>`, "Speichern");
@@ -1062,8 +1267,10 @@ document.onclick = (e) => {
       if (!confirm("Gruppe löschen? Hefte und Arbeiten bleiben erhalten.")) return;
       await api("deleteGroup", { id });
     }
-    if (a === "member")
+    if (a === "member") {
       await api(a, { course: cid, user: id, add: !course.members.some((m) => m.id === id) });
+      return again();
+    }
     await home();
     for (const key of kept) main.querySelector(`[data-key="${key}"]`)?.setAttribute("open", "");
   });

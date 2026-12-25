@@ -76,3 +76,19 @@ export function workList(list, count) {
     })),
   }));
 }
+// Where a visitor without an account comes from. The proxy adds the last entry.
+export const visitor = (req) =>
+  req.headers["x-forwarded-for"]?.split(",").pop().trim() || req.socket.remoteAddress;
+// Attempts within five minutes. Returns how to take one back.
+export function limiter() {
+  const tries = new Map();
+  return (key, most) => {
+    const stamp = now();
+    if (tries.size > 5000) for (const [k, v] of tries) if (v.end <= stamp) tries.delete(k);
+    let v = tries.get(key);
+    if (!(v?.end > stamp)) tries.set(key, (v = { end: stamp + 300, count: 0 }));
+    if (v.count >= most || tries.size > 10000) bad("Zu viele Versuche. Später erneut versuchen.", 429);
+    v.count++;
+    return () => v.count--;
+  };
+}

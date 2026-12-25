@@ -1,4 +1,5 @@
 // Drives the real pages in a hidden Firefox. Skipped where Firefox is missing.
+import { DatabaseSync } from "node:sqlite";
 import { app } from "./server.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -77,7 +78,7 @@ test("Kursnotizbuch im Browser", { skip: !existsSync(firefox) }, async (t) => {
         if (!(await p.js("!!document.querySelector('dialog')"))) await p.idle();
         await p.js(find + ".click()");
         await new Promise((ok) => setTimeout(ok, 60));
-        if (!(await p.js("!!document.querySelector('dialog')"))) await p.idle();
+        await p.until("!document.body.hasAttribute('aria-busy') || !!document.querySelector('dialog')");
       },
       async fill(form, values) {
         await p.until(`document.querySelector('[data-form=${form}]')`);
@@ -119,8 +120,9 @@ test("Kursnotizbuch im Browser", { skip: !existsSync(firefox) }, async (t) => {
   };
   const teacher = await enter("lehrer");
   await teacher.fill("createCourse", { title: "Chemie 9b" });
-  await teacher.see("Klasse · 0");
+  await teacher.see("Schülerinnen und Schüler · 0");
   for (const name of ["Anna", "Ben"]) {
+    await teacher.js(`(()=>{const f=document.querySelector('#seek');f.value=${JSON.stringify(name)};f.dispatchEvent(new Event('input',{bubbles:true}))})()`);
     await teacher.js(`(()=>{const row=[...document.querySelectorAll('[data-key=klasse] .line')].find(r=>r.textContent.includes(${JSON.stringify(name)}));row.querySelector('button').click()})()`);
     await teacher.see(name, "aside");
   }
@@ -205,6 +207,106 @@ test("Kursnotizbuch im Browser", { skip: !existsSync(firefox) }, async (t) => {
   assert.ok(await phone.js("document.documentElement.scrollWidth<=innerWidth"), "Nichts ragt über den Rand");
   assert.equal(await phone.js("!!document.querySelector('aside [data-do=go]').offsetParent"), false);
   await phone.shot("telefon");
+
+  // A page of the course with a code, and an account created by the teacher.
+  await teacher.open(page);
+  await teacher.see("Zeichne das Molekül.");
+  await teacher.press("Mit Code zeigen …");
+  await teacher.js("document.querySelector('dialog [name=code]').value='Ethan-2026'");
+  await teacher.shot("code");
+  await teacher.press("Code erstellen", "dialog");
+  await teacher.see("ETHAN2026", "dialog");
+  await teacher.shot("code-fertig");
+  await teacher.press("Fertig", "dialog");
+  await teacher.see("Code aktiv …");
+  const visitor = await person("besuch", 390, 800);
+  await visitor.js("document.querySelector('a[href=\"/code\"]').click()");
+  await visitor.see("Mit Code ansehen");
+  const enter2 = (word) => visitor.js(`(()=>{const f=document.querySelector('main form');f.password.value='${word}';f.requestSubmit()})()`);
+  await enter2("falsch-2026");
+  await visitor.see("gilt nicht oder ist abgelaufen", "#notice");
+  await enter2("ethan 2026");
+  await visitor.see("Zeichne das Molekül.");
+  assert.ok((await visitor.text()).includes("sichtbar bis") || (await visitor.text()).includes("SICHTBAR BIS"));
+  assert.ok(await visitor.js("document.documentElement.scrollWidth<=innerWidth"));
+  await visitor.shot("code-besuch");
+  await teacher.press("Code aktiv …");
+  await teacher.js("document.querySelector('dialog [name=end]').checked=true");
+  await teacher.press("Übernehmen", "dialog");
+  await visitor.js("dispatchEvent(new Event('hashchange'))");
+  await visitor.see("gilt nicht oder ist abgelaufen", "#notice");
+  // Pages from the app are pictures, with links between them.
+  const word = await teacher.js(`(async()=>{
+    const call=async(op,d={})=>{const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Notizwerk':'1'},body:JSON.stringify({op,api:2,...d})});const v=await r.json();if(!r.ok)throw Error(op+v.error);return v};
+    const c=document.createElement('canvas');c.width=1240;c.height=1754;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,1240,1754);x.fillStyle='#174';x.font='90px sans-serif';x.fillText('Propan',120,200);x.fillRect(120,240,600,8);
+    const course=location.hash.slice(1).split('/')[0],page=(title,links=[])=>({course,kind:'page',title,parent,pages:[{title,image:c.toDataURL('image/png')}],links});
+    const parent=(await call('createNode',{course,area:'library',kind:'section',title:'Gase'})).id;
+    const a=(await call('createNode',page('Propan'))).id;await call('createNode',page('Butan',[{page:0,x:.1,y:.1,w:.5,h:.1,target:a}]));
+    return (await call('setCode',{id:parent,expires:Math.floor(Date.now()/1000)+600})).code})()`);
+  await visitor.open();
+  await visitor.open("code#" + word);
+  await visitor.until("document.querySelector('.sheet img')?.naturalWidth===1240");
+  await visitor.js("document.querySelector('[aria-label=\"Nächste Seite\"]').click()");
+  await visitor.see("Butan", "#view h1");
+  await visitor.shot("code-bild");
+  await visitor.until("!!document.querySelector('.sheet a')");
+  await visitor.js("document.querySelector('.sheet a').click()");
+  await visitor.see("Propan", "#view h1");
+  assert.ok(await visitor.js("document.documentElement.scrollWidth<=innerWidth"));
+  await teacher.press("Nutzer", "nav");
+  await teacher.see("Ben Muster", "#hits");
+  assert.equal(await teacher.js("!!document.querySelector('[data-form=createUser]')"), false);
+  // A school with 1500 more accounts.
+  const db = new DatabaseSync(directory + "/kurse.sqlite");
+  db.exec("PRAGMA busy_timeout=3000;BEGIN");
+  for (let i = 0; i < 1500; i++) {
+    const cls = 5 + Math.floor(i / 250) + "abcdefghij"[Math.floor((i % 250) / 25)];
+    db.prepare("insert into users(id,login,name,role,pass) values(?,?,?,'student','x')").run("s" + i, "kind" + i, `Kind${i} Müller`);
+    db.prepare("insert into user_class values(?,?)").run("s" + i, cls);
+  }
+  db.exec("COMMIT");
+  db.close();
+  await teacher.open("#" + cid);
+  await teacher.until("!!document.querySelector('details[data-key=klasse]')");
+  await teacher.js("document.querySelector('details[data-key=klasse]').open=true");
+  await teacher.js("(()=>{const f=document.querySelector('#seek');f.value='';f.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  await teacher.see("Anna Muster", "#hits");
+  const seek = (t) => teacher.js(`(()=>{const f=document.querySelector('#seek');f.value='${t}';const s=performance.now();f.dispatchEvent(new Event('input',{bubbles:true}));return performance.now()-s})()`);
+  assert.ok((await seek("muller")) < 200, "Suche bei 1500 Konten");
+  await teacher.see("50 von 1500 angezeigt", "#hits");
+  await seek("kind1499 mull");
+  await teacher.until("document.querySelectorAll('#hits .line').length===1");
+  await teacher.press("Hinzufügen", "#hits");
+  await teacher.see("Entfernen", "#hits");
+  await seek("7b");
+  await teacher.see("25 Treffer", "#hits");
+  await teacher.shot("schuelersuche");
+  await teacher.press("Alle 25 hinzufügen", "#hits");
+  await teacher.until("document.querySelector('details[data-key=klasse] summary').textContent.includes('28')");
+  // A new account from the search, then a list out of Excel.
+  await seek("Carla Neu");
+  await teacher.see("Niemand gefunden", "#hits");
+  await teacher.press("Neues Schülerkonto …");
+  assert.equal(await teacher.js("document.querySelector('dialog [name=name]').value"), "Carla Neu");
+  await teacher.press("Konto anlegen", "dialog");
+  await teacher.see("carla.neu", "dialog");
+  await teacher.press("Fertig", "dialog");
+  await teacher.see("Carla Neu", "#hits");
+  await teacher.press("Liste einfügen …");
+  await teacher.js("(()=>{const d=document.querySelector('dialog');d.querySelector('[name=layout]').value='lfk';d.querySelector('[name=text]').value='Nachname\\tVorname\\tKlasse\\nÖzil\\tMia\\t9b\\nNeu\\tCarla\\t\\nMüller\\tKind3\\t9b'})()");
+  await teacher.press("Weiter", "dialog");
+  await teacher.see("3 Personen erkannt", "dialog");
+  await teacher.see("Mia Özil", "dialog");
+  await teacher.press("Anlegen", "dialog");
+  await teacher.see("1 schon vorhanden und jetzt im Kurs", "dialog");
+  await teacher.see("Kind3 Müller · vorhanden in 5a", "dialog");
+  await teacher.see("mia.oezil", "dialog");
+  await teacher.shot("schuelerliste");
+  await teacher.press("Fertig", "dialog");
+  await teacher.see("Mia Özil", "#hits");
+  await teacher.press("Nutzer", "nav");
+  await teacher.see("angezeigt", "#hits");
+  await teacher.shot("schuelerkonten");
 
   // A private notebook: signed in, then as a guest with its password.
   const pdf = (text) => {

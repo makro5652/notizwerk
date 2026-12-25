@@ -154,6 +154,7 @@ extension Desk {
       m.add(s)
     }
     if page.course?.tag.area != "student" { Button("Verteilen …") { distribute(page.id) } }
+    if let t = page.course?.tag, t.staff, t.area != "student" { Button("Mit Code zeigen …") { showCode(page.id) } }
     Button("Verschieben nach …") { m.pick = .move(page.id) }.disabled(
       page.course.map { !$0.tag.writable || $0.tag.fixed } ?? false)
     Button("Link kopieren") { m.copyLink(page.id) }

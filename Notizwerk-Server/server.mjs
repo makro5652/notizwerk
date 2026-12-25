@@ -6,6 +6,7 @@ import {
   createHash,
   timingSafeEqual,
   scrypt,
+  randomInt,
 } from "node:crypto";
 import { promisify } from "node:util";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -15,6 +16,7 @@ import { bad, now, requireValue, str } from "./checks.mjs";
 import { notebook } from "./notebook.mjs";
 import { books } from "./sync.mjs";
 import { web } from "./web.mjs";
+import { codes } from "./codes.mjs";
 const derive = promisify(scrypt);
 const here = fileURLToPath(new URL(".", import.meta.url));
 const uid = () => randomUUID();
@@ -28,6 +30,18 @@ function loginName(x) {
   );
   return n;
 }
+// "Anna Müller" and "Müller, Anna" both become anna.mueller.
+function loginFrom(name) {
+  const [last, first] = name.split(",");
+  const signs = { ä: "ae", ö: "oe", ü: "ue", ß: "ss", ø: "o", ł: "l", æ: "ae" };
+  const n = (first ? first + " " + last : name)
+    .toLowerCase().normalize("NFC").replace(/[äöüßøłæ]/g, (c) => signs[c])
+    .normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, ".").replace(/^\.+|\.+$/g, "").slice(0, 50);
+  return n.length > 1 ? n : "konto";
+}
+// Easy to copy from paper: no characters that look alike.
+const startPassword = () =>
+  Array.from({ length: 12 }, () => "abcdefghjkmnpqrstuvwxyz23456789"[randomInt(31)]).join("").replace(/(.{4})(?=.)/g, "$1-");
 async function hash(p, salt = randomBytes(16).toString("hex"), least = 12) {
   requireValue(
     typeof p === "string" && p.length >= least && p.length <= 256,
@@ -61,6 +75,7 @@ export async function app({
  CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,login TEXT UNIQUE,name TEXT,role TEXT CHECK(role IN('admin','teacher','student')),pass TEXT,disabled INTEGER DEFAULT 0,reset INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY,user TEXT REFERENCES users(id),expires INTEGER);
  CREATE TABLE IF NOT EXISTS devices(key TEXT PRIMARY KEY,user TEXT REFERENCES users(id),expires INTEGER);
+ CREATE TABLE IF NOT EXISTS user_class(user TEXT PRIMARY KEY REFERENCES users(id),name TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS courses(id TEXT PRIMARY KEY,title TEXT,owner TEXT REFERENCES users(id));
  CREATE TABLE IF NOT EXISTS members(course TEXT REFERENCES courses(id),user TEXT REFERENCES users(id),PRIMARY KEY(course,user));
  `);
@@ -79,6 +94,8 @@ export async function app({
     }
   }
   const course = notebook({ db, get, all, run, atomic, directory });
+  const code = codes({ db, get, all, run, atomic });
+  course.codes(code.ops);
   const sync = books({ db, get, all, run, atomic, directory, quota });
   if (!get("select id from users limit 1")) {
     requireValue(
@@ -221,7 +238,8 @@ export async function app({
       requireValue(user, "Bitte erneut anmelden.", 401);
       return session(user, res);
     }
-    if (typeof op === "string" && Object.hasOwn(pages.open, op)) return pages.open[op](a, req, res);
+    const open = { ...pages.open, ...code.open };
+    if (typeof op === "string" && Object.hasOwn(open, op)) return open[op](a, req, res);
     const { me, key } = signedIn(req);
     if (op === "logout") {
       run("delete from sessions where key=?", key);
@@ -264,7 +282,7 @@ export async function app({
       requireValue(staff);
       return {
         users: all(
-          "select id,name,login,role,disabled,reset from users where role=? or ?=1 order by name",
+          "select id,u.name,login,role,disabled,reset,coalesce(c.name,'') as class from users u left join user_class c on c.user=u.id where role=? or ?=1 order by u.name",
           "student",
           Number(admin),
         ),
@@ -287,6 +305,66 @@ export async function app({
         a.role,
         pass,
       );
+      return {};
+    }
+    // Accounts for students, one or a whole list. Login and first password are made here.
+    if (op === "createUsers") {
+      requireValue(staff);
+      const { manage, prepareBook } = course(me);
+      if (a.course) requireValue(!!get("select 1 from courses where id=?", a.course) && manage(a.course));
+      requireValue(Array.isArray(a.list) && a.list.length > 0 && a.list.length <= 25, "Bitte 1 bis 25 Personen senden.", 400);
+      const list = a.list.map((p) => ({
+        name: str(p?.name).replace(/\s+/g, " "),
+        class: str(p.class ?? "", 20, true).trim(),
+      }));
+      const setClass = (id, name) => run("insert or replace into user_class values(?,?)", id, name);
+      const join = (id) => {
+        if (!a.course) return;
+        run("insert or ignore into members values(?,?)", a.course, id);
+        prepareBook(a.course, id);
+      };
+      // Somebody with this name is not created twice, unless asked for.
+      const known = (p) => {
+        if (a.again === true) return;
+        const same = all(
+          "select u.id,u.login,u.disabled,coalesce(c.name,'') as class from users u left join user_class c on c.user=u.id where u.role='student' and u.name=? collate nocase",
+          p.name,
+        );
+        if (!same.length) return;
+        const exact = same.filter((x) => x.class.toLowerCase() === p.class.toLowerCase());
+        const move = admin && a.move === true && p.class;
+        const one =
+          exact.length === 1 ? exact[0] : same.length === 1 && (!p.class || !same[0].class || move) ? same[0] : null;
+        if (!one || one.disabled) return { ...p, known: true, unclear: true, class: same.map((x) => x.class || "ohne Klasse").join(", ") };
+        if (move) setClass(one.id, p.class);
+        join(one.id);
+        return { name: p.name, class: move ? p.class : one.class, login: one.login, known: true };
+      };
+      const result = [];
+      for (const p of list) {
+        let done = atomic(() => known(p));
+        if (!done) {
+          // One after the other, so others can still sign in meanwhile.
+          const password = startPassword(), pass = await guarded(() => hash(password));
+          done = atomic(() => {
+            const there = known(p);
+            if (there) return there;
+            const base = loginFrom(p.name), id = uid();
+            let login = base;
+            for (let i = 2; get("select 1 from users where login=?", login); i++) login = base + i;
+            run("insert into users(id,login,name,role,pass,reset) values(?,?,?,'student',?,1)", id, login, p.name, pass);
+            if (p.class) setClass(id, p.class);
+            join(id);
+            return { ...p, login, password };
+          });
+        }
+        result.push(done);
+      }
+      return { list: result };
+    }
+    if (op === "setClass") {
+      requireValue(admin && !!get("select 1 from users where id=? and role='student'", a.user));
+      run("insert or replace into user_class values(?,?)", a.user, str(a.class, 20, true).trim());
       return {};
     }
     if (op === "disable" || op === "reset") {
@@ -335,24 +413,24 @@ export async function app({
     const { ops, manage, prepareBook } = course(me);
     if (op === "member") {
       const c = get("select * from courses where id=?", a.course);
-      const target = get("select * from users where id=?", a.user);
-      requireValue(
-        c &&
-          staff &&
-          manage(c.id) &&
-          target &&
-          target.id !== c.owner &&
-          (target.role === "student" || (admin && target.role === "teacher")),
-      );
+      // One person or many, all or nobody.
+      const ids = a.users ?? [a.user];
+      requireValue(c && staff && manage(c.id) && Array.isArray(ids) && ids.length <= 500);
       atomic(() => {
-        run(
-          a.add
-            ? "insert or ignore into members values(?,?)"
-            : "delete from members where course=? and user=?",
-          c.id,
-          target.id,
-        );
-        if (a.add) prepareBook(c.id, target.id);
+        for (const id of ids) {
+          const target = get("select * from users where id=?", id);
+          requireValue(
+            target && target.id !== c.owner && (target.role === "student" || (admin && target.role === "teacher")),
+          );
+          run(
+            a.add
+              ? "insert or ignore into members values(?,?)"
+              : "delete from members where course=? and user=?",
+            c.id,
+            target.id,
+          );
+          if (a.add) prepareBook(c.id, target.id);
+        }
       });
       return {};
     }
@@ -362,6 +440,7 @@ export async function app({
   const staticFiles = {
     "/": ["public/index.html", "text/html"],
     "/app.js": ["public/app.js", "text/javascript"],
+    "/code": ["public/heft.html", "text/html"],
     "/heft": ["public/heft.html", "text/html"],
     "/heft.js": ["public/heft.js", "text/javascript"],
     "/style.css": ["public/style.css", "text/css"],

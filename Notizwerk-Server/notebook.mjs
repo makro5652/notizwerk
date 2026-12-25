@@ -27,6 +27,7 @@ const schema = `
  CREATE TABLE standards(course TEXT REFERENCES courses(id),title TEXT,pos INTEGER,PRIMARY KEY(course,title));`;
 
 export function notebook({ db, get, all, run, atomic, directory }) {
+  let shareCode;
   const version = get("PRAGMA user_version").user_version;
   if (version > 2) throw Error("Die Datenbank stammt von einer neueren Notizwerk-Version.");
   if (version < 2) upgrade();
@@ -186,7 +187,7 @@ export function notebook({ db, get, all, run, atomic, directory }) {
     );
   }
 
-  return function handler(me) {
+  function handler(me) {
     const staff = me.role !== "student";
     const member = (course) =>
       !!get("select 1 from members where course=? and user=?", course, me.id);
@@ -238,6 +239,8 @@ export function notebook({ db, get, all, run, atomic, directory }) {
     });
 
     const ops = {
+      // The code of a node is set next door, the right to read it is checked here.
+      ...(shareCode?.(me, read) ?? {}),
       course(a) {
         const c = get("select * from courses where id=?", a.course);
         requireValue(c && (manage(c.id) || (!staff && member(c.id))));
@@ -249,10 +252,19 @@ export function notebook({ db, get, all, run, atomic, directory }) {
             me.id, c.id,
           ).map((l) => [l.node, l]),
         );
+        const shown = new Map(
+          staff
+            ? all(
+                "select c.node,c.expires from node_codes c join nodes n on n.id=c.node where n.course=? and c.expires>?",
+                c.id, now(),
+              ).map((x) => [x.node, x.expires])
+            : [],
+        );
         const nodes = t.live.filter(mayRead).map((n) => {
           const l = leaves.get(n.id);
           return {
             ...publicNode(n),
+            ...(shown.has(n.id) && { shown: shown.get(n.id) }),
             ...(l && {
               rev: l.rev, version: l.version, state: l.state, updated: l.updated,
               ...(staff && { mine: !!l.mine }), correction: l.crev ?? null,
@@ -558,5 +570,7 @@ export function notebook({ db, get, all, run, atomic, directory }) {
       },
     };
     return { ops, manage, prepareBook };
-  };
+  }
+  handler.codes = (f) => (shareCode = f);
+  return handler;
 }

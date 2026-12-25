@@ -1,4 +1,4 @@
-# Notizwerk 0.17 · Mac-Unterrichtspilot
+# Notizwerk 0.18 · Mac-Unterrichtspilot
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
 
@@ -71,6 +71,7 @@ Jeder Kurs steht nach der Anmeldung unter **Kurse** als eigenes Heft in der Heft
 1. **Vorbereiten** · Seiten, Abschnitte und Ordner unter **Vorbereitung** anlegen. Sie werden automatisch übertragen, sichtbar sind sie nur für Lehrkräfte des Kurses.
 2. **Veröffentlichen** · In die **Inhaltsbibliothek** verschieben. Die App fragt vorher nach. Zurückverschieben nimmt die Freigabe zurück.
 3. **Verteilen** · Rechtsklick auf Seite, Abschnitt, Ordner oder Heft und **Verteilen …** wählen. Empfänger sind alle, Gruppen oder einzelne Personen. Vor dem Absenden erscheint die Namensliste. Jede Person erhält eine eigene Kopie. Wer schon eine hat, bekommt nur mit **Als neue Fassung** eine weitere. Beim Verteilen aus einem privaten Heft entsteht zuerst eine Vorlage in **Vorbereitung**.
+   **Mit Code zeigen …** im selben Menü öffnet eine Seite, einen Abschnitt oder Ordner für alle, die den Code kennen, ohne Konto und nur bis zur gewählten Zeit. Die App zeigt Code, Adresse und QR-Code. Schülerhefte sind ausgeschlossen. Braucht den Kursserver ab 0.18.
 4. **Gruppen** und die **Standardabschnitte** der Schülerhefte unter **Kurs verwalten** festlegen. Lernende sehen die Gruppen nicht.
 5. **Korrigieren** · Eine Seite im Schülerheft öffnen und darauf schreiben. Die Korrektur liegt auf einer eigenen Ebene, die Arbeit darunter bleibt unverändert. Hat die Person danach weitergeschrieben, erscheint ein Hinweis auf den älteren Stand. Abgegebene Seiten mit **Rückmeldung …** zurückgeben oder abschließen.
 6. **Links** · Verweise auf Seiten, Abschnitte und Ordner funktionieren auch in Kursseiten und im Browser. Beim Verteilen nennt die App Links, deren Ziel Lernende nicht öffnen können.

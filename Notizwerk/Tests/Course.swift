@@ -155,6 +155,23 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     pad.copyCourse(pad.page)
     check(pad.page.course == nil && !pad.readOnly && pad.courseTag(pad.page.node) == nil, "Private Kopie")
 
+    // Search in a whole school: name in any order, class, without accents.
+    let many: [JSON] = (0..<1500).map { ["id": "s\($0)", "name": "Kind\($0) Müller", "login": "k\($0)", "class": "\(5 + $0 / 250)\($0 % 2 == 0 ? "a" : "b")"] }
+    let began = Date.now
+    check(School.find(many, ["s3"], "", "").count == 1, "Mitglieder ohne Suche")
+    check(School.find(many, [], "muller kind1499", "").count == 1, "Suche nach Namen")
+    check(School.find(many, [], "", "7b").count == 125, "Suche nach Klasse")
+    check(Date.now.timeIntervalSince(began) < 0.5, "Suche schnell genug")
+
+    // For everybody with the code, until it ends.
+    let end = Int(Date.now.timeIntervalSince1970) + 600
+    let made = try await teacher.call("setCode", ["id": sheet.id.uuidString.lowercased(), "expires": end])
+    let visitor = School()
+    visitor.server = teacher.server
+    check(try await visitor.call("openCode", ["code": made.text("code")]).rows("pages").count == 1, "Seite mit Code")
+    _ = try await teacher.call("endCode", ["id": sheet.id.uuidString.lowercased()])
+    check((try? await visitor.call("openCode", ["code": made.text("code")])) == nil, "Code beendet")
+
     // Distribute twice.
     let distribute: JSON = ["id": sheet.id.uuidString.lowercased(), "all": true, "section": "Allgemein"]
     check(try await teacher.call("distribute", distribute)["count"] as? Int == 2, "Verteilen")

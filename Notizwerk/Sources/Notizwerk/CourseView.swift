@@ -4,6 +4,7 @@ import SwiftUI
 struct CourseBar: View {
   @ObservedObject var m: Board
   @ObservedObject var school: School
+  let code: (UUID) -> Void
   let distribute: (UUID) -> Void
   @State var answering = false
   @State var feedback = ""
@@ -29,6 +30,7 @@ struct CourseBar: View {
           if c.tag.staff && c.tag.area != "student" {
             if online {
               CopiesButton(m: m, school: school, source: m.page.id)
+              Button("Mit Code zeigen …") { code(m.page.id) }
               Button("Verteilen …") { distribute(m.page.id) }
             }
           } else if c.tag.area == "student" {
@@ -191,6 +193,87 @@ struct CopiesButton: View {
   }
 }
 
+// Shows a page, section or folder to everybody who knows its code, until a set time.
+struct CodeView: View {
+  @ObservedObject var m: Board
+  @ObservedObject var school: School
+  let source: UUID
+  let done: () -> Void
+  @State var active: (code: String, until: Date)?
+  @State var code = ""
+  @State var minutes = 45
+  @State var until = Date.now.addingTimeInterval(86400)
+  @State var problem = ""
+  static let spans = [(45, "45 Minuten"), (90, "90 Minuten"), (1440, "1 Tag"), (10080, "1 Woche"), (40320, "4 Wochen")]
+  var id: String { source.uuidString.lowercased() }
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      Text("„\(m.title(of: source) ?? "Seite")“ mit Code zeigen").font(.title2.bold())
+      if let active {
+        let address = school.server + "/code"
+        HStack(alignment: .top, spacing: 18) {
+          if let picture = BookSyncer.code(address + "#" + (active.code.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")) {
+            Image(decorative: picture, scale: 1).interpolation(.none).resizable().frame(width: 150, height: 150)
+              .accessibilityLabel("QR-Code, öffnet die Seite direkt")
+          }
+          VStack(alignment: .leading, spacing: 8) {
+            Text(active.code).font(.system(size: active.code.count > 12 ? 18 : 30, weight: .semibold, design: .monospaced))
+              .fixedSize(horizontal: false, vertical: true)
+            Text("Eingeben unter " + address).font(.callout).textSelection(.enabled)
+            Text("Gilt bis " + active.until.formatted(date: .abbreviated, time: .shortened)).font(.callout)
+            Button("Code beenden", role: .destructive) {
+              act {
+                _ = try await school.call("endCode", ["id": id])
+                self.active = nil
+              }
+            }
+          }
+        }
+        Divider()
+      }
+      Text(
+        m.lib.pages.contains { $0.id == source }
+          ? "Wer den Code kennt, kann diese Seite ohne Konto ansehen."
+          : "Wer den Code kennt, kann alles hierin ohne Konto ansehen, auch später Ergänztes.")
+        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      TextField("Eigener Code ab 8 Zeichen, leer = zufällig", text: $code).textFieldStyle(.roundedBorder)
+      Picker("Gültig", selection: $minutes) {
+        ForEach(Self.spans, id: \.0) { Text($0.1).tag($0.0) }
+        Text("Bis zu einem Zeitpunkt …").tag(0)
+      }
+      if minutes == 0 {
+        DatePicker("Gültig bis", selection: $until, in: Date.now...Date.now.addingTimeInterval(365 * 86400))
+      }
+      if !problem.isEmpty { Text(problem).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+      HStack {
+        Spacer()
+        Button("Fertig", role: .cancel) { done() }.keyboardShortcut(.cancelAction)
+        Button(active == nil ? "Code erstellen" : "Ändern") {
+          act {
+            var args: JSON = [
+              "id": id,
+              "expires": Int((minutes == 0 ? until : .now.addingTimeInterval(Double(minutes) * 60)).timeIntervalSince1970),
+            ]
+            if !code.isEmpty { args["code"] = code }
+            show(try await school.call("setCode", args))
+          }
+        }.buttonStyle(.borderedProminent)
+      }
+    }.padding(24).frame(width: 520).disabled(school.busy)
+      .task { act { show(try await school.call("code", ["id": id])) } }
+  }
+  func show(_ d: JSON) {
+    active = (d["expires"] as? Double).map { (d.text("code"), Date(timeIntervalSince1970: $0)) }
+    if let active { code = active.code }
+  }
+  func act(_ step: @escaping @MainActor () async throws -> Void) {
+    Task {
+      problem = ""
+      do { try await step() } catch { problem = error.localizedDescription }
+    }
+  }
+}
+
 struct DistributeView: View {
   @ObservedObject var m: Board
   @ObservedObject var school: School
@@ -199,6 +282,7 @@ struct DistributeView: View {
   @State var everyone = false
   @State var groups = Set<String>()
   @State var people = Set<String>()
+  @State var search = ""
   @State var section = ""
   @State var fresh = false
   @State var plan: JSON?
@@ -245,7 +329,8 @@ struct DistributeView: View {
               Toggle(list.first { $0.text("id") == id }?.text("title") ?? "", isOn: member($groups, id))
             }
             Text("Einzelne Personen").font(.headline)
-            ForEach(students.map { $0.text("id") }, id: \.self) { id in
+            if students.count > 8 { TextField("Namen suchen", text: $search).textFieldStyle(.roundedBorder) }
+            ForEach(students.filter { search.isEmpty || $0.text("name").localizedStandardContains(search) }.map { $0.text("id") }, id: \.self) { id in
               Toggle(students.first { $0.text("id") == id }?.text("name") ?? "", isOn: member($people, id))
             }
           }.frame(maxWidth: .infinity, alignment: .leading)
@@ -323,6 +408,143 @@ struct DistributeView: View {
 }
 
 // Sign in, choose a course, manage groups, default sections and the bin.
+// Finds pupils of the whole school, adds them to the course and makes new accounts.
+struct PupilView: View {
+  @ObservedObject var m: Board
+  @ObservedObject var school: School
+  @State var all = [JSON]()
+  @State var search = ""
+  @State var grade = ""
+  @State var creating = false
+  @State var name = ""
+  @State var newGrade = ""
+  @State var made: JSON?
+  @State var twin = false
+  @FocusState var typing: Bool
+  static let most = 50
+  var members: Set<String> { Set(school.detail.rows("members").map { $0.text("id") }) }
+  var body: some View {
+    let members = members
+    let hits = School.find(all, members, search, grade)
+    let open = hits.filter { !members.contains($0.text("id")) && $0["disabled"] as? Int != 1 }.map { $0.text("id") }
+    let grades = Set(all.map { $0.text("class") }).subtracting([""]).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    let searching = !search.trimmingCharacters(in: .whitespaces).isEmpty || !grade.isEmpty
+    VStack(alignment: .leading, spacing: 10) {
+      Text("Schülerinnen und Schüler · \(all.filter { members.contains($0.text("id")) }.count)").font(.title3.bold())
+      HStack {
+        TextField("Name, Benutzername oder Klasse suchen", text: $search).textFieldStyle(.roundedBorder).focused($typing)
+        if !grades.isEmpty {
+          Picker("Klasse", selection: $grade) {
+            Text("Alle Klassen").tag("")
+            ForEach(grades, id: \.self) { Text($0).tag($0) }
+          }.labelsHidden().fixedSize()
+        }
+        Button("Neues Konto …") {
+          name = hits.isEmpty ? search : ""
+          newGrade = grade
+          made = nil
+          twin = false
+          creating = true
+        }
+      }
+      if creating { account }
+      if searching && open.count > 1 {
+        HStack {
+          Text("\(hits.count) Treffer").foregroundStyle(.secondary)
+          Spacer()
+          Button("Alle \(open.count) hinzufügen") {
+            if open.count > 40 {
+              m.question = Question(title: "\(open.count) Personen in den Kurs aufnehmen?", button: "Hinzufügen") { member(open, true) }
+            } else {
+              member(open, true)
+            }
+          }.buttonStyle(.borderedProminent)
+        }
+      }
+      LazyVStack(alignment: .leading, spacing: 6) {
+        ForEach(hits.prefix(Self.most).map { $0.text("id") }, id: \.self) { id in
+          let u = hits.first { $0.text("id") == id } ?? [:]
+          let off = u["disabled"] as? Int == 1
+          HStack {
+            VStack(alignment: .leading) {
+              Text(u.text("name")).fontWeight(.medium)
+              Text([u.text("class"), u.text("login"), off ? "gesperrt" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if members.contains(id) {
+              Button("Entfernen") { member([id], false) }
+            } else if !off {
+              Button("Hinzufügen") { member([id], true) }
+            }
+          }
+        }
+      }
+      if hits.count > Self.most {
+        Text("\(Self.most) von \(hits.count) angezeigt. Suche eingrenzen, um weitere zu sehen.").foregroundStyle(.secondary)
+      } else if hits.isEmpty {
+        Text(searching ? "Niemand gefunden." : "Noch niemand im Kurs. Namen oder Klasse suchen.").foregroundStyle(.secondary)
+      }
+      Text("Ganze Klassenlisten aus Excel fügst du im Browser mit „Liste einfügen …“ ein.").font(.caption).foregroundStyle(.secondary)
+    }.task { school.run { try await load() } }
+  }
+  var account: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if let made, made["known"] == nil {
+        Text("\(made.text("name")) ist jetzt im Kurs.").fontWeight(.medium)
+        Text("Benutzername: \(made.text("login"))\nStartpasswort: \(made.text("password"))")
+          .font(.body.monospaced()).textSelection(.enabled)
+        Text("Das Startpasswort erscheint nur jetzt. Es wird beim ersten Anmelden im Browser geändert.").foregroundStyle(.secondary)
+        Button("Fertig") {
+          creating = false
+          search = ""
+          typing = true
+        }
+      } else {
+        HStack {
+          TextField("Vor- und Nachname", text: $name)
+          TextField("Klasse", text: $newGrade).frame(width: 90)
+        }.textFieldStyle(.roundedBorder)
+        if twin, let made {
+          Text(
+            "Diesen Namen gibt es schon (\(made.text("class").isEmpty ? "ohne Klasse" : made.text("class")))."
+              + (made["unclear"] == nil ? " Das vorhandene Konto ist jetzt im Kurs." : "")
+          ).foregroundStyle(.orange)
+        }
+        HStack {
+          Button(twin ? "Schließen" : "Abbrechen") { creating = false }
+          Button(twin ? "Trotzdem weiteres Konto anlegen" : "Konto anlegen") { create() }.buttonStyle(.borderedProminent)
+            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+      }
+    }.padding(14).background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+      .onChange(of: name) { _, _ in twin = false }
+      .onChange(of: newGrade) { _, _ in twin = false }
+  }
+  func load() async throws {
+    all = try await school.call("users").rows("users").filter { $0.text("role") == "student" }
+  }
+  func member(_ ids: [String], _ add: Bool) {
+    school.run {
+      for start in stride(from: 0, to: ids.count, by: 500) {
+        _ = try await school.call("member", ["course": school.cid, "users": Array(ids[start..<min(start + 500, ids.count)]), "add": add])
+      }
+      try await school.sync(m)
+      typing = true
+    }
+  }
+  func create() {
+    school.run {
+      let answer = try await school.call(
+        "createUsers", ["course": school.cid, "list": [["name": name, "class": newGrade]], "again": twin])
+      made = answer.rows("list").first
+      twin = made?["known"] != nil
+      try await load()
+      try await school.sync(m)
+    }
+  }
+}
+
 struct SchoolView: View {
   @ObservedObject var m: Board
   @ObservedObject var school: School
@@ -473,12 +695,7 @@ struct SchoolView: View {
     let d = school.detail
     let students = d.rows("members").filter { $0.text("role") == "student" }
     let groups = d.rows("groups")
-    Text("Klasse · \(students.count)").font(.title3.bold())
-    Text(
-      students.isEmpty
-        ? "Mitglieder über die Klassenverwaltung im Browser zuweisen."
-        : students.map { $0.text("name") }.joined(separator: ", ")
-    ).foregroundStyle(.secondary)
+    PupilView(m: m, school: school).id(school.cid)
     Divider()
     HStack {
       Text("Gruppen").font(.title3.bold())

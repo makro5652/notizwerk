@@ -71,6 +71,9 @@ import SwiftUI
       try rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent(name + ".png"))
     }
     try await picture("Kursverwaltung", CGSize(width: 1000, height: 760), SchoolView(m: m, school: s, show: .constant(true)).background(.white))
+    try await picture("Code", CGSize(width: 520, height: 460), CodeView(m: m, school: s, source: UUID(uuidString: ids[1])!, done: {}, active: ("ETHAN2026", Date(timeIntervalSince1970: 1_800_000_000))).background(.white))
+    let crowd: [JSON] = (0..<60).map { ["id": "s\($0)", "name": "Kind\($0) Müller", "login": "kind\($0).mueller", "class": $0 < 30 ? "7a" : "7b", "role": "student"] }
+    try await picture("Schuelersuche", CGSize(width: 720, height: 520), PupilView(m: m, school: s, all: crowd, search: "müller kind5", grade: "7b").padding().background(.white))
     try await picture("Verteilen", CGSize(width: 520, height: 560), DistributeView(m: m, school: s, source: UUID(uuidString: ids[1])!) {}.background(.white))
   }
   @MainActor static func run() async throws {

@@ -1346,7 +1346,7 @@ nav:not(:empty) + .styles {
   background: #fff;
   box-shadow: 0 1px 6px #0003;
 }
-[data-page="heft"] .sheet canvas {
+[data-page="heft"] .sheet :is(canvas, img) {
   display: block;
   width: 100%;
   height: 100%;
@@ -1361,4 +1361,23 @@ nav:not(:empty) + .styles {
   [data-page="heft"] :is(aside, .eyebrow, h1) {
     display: none;
   }
+}
+.code b {
+  font: 600 34px/1.3 ui-monospace, Menlo, monospace;
+  letter-spacing: 0.12em;
+  overflow-wrap: anywhere;
+}
+.people table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.people :is(th, td) {
+  padding: 5px 12px 5px 0;
+  text-align: left;
+}
+label[hidden] {
+  display: none !important;
+}
+.row > .filter {
+  margin: 0;
 }

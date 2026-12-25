@@ -132,6 +132,7 @@ struct Desk: View {
   @Environment(\.scenePhase) var phase
   @State var courses = false
   @State var sending: UUID?
+  @State var coding: UUID?
   @State var jump = false
   @State var archive = false
   @State var preview: PDFDocument?
@@ -197,7 +198,7 @@ struct Desk: View {
             }.padding(.horizontal, 16).padding(.vertical, 8).background(teal.opacity(0.1))
           }
           if !m.privacy && !m.focusMode {
-            CourseBar(m: m, school: school) { distribute($0) }
+            CourseBar(m: m, school: school, code: { showCode($0) }) { distribute($0) }
           }
           Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             .overlay(alignment: .bottom) { undoNotice }
@@ -285,6 +286,9 @@ struct Desk: View {
       .onChange(of: phase) { _, now in if now != .inactive { sync.hurry() } }
       .sheet(isPresented: $syncing) {
         SyncPanel(m: m, school: school, sync: sync, show: $syncing) { courses = true }
+      }
+      .sheet(isPresented: Binding(get: { coding != nil }, set: { if !$0 { coding = nil } })) {
+        if let coding { CodeView(m: m, school: school, source: coding) { self.coding = nil } }
       }
       .sheet(isPresented: Binding(get: { sending != nil }, set: { if !$0 { sending = nil } })) {
         if let sending {

@@ -42,6 +42,14 @@ extension Desk {
     }
     sending = id
   }
+  func showCode(_ id: UUID) {
+    guard !school.user.isEmpty, school.teacher else {
+      m.error = "Dafür bitte als Lehrkraft im Kurs anmelden."
+      return
+    }
+    m.finishInline()
+    coding = id
+  }
   func toggle(_ n: Node) {
     m.place = n.id
     if m.collapsed.contains(n.tag) { m.collapsed.remove(n.tag) } else { m.collapsed.insert(n.tag) }
@@ -110,6 +118,7 @@ extension Desk {
     }
     if (tag == nil || n.course?.area == "library" || n.course?.area == "prep") && n.course?.heading != true {
       Button("Verteilen …") { distribute(n.id) }
+      if tag != nil { Button("Mit Code zeigen …") { showCode(n.id) } }
     }
     if movable(n) {
     Button("Umbenennen …") {

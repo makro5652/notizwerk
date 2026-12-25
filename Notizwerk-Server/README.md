@@ -1,4 +1,4 @@
-# Notizwerk · Kursserver 0.17
+# Notizwerk · Kursserver 0.18
 
 Pilot mit lokalen Konten und einer SQLite-Datenbank. Für einen Test mit erfundenen Namen und Arbeitsblättern vorgesehen. Die Mac-App funktioniert auch ohne Server.
 
@@ -10,12 +10,16 @@ Pilot mit lokalen Konten und einer SQLite-Datenbank. Für einen Test mit erfunde
 
 ## Eine Stunde einrichten
 
-1. **Nutzer** öffnet die Administration. Konten für Lehrkräfte und Lernende mit individuellem Startpasswort anlegen. Beim ersten Anmelden muss das Passwort im Browser geändert werden. Sperren und Zurücksetzen beenden die Sitzungen des Kontos.
+1. **Nutzer** öffnet die Administration. Konten für Lehrkräfte und Lernende mit individuellem Startpasswort anlegen. Lehrkräfte sehen unter **Nutzer** alle Lernenden der Schule und legen Schülerkonten an, einzeln oder mit **Liste einfügen …** aus Excel (Name und Klasse). Benutzername und Startpasswort entstehen automatisch und lassen sich einmalig als Tabelle speichern. Vorhandene Namen werden nicht doppelt angelegt. Zum Schuljahreswechsel fügt die Administration die neue Liste ein und wählt **Klasse vorhandener Konten auf den Stand der Liste bringen**. Konten für Lehrkräfte, Klasse ändern, Sperren und Zurücksetzen bleiben der Administration vorbehalten. Im Kurs findet die Suche nach Name oder Klasse alle Lernenden, auch eine ganze Klasse auf einmal. Beim ersten Anmelden muss das Passwort im Browser geändert werden. Sperren und Zurücksetzen beenden die Sitzungen des Kontos.
 2. Als Lehrkraft einen Kurs anlegen und unter **Klasse verwalten** Lernende hinzufügen. Die Administration kann auch weitere Lehrkräfte zuweisen. Ein Kurs ist das Kursnotizbuch. Eine wiederverwendbare, kursübergreifende Klassenliste ist noch offen.
 3. In der **Inhaltsbibliothek** liegt, was alle im Kurs lesen dürfen. In **Vorbereitung** liegt, was nur Lehrkräfte sehen. In beiden lassen sich Ordner beliebig verschachteln. Eine Seite entsteht aus einem Bild, einem PDF oder als leeres A4-Blatt.
 4. **Verteilen** erzeugt pro Person eine unabhängige Kopie im Schülerheft, für alle, für Gruppen oder für einzelne Personen. Vor dem Absenden erscheint die Namensliste. Nach einem Neuzugang erneut verteilen, bestehende Kopien werden übersprungen.
 5. Lernende schreiben mit dem Stift, platzieren Text oder geben darunter eine Antwort ein. Nach einer Schreibpause wird gespeichert. In ihrem Heft können sie eigene Abschnitte und Seiten anlegen. **Abgeben** sperrt die Seite bis zur Rückgabe.
 6. Lehrkräfte sehen bei jeder Vorlage, wer abgegeben hat, und korrigieren auf einer eigenen Ebene. Gelöschtes aus Bibliothek und Vorbereitung liegt im Kurspapierkorb. Beim Entfernen aus einem Kurs entfällt der Zugriff auf das Heft. Nach erneutem Hinzufügen ist es wieder da.
+
+## Seiten mit Code zeigen
+
+**Mit Code zeigen …** gibt es für Lehrkräfte bei jeder Seite, jedem Abschnitt und jedem Ordner der Inhaltsbibliothek und der Vorbereitung, im Browser und in den Apps. Den Code selbst wählen (ab 8 Buchstaben oder Ziffern) oder vorschlagen lassen und festlegen, bis wann er gilt, höchstens ein Jahr. Wer ihn unter **/code** eingibt, sieht genau diesen Teil ohne Konto. Schülerhefte lassen sich nicht freigeben. Der Code endet zur gewählten Zeit, mit **Code beenden**, beim Löschen der Seite und wenn die Lehrkraft den Kurs verlässt oder gesperrt wird. Offene Seiten schließen sich danach binnen 20 Sekunden. Was jemand vorher gesehen hat, kann als Bildschirmfoto bleiben.
 
 ## Umstellung von früheren Versionen
 
