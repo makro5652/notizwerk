@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 if test "${1:-}" != --schnell; then
   (cd Notizwerk-Server && npm ci --ignore-scripts --omit=optional >/dev/null)
   jobs=()
-  for t in check tree course backup interface; do
+  for t in check tree course sync backup interface; do
     ./Notizwerk/Tests/$t.command ${TMPDIR:-/tmp}/notizwerk-ansichten & jobs+=($!)
   done
   failed=0
