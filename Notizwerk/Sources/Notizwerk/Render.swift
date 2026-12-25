@@ -134,12 +134,17 @@ final class Paint {
     case .text:
       if t.formula == true, let layout = try? FormulaParser.layout(t.value, size: t.ink.width) {
         layout.paint(b.origin, col)
-      } else if let w = t.textWidth {
-        t.styled.draw(
-          with: CGRect(origin: b.origin, size: CGSize(width: w, height: b.height)),
-          options: [.usesLineFragmentOrigin, .usesFontLeading])
       } else {
-        t.styled.draw(at: b.origin)
+        // The sheet is light in every appearance, also the colour of its links.
+        inLight {
+          if let w = t.textWidth {
+            t.styled.draw(
+              with: CGRect(origin: b.origin, size: CGSize(width: w, height: b.height)),
+              options: [.usesLineFragmentOrigin, .usesFontLeading])
+          } else {
+            t.styled.draw(at: b.origin)
+          }
+        }
       }
     case .table: (t.cells ?? CellGrid(t)).draw(in: b)
     case .frame:

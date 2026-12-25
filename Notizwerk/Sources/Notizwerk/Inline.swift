@@ -19,14 +19,17 @@ extension Board {
   func attachInline(_ obj: Item, _ content: NSView, _ origin: CGPoint) {
     annotationID = nil
     selection = []
-    tool = .select
+    // Writing with the text tool goes on: the next click starts the next block.
+    if tool != .text || writing == nil { tool = .select }
     ribbon = "Start"
     focusMode = false
     inlineCheckpoint = false
     let host = GridDocument()
     inlineOrigin = origin
-    inlineUnit = CGSize(width: abs(obj.sx ?? 1), height: abs(obj.sy ?? 1))
-    host.outline(1, NSColor(hex: "007D74"), fill: .white)
+    inlineUnit = CGSize(width: obj.sx ?? 1, height: obj.sy ?? 1)
+    inlineAngle = writing == nil ? 0 : obj.angle ?? 0
+    // A text block lets the paper shine through, as it will when drawn.
+    if writing == nil { host.outline(1, NSColor(hex: "007D74"), fill: .white) }
     host.addSubview(content)
     inlineHost = host
     canvas?.addSubview(host)
@@ -35,10 +38,22 @@ extension Board {
   func positionInline() {
     guard let host = inlineHost, let child = host.subviews.first else { return }
     let size = child.frame.size
-    let frame = CGRect(
-      x: offset.x + inlineOrigin.x * scale, y: offset.y + inlineOrigin.y * scale,
-      width: size.width * scale * inlineUnit.width, height: size.height * scale * inlineUnit.height)
-    host.fit(frame, content: size)
+    let width = max(1, size.width * scale * abs(inlineUnit.width))
+    let height = max(1, size.height * scale * abs(inlineUnit.height))
+    var center = CGPoint(x: offset.x + inlineOrigin.x * scale, y: offset.y + inlineOrigin.y * scale)
+    if writing == nil {
+      // Tables: the origin is the top left corner, unturned.
+      center.x += width / 2
+      center.y += height / 2
+    } else {
+      // Mirrored blocks are written unmirrored in the same place.
+      let half = CGPoint(x: inlineUnit.width < 0 ? -width / 2 : width / 2, y: inlineUnit.height < 0 ? -height / 2 : height / 2)
+        .applying(CGAffineTransform(rotationAngle: inlineAngle))
+      center.x += half.x
+      center.y += half.y
+    }
+    host.fit(CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height), content: size, angle: inlineAngle)
+    updateTextBar()
   }
   func expose(_ part: CGRect) {
     guard let canvas, let host = inlineHost else { return }
@@ -74,12 +89,13 @@ extension Board {
       t.textWidth = max(70, min(410, page.paper.size.width - t.box.minX - 6))
     }
     let w = WordSession(t)
+    w.board = self
     if let width = t.textWidth { w.width = width }
     w.view.isVerticallyResizable = false
     w.view.frame = CGRect(x: 0, y: 0, width: w.width, height: 48)
-    let start = CGPoint(
-      x: t.box.midX - t.box.width * abs(t.sx ?? 1) / 2,
-      y: t.box.midY - t.box.height * abs(t.sy ?? 1) / 2)
+    w.view.drawsBackground = false
+    w.view.backgroundColor = .clear
+    let start = t.textOrigin
     writing = w
     attachInline(t, w.view, start)
     w.changed = { [weak self] in self?.syncWord() }
@@ -93,10 +109,17 @@ extension Board {
   }
   func wordCaret(at p: CGPoint, item: Item, word: Bool) {
     guard let w = writing else { return }
-    let local = p.applying(item.transform.inverted())
+    // The editor is not mirrored.
+    var shown = item
+    if (item.sx ?? 1) < 0 || (item.sy ?? 1) < 0 {
+      shown.sx = abs(item.sx ?? 1)
+      shown.sy = abs(item.sy ?? 1)
+      shown.pin(item.textOrigin)
+    }
+    let local = p.applying(shown.transform.inverted())
     let v = w.view
     let index = v.characterIndexForInsertion(
-      at: CGPoint(x: local.x - item.box.minX, y: local.y - item.box.minY))
+      at: CGPoint(x: local.x - shown.box.minX, y: local.y - shown.box.minY))
     guard index <= v.string.utf16.count else { return }
     v.setSelectedRange(NSRange(location: index, length: 0))
     if word && index < v.string.utf16.count { v.selectWord(nil) }
@@ -177,7 +200,7 @@ extension Board {
     guard editingInline, !dismissing else { return }
     dismissing = true
     let id = editingID
-    let empty = writing?.view.string.isEmpty == true
+    let empty = writing?.view.string.allSatisfy { $0.isWhitespace } == true
     writing?.changed = nil
     spreadsheet?.changed = nil
     if let canvas { canvas.window?.makeFirstResponder(canvas) }
@@ -189,7 +212,8 @@ extension Board {
       page.items.removeAll { $0.id == id }
       changed()
     }
-    if let id, page.items.contains(where: { $0.id == id }) { selection = [id] }
+    if tool == .select, let id, page.items.contains(where: { $0.id == id }) { selection = [id] }
+    updateTextBar()
     inlineCheckpoint = false
     dismissing = false
     canvas?.needsDisplay = true

@@ -202,6 +202,7 @@ struct Desk: View {
           }
           Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             .overlay(alignment: .bottom) { undoNotice }
+            .overlay { TextBarLayer(m: m, state: m.textBar) }
           if showBottom {
             Divider()
             bottom
