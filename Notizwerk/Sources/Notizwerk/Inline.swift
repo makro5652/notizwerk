@@ -81,6 +81,10 @@ extension Board {
       x: t.box.midX - t.box.width * abs(t.sx ?? 1) / 2,
       y: t.box.midY - t.box.height * abs(t.sy ?? 1) / 2)
     writing = w
+    w.read = { [weak self] in self?.readAloud() }
+    #if !os(macOS)
+      w.view.read = w.read
+    #endif
     attachInline(t, w.view, start)
     w.changed = { [weak self] in self?.syncWord() }
     w.finish = { [weak self] in self?.finishInline() }
@@ -136,6 +140,7 @@ extension Board {
     }
     let s = GridSession(t, at: activeCell)
     spreadsheet = s
+    s.read = { [weak self] in self?.readAloud() }
     s.scroll.documentView = nil
     let x = t.box.midX - (t.box.width / 2 + 40) * abs(t.sx ?? 1)
     let y = t.box.midY - (t.box.height / 2 + 32) * abs(t.sy ?? 1)

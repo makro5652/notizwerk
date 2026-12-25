@@ -27,6 +27,8 @@ struct GridTools: View {
           Text("Spalte").tag(true)
         }.fixedSize()
         Spacer()
+        Button { s.read?() } label: { Label("Vorlesen", systemImage: "speaker.wave.2") }
+          .help("Markierten Text oder die Zelle vorlesen")
         Button("+ Zeile") { s.add(false) }
         Button("+ Spalte") { s.add(true) }
         Menu("Entfernen") {

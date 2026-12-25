@@ -105,8 +105,10 @@ final class Canvas: NSView {
   override func resetCursorRects() {
     addCursorRect(
       bounds,
-      cursor: space || m.tool == .hand
-        ? .openHand : m.tool == .select ? .arrow : m.tool == .text ? .iBeam : .crosshair)
+      cursor: m.reading.picking
+        ? .crosshair
+        : space || m.tool == .hand
+          ? .openHand : m.tool == .select ? .arrow : m.tool == .text ? .iBeam : .crosshair)
   }
   #endif
   func local(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
@@ -269,7 +271,7 @@ final class Canvas: NSView {
         )
       }
     }
-    if !forClass, let b = marquee {
+    if !forClass || m.reading.picking, let b = marquee {
       c.setFillColor(NSColor.systemBlue.withAlphaComponent(0.12).cgColor)
       c.fill(b)
       c.setStrokeColor(NSColor.systemBlue.cgColor)
@@ -332,6 +334,12 @@ final class Canvas: NSView {
     last = local(e)
     shift = e.modifierFlags.contains(.shift)
     start = world(last)
+    // Choosing an area to read changes nothing on the sheet, so it also works on read-only pages.
+    if m.reading.picking {
+      marquee = CGRect(origin: start, size: .zero)
+      needsDisplay = true
+      return
+    }
     panning = space || m.tool == .hand
     if panning { return }
     let p = start
@@ -550,6 +558,11 @@ final class Canvas: NSView {
     defer { cancelInput() }
     if panning || m.cropping != nil { return }
     let p = world(local(e))
+    if m.reading.picking {
+      // A mere click keeps the tool waiting for a drag.
+      if let b = marquee, max(b.width, b.height) * m.scale > 8 { m.readArea(b) }
+      return
+    }
     if !lasso.isEmpty {
       let path = CGMutablePath()
       path.addLines(between: lasso)
@@ -730,6 +743,11 @@ final class Canvas: NSView {
     if m.cropping != nil {
       m.cropDraft = nil
       needsDisplay = true
+      return
+    }
+    if m.reading.picking {
+      m.reading.stop()
+      cancelInput()
       return
     }
     if m.studio {

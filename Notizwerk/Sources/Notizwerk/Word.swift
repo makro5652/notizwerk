@@ -28,6 +28,8 @@ struct WordTools: View {
         Spacer()
         button("arrow.uturn.backward", "Rückgängig") { session.view.undoManager?.undo() }
         button("arrow.uturn.forward", "Wiederholen") { session.view.undoManager?.redo() }
+        Button { session.read?() } label: { Label("Vorlesen", systemImage: "speaker.wave.2") }
+          .help("Markierten Text oder das Textfeld vorlesen")
         Button("Suchen & ersetzen") { session.searching.toggle() }.keyboardShortcut("f")
         Button("Fertig") { session.finish?() }.buttonStyle(.borderedProminent)
       }

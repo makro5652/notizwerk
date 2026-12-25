@@ -50,6 +50,9 @@ import UniformTypeIdentifiers
           "z", modifiers: [.shift, .command])
       }
       CommandMenu("Tafel") {
+        Button("Vorlesen") { m.readAloud() }.keyboardShortcut("l", modifiers: [.command, .option])
+        Button("Bereich vorlesen") { m.pickReadingArea() }
+        Button("Ganze Seite vorlesen") { m.readPage() }
         Button("Vorige Seite") { m.neighbor(-1) }.keyboardShortcut(
           .leftArrow, modifiers: [.command, .option])
         Button("Nächste Seite") { m.neighbor(1) }.keyboardShortcut(

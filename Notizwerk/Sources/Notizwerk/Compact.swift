@@ -293,7 +293,7 @@ extension Desk {
       Button {
         m.readAloud()
       } label: {
-        Label("Vorlesen / Stopp", systemImage: "speaker.wave.2")
+        Label("Vorlesen", systemImage: "speaker.wave.2")
       }
       if !m.privacy {
         Button {
@@ -589,6 +589,9 @@ extension Desk {
         row("Präsentieren", "display") { leave { m.present() } }
       #endif
       row("Unterrichtstimer", "timer") { leave { timerAsked = true } }
+      row("Vorlesen", "speaker.wave.2") { leave { m.readAloud() } }
+      row("Bereich vorlesen", "rectangle.dashed") { leave { m.pickReadingArea() } }
+      row("Ganze Seite vorlesen", "doc.plaintext") { leave { m.readPage() } }
       Divider()
       Text("Werkzeugleiste").font(.caption).foregroundStyle(.secondary)
       HStack {
@@ -727,6 +730,7 @@ extension Desk {
   // Bars that appear only when needed. They float, so the sheet does not move.
   var compactPanels: some View {
     VStack(spacing: 6) {
+      ReadingBar(reading: m.reading)
       if let draft = m.equation { FormulaBar(draft, board: m).id(draft.id).panel() }
       if let editor = m.editor { EditBox(editor) { m.editor = nil }.id(editor.id).panel() }
       if let pending = m.incoming.first {
