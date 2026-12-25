@@ -70,7 +70,7 @@ extension Board {
         batch.append(
           Sheet(
             book: page.book, name: "\(title) · \(n+1)", paper: paper, grid: .plain, items: [bg],
-            pdfText: pg.string))
+            node: page.node, pdfText: pg.string))
       }
       try FileManager.default.copyItem(at: u, to: path)
       checkpoint()
@@ -117,6 +117,8 @@ extension Board {
         defer { try? FileManager.default.removeItem(at: tmp) }
         try load(tmp, at: middle)
       } catch { self.error = error.localizedDescription }
+    } else if let text = pb.string(forType: .string), let id = NodeLink.target(text) {
+      insertLink(id)
     } else if let text = pb.string(forType: .string) {
       var item = Item(kind: .text, box: CGRect(origin: middle, size: .zero), ink: ink, value: text)
       item.ink.width = fontSize
@@ -127,6 +129,10 @@ extension Board {
     }
   }
   func link() {
+    finishInline()
+    pick = .link
+  }
+  func webLink() {
     prompt("Link oder YouTube-Adresse", "https://") { [self] str in
       guard let url = URL(string: str), ["https", "http"].contains(url.scheme?.lowercased()),
         url.host != nil

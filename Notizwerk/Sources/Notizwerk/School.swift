@@ -502,7 +502,7 @@ struct SchoolView: View {
       HStack {
         Button("Seite bereitstellen") { publish([m.page], m.page.name) }
         if let section = m.page.section {
-          let pages = m.lib.pages.filter { $0.book == m.page.book && $0.section == section }
+          let pages = m.lib.pages.filter { $0.node == m.page.node }
           Button("Abschnitt „" + section + "“ als Paket (" + String(pages.count) + ")") {
             publish(pages, section)
           }

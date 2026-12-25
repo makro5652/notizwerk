@@ -50,7 +50,9 @@ Der Nutzer beschreibt Ergebnisse, nicht die Technik. Die Wahl hat Claude getroff
 - „Neue Seite“ legt sie im Abschnitt oder Ordner der aktuellen Seite an.
 - Suche, Favoriten, angeheftete und zuletzt benutzte Hefte arbeiten weiter und zeigen den Ort eines Treffers.
 - PDF-Export wahlweise für Seite, Abschnitt, Ordner oder Heft, jeweils samt Inhalt in Baumreihenfolge.
-- Löschen legt den Zweig als Ganzes in den Papierkorb. Zurückholen stellt ihn am alten Ort her. Fehlt der Ort, landet er auf der obersten Ebene. Alles ist rückgängig zu machen. Die letzte Seite der Bibliothek bleibt wie heute unlöschbar.
+- Hefte lassen sich löschen (N). Gelöschte Hefte, Ordner und Abschnitte kommen als Ganzes ins Archiv.
+- Hefte im Archiv, auch solche in gelöschten Ordnern, werden nach 30 Tagen automatisch endgültig gelöscht, samt nicht anderweitig genutzter Medien (N). Das Archiv zeigt die verbleibenden Tage und lässt sich vorher einzeln oder ganz leeren (N). Einzelne Seiten sowie Abschnitte und Ordner ohne Hefte haben keine Frist (V).
+- Zurückholen stellt ihn am alten Ort her. Fehlt der Ort, landet er auf der obersten Ebene. Alles ist rückgängig zu machen. Die letzte Seite der Bibliothek bleibt wie heute unlöschbar.
 
 ### Links
 

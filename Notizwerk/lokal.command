@@ -5,9 +5,13 @@ set -eu
 cd "$(dirname "$0")/.."
 if test "${1:-}" != --schnell; then
   (cd Notizwerk-Server && npm ci --ignore-scripts --omit=optional >/dev/null)
-  ./Notizwerk/Tests/check.command
-  ./Notizwerk/Tests/course.command
-  ./Notizwerk/Tests/interface.command "${TMPDIR:-/tmp}/notizwerk-ansichten"
+  jobs=()
+  for t in check tree course interface; do
+    ./Notizwerk/Tests/$t.command ${TMPDIR:-/tmp}/notizwerk-ansichten & jobs+=($!)
+  done
+  failed=0
+  for j in "${jobs[@]}"; do wait "$j" || failed=1; done
+  test $failed = 0 || { echo "Tests fehlgeschlagen, nichts installiert."; exit 1; }
 fi
 ./Notizwerk/build.command
 codesign --verify --strict Notizwerk.app

@@ -100,7 +100,7 @@ extension Board {
     pressure = ink.pressure ?? true
     if let preset = ink.presetTool { tool = preset }
     collapsed = state.collapsed
-    let books = Set(lib.pages.map(\.book))
+    let books = Set((lib.nodes ?? []).map(\.tag))
     pinnedBooks = (state.pinnedBooks ?? []).filter(books.contains)
     recentBooks = (state.recentBooks ?? []).filter(books.contains)
     lastPages = (state.lastPages ?? [:]).filter { books.contains($0.key) }
@@ -217,6 +217,7 @@ extension Board {
   func rememberBook() {
     let book = page.book
     lastPages[book] = page.id
+    for n in outline.chain(page.node) { lastPages[n.tag] = page.id }
     if recentBooks.first != book {
       recentBooks = [book] + recentBooks.filter { $0 != book }.prefix(11)
     }

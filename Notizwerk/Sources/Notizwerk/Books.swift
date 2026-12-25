@@ -45,7 +45,11 @@ extension Desk {
     stars = false
     bookQuery = ""
     choosingBook = false
-    m.openBook(book)
+    if let n = m.bookNode(book), !m.open(n.id) {
+      var s = Sheet()
+      s.node = n.id
+      m.add(s)
+    }
     m.showSide = true
     m.canvas?.window?.makeFirstResponder(m.canvas)
   }
@@ -53,17 +57,19 @@ extension Desk {
     choosingBook = false
     m.showSide = true
     m.prompt("Neues Notizheft") { name in
-      if m.lib.pages.contains(where: { $0.book == name }) {
-        switchBook(name)
+      if let old = m.lib.nodes?.first(where: {
+        $0.kind == .book && $0.parent == nil && $0.title == name
+      }) {
+        switchBook(old.tag)
       } else {
         query = ""
         stars = false
-        m.add(Sheet(book: name))
+        m.newNode(.book, name, in: nil)
       }
     }
   }
   var bookRail: some View {
-    let books = Set(m.lib.pages.map(\.book))
+    let books = Set((m.lib.nodes ?? []).map(\.tag))
     let pins = m.pinnedBooks.filter(books.contains)
     let recent = ([m.page.book] + m.recentBooks.filter { $0 != m.page.book }).filter {
       books.contains($0) && !pins.contains($0)
@@ -114,53 +120,56 @@ extension Desk {
     return Button {
       if active && !choosingBook { m.showSide.toggle() } else { switchBook(book) }
     } label: {
-      BookBadge(name: book, hex: m.bookHex(book)).padding(3)
+      BookBadge(name: m.bookTitle(book), hex: m.bookHex(book)).padding(3)
         .overlay(
           RoundedRectangle(cornerRadius: 10).stroke(
             active ? Color.white : Color.clear, lineWidth: 2)
         )
-    }.buttonStyle(.plain).help(book + (active ? " · Seiten ein-/ausklappen" : ""))
-      .accessibilityLabel(book)
+    }.buttonStyle(.plain).help(m.bookTitle(book) + (active ? " · Seiten ein-/ausklappen" : ""))
+      .accessibilityLabel(m.bookTitle(book))
       .contextMenu {
         Button(m.pinnedBooks.contains(book) ? "Heft lösen" : "Heft anheften") { m.togglePin(book) }
-        Button("Neue Seite") {
-          switchBook(book)
-          m.add(Sheet(book: book))
-        }
+        if let n = m.bookNode(book) { nodeMenu(n) }
       }
   }
   var bookDirectory: some View {
-    let grouped = Dictionary(grouping: m.lib.pages, by: { $0.book })
+    let o = m.outline
     let q = bookQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-    let names = grouped.keys.filter { q.isEmpty || $0.localizedStandardContains(q) }.sorted {
-      $0.localizedStandardCompare($1) == .orderedAscending
+    let books = (m.lib.nodes ?? []).filter {
+      $0.kind == .book && (q.isEmpty || $0.title.localizedStandardContains(q))
     }
-    let pinned = m.pinnedBooks.filter { names.contains($0) }
-    let other = names.filter { !pinned.contains($0) }
+    let pinned = books.filter { m.pinnedBooks.contains($0.tag) }
+    let tree = q.isEmpty ? directory(o) : books.map {
+      TreeRow(id: $0.id, depth: 0, node: $0, count: o.treePages($0.id).count)
+    }
     return VStack(alignment: .leading, spacing: 12) {
       HStack {
         Text("Notizhefte").font(.title3.bold())
-        Text(String(names.count)).foregroundStyle(.secondary)
+        Text(String(books.count)).foregroundStyle(.secondary)
         Spacer()
         icon("xmark", "Zurück zur Seite") { choosingBook = false }
       }
       TextField("Heft suchen", text: $bookQuery).textFieldStyle(.roundedBorder).focused($searching)
-        .onSubmit { if let first = (pinned + other).first { switchBook(first) } }.onExitCommand {
+        .onSubmit { if let first = books.first { switchBook(first.tag) } }.onExitCommand {
           choosingBook = false
         }
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 6) {
-          if names.isEmpty { Text("Kein passendes Heft").foregroundStyle(.secondary) }
-          if !pinned.isEmpty {
+          if tree.isEmpty { Text("Kein passendes Heft").foregroundStyle(.secondary) }
+          if !pinned.isEmpty && q.isEmpty {
             Text("Angeheftet").font(.caption.bold()).foregroundStyle(.secondary)
-            ForEach(pinned, id: \.self) { book in
-              directoryRow(book, count: grouped[book]?.count ?? 0)
-            }
+            ForEach(pinned) { directoryRow($0, count: o.treePages($0.id).count) }
+            Text("Alle Hefte").font(.caption.bold()).foregroundStyle(.secondary)
           }
-          if !other.isEmpty {
-            Text("A – Z").font(.caption.bold()).foregroundStyle(.secondary)
-            ForEach(other, id: \.self) { book in
-              directoryRow(book, count: grouped[book]?.count ?? 0)
+          ForEach(tree) { row in
+            if let n = row.node {
+              Group {
+                if n.kind == .book {
+                  directoryRow(n, count: row.count, place: q.isEmpty ? "" : o.path(n.parent))
+                } else {
+                  folderRow(n, count: row.count)
+                }
+              }.padding(.leading, CGFloat(min(row.depth, 6)) * 13)
             }
           }
         }
@@ -170,35 +179,44 @@ extension Desk {
       } label: {
         Label("Neues Heft", systemImage: "plus").frame(maxWidth: .infinity)
       }.buttonStyle(.borderedProminent).controlSize(.large)
+      HStack {
+        Button("Neuer Ordner …") { create(.folder, in: nil) }
+        Spacer()
+        Button("Archiv …") { archive = true }
+      }.buttonStyle(.plain).foregroundStyle(teal)
     }.padding(14).background(teal.opacity(0.04))
   }
-  func directoryRow(_ book: String, count: Int) -> some View {
-    let pinned = m.pinnedBooks.contains(book)
+  func directoryRow(_ n: Node, count: Int, place: String = "") -> some View {
+    let pinned = m.pinnedBooks.contains(n.tag)
+    let pages = count == 1 ? "1 Seite" : "\(count) Seiten"
     return HStack {
-      Button {
-        switchBook(book)
-      } label: {
-        HStack {
-          BookBadge(name: book, hex: m.bookHex(book))
-          VStack(alignment: .leading, spacing: 2) {
-            Text(book).fontWeight(.medium).lineLimit(2)
-            Text(count == 1 ? "1 Seite" : "\(count) Seiten").font(.caption).foregroundStyle(
-              .secondary)
-          }
-          Spacer(minLength: 0)
-        }.contentShape(Rectangle())
-      }.buttonStyle(.plain).help(book)
+      HStack {
+        BookBadge(name: n.title, hex: m.bookHex(n.tag))
+        VStack(alignment: .leading, spacing: 2) {
+          Text(n.title).fontWeight(.medium).lineLimit(2)
+          Text(place.isEmpty ? pages : place + " · " + pages).font(.caption).foregroundStyle(
+            .secondary)
+        }
+        Spacer(minLength: 0)
+      }.contentShape(Rectangle()).onTapGesture { switchBook(n.tag) }
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+        .accessibilityAction { switchBook(n.tag) }.help(n.title)
       icon(pinned ? "pin.fill" : "pin", pinned ? "Heft lösen" : "Heft anheften") {
-        m.togglePin(book)
+        m.togglePin(n.tag)
       }.foregroundStyle(pinned ? teal : Color.secondary)
     }.padding(6).background(
-      book == m.page.book ? teal.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 10))
+      n.tag == m.page.book ? teal.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 10)
+    )
+    .draggable(n.id.uuidString)
+    .dropDestination(for: String.self) { items, _ in drop(items, on: n) }
+    .contextMenu { nodeMenu(n) }
   }
   var pageHeader: some View {
     let book = m.page.book
     let pinned = m.pinnedBooks.contains(book)
-    let pages = m.lib.pages.filter { $0.book == book }
-    let sections = Set(pages.compactMap(\.section)).sorted()
+    let count = m.treePages(book).count
+    let chain = m.outline.chain(m.page.node)
+    let place = chain.last { $0.kind != .section }?.id
     return VStack(spacing: 10) {
       HStack(spacing: 4) {
         ColorPicker("", selection: bookColor(book), supportsOpacity: false).labelsHidden()
@@ -207,10 +225,11 @@ extension Desk {
           showBooks()
         } label: {
           HStack(spacing: 4) {
-            Text(book).font(.headline).lineLimit(1)
+            Text(m.bookTitle(book)).font(.headline).lineLimit(1)
             Image(systemName: "chevron.down").font(.caption)
           }
-        }.buttonStyle(.plain).help("Heft wechseln · " + book)
+        }.buttonStyle(.plain).help("Heft wechseln · " + m.bookTitle(book))
+          .contextMenu { if let n = m.bookNode(book) { nodeMenu(n) } }
         Spacer(minLength: 0)
         icon(pinned ? "pin.fill" : "pin", pinned ? "Heft lösen" : "Heft anheften") {
           m.togglePin(book)
@@ -224,22 +243,9 @@ extension Desk {
           .foregroundStyle(stars ? Color.orange : Color.secondary)
       }
       HStack {
-        if !sections.isEmpty {
-          Menu("Abschnitt") {
-            ForEach(sections, id: \.self) { section in
-              Button(section) {
-                if let page = pages.first(where: { $0.section == section }) {
-                  query = ""
-                  stars = false
-                  activate(page)
-                }
-              }
-            }
-          }.menuStyle(.borderlessButton).fixedSize()
-        } else {
-          Text(pages.count == 1 ? "1 Seite" : "\(pages.count) Seiten").font(.caption)
-            .foregroundStyle(.secondary)
-        }
+        Menu("Gliedern") { createMenu(in: place) }.menuStyle(.borderlessButton).fixedSize()
+          .help("Abschnitt, Ordner oder Heft an dieser Stelle anlegen")
+        Text(count == 1 ? "1 Seite" : "\(count) Seiten").font(.caption).foregroundStyle(.secondary)
         Spacer()
         Button {
           previews.toggle()
@@ -254,20 +260,33 @@ extension Desk {
   var libraryList: some View {
     let filter = query.trimmingCharacters(in: .whitespacesAndNewlines)
     let global = !filter.isEmpty || stars
-    let grouped = Dictionary(
-      grouping: m.lib.pages.filter { global || $0.book == m.page.book }, by: { $0.book })
+    let o = m.outline
+    let grouped = global ? Dictionary(grouping: m.lib.pages, by: { $0.book }) : [:]
     let shown = grouped.mapValues { pages in
       pages.enumerated().filter {
-        (!stars || $0.element.star == true) && $0.element.matches(filter)
+        (!stars || $0.element.star == true) && $0.element.matches(filter, place: o.path($0.element.node))
       }
     }
     let books = shown.keys.filter { shown[$0]?.isEmpty == false }.sorted {
-      $0.localizedStandardCompare($1) == .orderedAscending
+      m.bookTitle($0).localizedStandardCompare(m.bookTitle($1)) == .orderedAscending
     }
+    let tree = global ? [] : rows(o)
+    let numbers = Dictionary(
+      m.treePages(m.page.book).enumerated().map { ($0.element, $0.offset + 1) },
+      uniquingKeysWith: { a, _ in a })
     return ScrollViewReader { proxy in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 5) {
-          if books.isEmpty {
+          ForEach(tree) { row in
+            Group {
+              if let n = row.node {
+                nodeRow(n, count: row.count)
+              } else if let i = row.page, m.lib.pages.indices.contains(i) {
+                pageRow(m.lib.pages[i], filter: filter, number: numbers[i] ?? 1)
+              }
+            }.padding(.leading, CGFloat(min(row.depth, 6)) * 11)
+          }
+          if global && books.isEmpty {
             Text(stars ? "Keine passenden Favoriten" : "Keine Treffer").font(.headline)
             Button("Alle Seiten anzeigen") {
               stars = false
@@ -285,7 +304,7 @@ extension Desk {
               } label: {
                 HStack {
                   Image(systemName: m.collapsed.contains(book) ? "chevron.right" : "chevron.down")
-                  Text(book).lineLimit(1)
+                  Text(m.bookTitle(book)).lineLimit(1)
                   Spacer()
                   Text(String(shown[book]?.count ?? 0))
                 }

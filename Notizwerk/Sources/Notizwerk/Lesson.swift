@@ -19,6 +19,8 @@ extension Board {
       var s = page
       let book = "Probestunde · Licht"
       s.book = book
+      s.node = nil
+      s.section = nil
       s.name = "01  Licht und Farbe"
       s.items[1].box = CGRect(x: 68, y: 570, width: 62, height: 62)
       func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
@@ -49,6 +51,8 @@ extension Board {
       note(148, 604, "Mit der Auswahl auf ▶ klicken.", 14)
       page = s
       lib.pages[first + 1].book = book
+      lib.pages[first + 1].node = nil
+      lib.pages[first + 1].section = nil
       lib.pages[first + 1].name = "02  Beobachtungen"
       past = oldPast
       past.append(before)
@@ -67,7 +71,7 @@ extension Board {
     }
   }
   func neighbor(_ d: Int) {
-    let indices = lib.pages.indices.filter { lib.pages[$0].book == page.book }
+    let indices = treePages(page.book)
     if let p = indices.firstIndex(of: current), indices.indices.contains(p + d) {
       go(indices[p + d])
     }
@@ -86,11 +90,17 @@ extension Board {
     var other = try JSONDecoder().decode(
       Library.self, from: Data(contentsOf: url.appendingPathComponent("Bibliothek.json")))
     guard !other.pages.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+    other.adopt()
+    let tags = Dictionary((other.nodes ?? []).map { ($0.tag, $0.id) }, uniquingKeysWith: { a, _ in a })
+    let copy = Library.copies(other.nodes ?? [], other.pages)
+    other.pages = copy.pages
+    let nodes = copy.nodes.map { old in
+      var n = old
+      if n.parent == nil { n.title += " · Kopie" }
+      return n
+    }
     var map = [String: String]()
     for i in other.pages.indices {
-      other.pages[i].id = UUID()
-      other.pages[i].assignment = nil
-      other.pages[i].book += " · Kopie"
       for j in other.pages[i].items.indices {
         other.pages[i].items[j].id = UUID()
         let name = other.pages[i].items[j].asset
@@ -120,10 +130,16 @@ extension Board {
     }
     let first = lib.pages.count
     checkpoint()
+    lib.nodes = (lib.nodes ?? []) + nodes
     lib.pages += other.pages
+    adopt()
     for var card in other.cards ?? [] {
       card.id = UUID()
-      card.book += " · Kopie"
+      if let id = tags[card.book], let new = copy.map[id] {
+        card.book = new.uuidString
+      } else {
+        card.book += " · Kopie"
+      }
       lib.cards = (lib.cards ?? []) + [card]
     }
     for (name, ink) in other.presets where lib.presets[name] == nil { lib.presets[name] = ink }

@@ -127,9 +127,9 @@ final class Paint {
         t.kind == .file ? "↧" : t.kind == .link ? "↗" : active ? "Ⅱ" : "▶",
         CGPoint(x: b.minX + 14, y: b.midY - 13), 21, fg, true)
       label(
-        t.kind == .file ? "ANHANG" : t.kind == .link ? "WEBLINK" : "AUDIO",
+        t.kind == .file ? "ANHANG" : t.kind == .link ? (t.label == nil ? "WEBLINK" : "NOTIZWERK") : "AUDIO",
         CGPoint(x: b.minX + 49, y: b.minY + 9), 10, fg, true)
-      label(t.value, CGPoint(x: b.minX + 49, y: b.minY + 25), 13, NSColor(hex: "143444"))
+      label(t.label ?? t.value, CGPoint(x: b.minX + 49, y: b.minY + 25), 13, NSColor(hex: "143444"))
     case .text:
       if t.formula == true, let layout = try? FormulaParser.layout(t.value, size: t.ink.width) {
         layout.paint(b.origin, col)
@@ -242,14 +242,26 @@ extension Board {
       throw CocoaError(.fileWriteUnknown)
     }
     let paint = Paint(assets)
+    // Links work inside the PDF if their target is part of it.
+    let exported = Set(pages.map(\.id))
+    let tree = outline
+    func destination(_ value: String) -> String? {
+      guard let id = NodeLink.target(value) else { return nil }
+      if exported.contains(id) { return id.uuidString }
+      return tree.treePages(id).lazy.map { self.lib.pages[$0].id }.first(where: exported.contains)?
+        .uuidString
+    }
     for s in pages {
-      for b in printRects(s) {
+      for (n, b) in printRects(s).enumerated() {
         let size =
           (s.paper == .landscape || (s.paper == .free && b.width > b.height))
           ? Paper.landscape.size : a4
         var r = CGRect(origin: .zero, size: size)
         let data = NSData(bytes: &r, length: MemoryLayout<CGRect>.size)
         c.beginPDFPage([kCGPDFContextMediaBox as String: data] as CFDictionary)
+        if n == 0 {
+          c.addDestination(s.id.uuidString as CFString, at: CGPoint(x: 0, y: size.height))
+        }
         func renderPage(_ c: CGContext) {
           c.saveGState()
           c.translateBy(x: 0, y: size.height)
@@ -289,15 +301,16 @@ extension Board {
           let factor = min(size.width / b.width, size.height / b.height)
           for t in s.items
           where t.kind == .link && !t.hidden && s.visible(t) && t.bounds.intersects(b) {
-            guard let u = URL(string: t.value), ["http", "https"].contains(u.scheme) else {
-              continue
-            }
             let part = t.bounds.intersection(b)
             let area = CGRect(
               x: size.width / 2 + (part.minX - b.midX) * factor,
               y: size.height / 2 - (part.maxY - b.midY) * factor, width: part.width * factor,
               height: part.height * factor)
-            c.setURL(u as CFURL, for: area)
+            if let name = destination(t.value) {
+              c.setDestination(name as CFString, for: area)
+            } else if let u = URL(string: t.value), ["http", "https"].contains(u.scheme) {
+              c.setURL(u as CFURL, for: area)
+            }
           }
         }
         c.endPDFPage()
@@ -308,11 +321,12 @@ extension Board {
       throw CocoaError(.fileWriteUnknown)
     }
   }
-  func export(_ pages: [Sheet], grid: Bool = true, flat: Bool = false) {
+  func export(_ pages: [Sheet], grid: Bool = true, flat: Bool = false, name: String? = nil) {
+    guard !pages.isEmpty else { return }
     let p = NSSavePanel()
     p.allowedContentTypes = [.pdf]
     p.nameFieldStringValue =
-      (pages.count == 1 ? page.name : page.book).replacingOccurrences(of: "/", with: "-") + ".pdf"
+      (name ?? (pages.count == 1 ? pages[0].name : bookTitle(page.book))).replacingOccurrences(of: "/", with: "-") + ".pdf"
     if p.runModal() == .OK, let url = p.url {
       do {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(

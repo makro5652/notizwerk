@@ -126,6 +126,7 @@ struct Desk: View {
   @State var selectedPupil = ""
   @State var showPupils = false
   @State var jump = false
+  @State var archive = false
   @State var preview: PDFDocument?
   @AppStorage("NWDesign") var design = "Aqua Modern"
   @State var fullScreen = false
@@ -190,9 +191,15 @@ struct Desk: View {
     }.background(Color(nsColor: .windowBackgroundColor))
       .onChange(of: design) { _, _ in m.canvas?.needsDisplay = true }
       .modifier(WindowMode(board: m, fullScreen: $fullScreen))
-      .disabled(jump || courses || preview != nil)
+      .disabled(jump || m.pick != nil || courses || preview != nil)
       .overlay {
         if jump { JumpPanel(items: jumps, show: $jump) }
+        if let pick = m.pick {
+          JumpPanel(
+            items: targets(pick),
+            show: Binding(get: { m.pick != nil }, set: { if !$0 { m.pick = nil } }),
+            hint: pick == .link ? "Linkziel suchen" : "Verschieben nach")
+        }
         if courses {
           SchoolView(m: m, school: school, show: $courses, pupil: selectedPupil).background(
             Color(nsColor: .windowBackgroundColor))
@@ -238,6 +245,21 @@ struct Desk: View {
         }
       }
       .sheet(isPresented: $m.study) { StudyPanel(m: m) }
+      .sheet(isPresented: $archive) { ArchiveView(m: m, show: $archive) }
+      .confirmationDialog(
+        "Das Ziel dieses Links liegt im Archiv.",
+        isPresented: Binding(get: { m.lost != nil }, set: { if !$0 { m.lost = nil } }),
+        titleVisibility: .visible
+      ) {
+        Button("Zurückholen und öffnen") {
+          if let id = m.lost { m.recover(id) }
+          m.lost = nil
+        }
+        Button("Abbrechen", role: .cancel) { m.lost = nil }
+      }
+      .onReceive(
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+      ) { _ in m.purgeArchive() }
       .sheet(item: $m.clip) { PlayerSheet(clip: $0) }
 
       .alert(
@@ -258,7 +280,7 @@ struct Desk: View {
       }
       .onChange(of: m.privacy) { _, v in if v { choosingBook = false } }
       .onChange(of: m.current) { _, _ in
-        if !m.page.matches(query) { query = "" }
+        if !m.page.matches(query, place: m.outline.path(m.page.node)) { query = "" }
         if m.page.star != true { stars = false }
       }
       .onChange(of: m.tool) { _, t in
@@ -310,7 +332,7 @@ struct Desk: View {
           rename()
         } label: {
           VStack(alignment: .leading, spacing: 2) {
-            Text(m.page.book).font(.caption).foregroundStyle(.secondary)
+            Text(m.outline.path(m.page.node)).font(.caption).foregroundStyle(.secondary)
             Text(m.page.name).font(.headline)
           }.lineLimit(1).truncationMode(.tail).frame(minWidth: 70, alignment: .leading)
         }.buttonStyle(.plain).help(m.page.name + " · umbenennen")
@@ -370,9 +392,14 @@ struct Desk: View {
         Button("Abgeflachtes PDF …") { m.export([m.page], flat: true) }
         Button("Seite ohne Raster …") { m.export([m.page], grid: false) }
         Button("Heft als abgeflachtes PDF …") {
-          m.export(m.lib.pages.filter { $0.book == m.page.book }, flat: true)
+          m.export(
+            m.treePages(m.page.book).map { m.lib.pages[$0] }, flat: true,
+            name: m.bookTitle(m.page.book))
         }
-        Button("Ganzes Heft als PDF …") { m.export(m.lib.pages.filter { $0.book == m.page.book }) }
+        Button("Ganzes Heft als PDF …") {
+          m.export(
+            m.treePages(m.page.book).map { m.lib.pages[$0] }, name: m.bookTitle(m.page.book))
+        }
         Divider()
         Button("Bibliothek sichern …") { m.backup() }
         Button("Sicherung als Kopie laden …") { m.importBackup() }
@@ -382,7 +409,7 @@ struct Desk: View {
     }.padding(.horizontal, 16).frame(height: design == "Revu" ? 45 : 60)
       .background { if design == "Revu" { Color.black } else { AquaChrome() } }
   }
-  func rename() { m.prompt("Seite umbenennen", m.page.name) { s in m.edit { $0.name = s } } }
+  func rename() { m.prompt("Seite umbenennen", m.page.name) { m.renamePage($0) } }
   var pupilList: some View {
     let people = school.detail.rows("members").filter { $0.text("role") == "student" }
     return DisclosureGroup("Schülerhefte · " + String(people.count), isExpanded: $showPupils) {
@@ -736,7 +763,7 @@ struct Desk: View {
       icon("chevron.right", "Nächste Seite") { m.neighbor(1) }
       Text(m.tool.rawValue).bold()
       if m.player == nil {
-        let ids = m.lib.pages.filter { $0.book == m.page.book }.map { $0.id }
+        let ids = m.treePages(m.page.book).map { m.lib.pages[$0].id }
         Text("\((ids.firstIndex(of:m.page.id) ?? 0)+1) / \(ids.count)").monospacedDigit()
           .foregroundStyle(.secondary)
       }

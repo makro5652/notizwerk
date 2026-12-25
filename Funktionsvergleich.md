@@ -4,7 +4,7 @@ Grundlage sind die in OneNote auf dem Mac sichtbaren Registerkarten, die drei Sc
 
 | Bereich | Enthalten | Noch offen |
 |---|---|---|
-| Notizbuch und Whiteboard | Hefte, lokale Abschnitte, Seitenvorschau, Farben, Seiten, Schnellnotizen, A4, freie Tafel, Varianten, Tabs mit Sitzungsposition, Tags, Favoriten, Text- und PDF-Suche | Abschnittsgruppen, Unterseiten, interne Sprungziele, Multiwindow-Editor, blockbasierte Textdokumente |
+| Notizbuch und Whiteboard | Hefte, Ordner und Abschnitte beliebig verschachtelt, interne Links, Archiv, Seitenvorschau, Farben, Seiten, Schnellnotizen, A4, freie Tafel, Varianten, Tabs mit Sitzungsposition, Tags, Favoriten, Text- und PDF-Suche | Unterseiten, Multiwindow-Editor, blockbasierte Textdokumente |
 | Start | Inline-Textfelder mit gemischter Formatierung, Überschriften, Hervorhebung, Hoch-/Tiefstellung, Listen, Einzügen, Suche, Tabellen mit Zellformatierung, Zeitstempel | DOCX-Austausch, automatische Gliederung, interaktive Aufgaben, Scribble |
 | Einfügen | Bild, objektgebundene Freihandnotizen, Zwischenablage für Screenshots, PDF-Objekt mit Blattwechsel oder PDF-Ausdruck, Datei, Link, YouTube-Player, Audioimport und Aufnahme, Tabellen, Formeln als Unicode-Text, Emoji-Sticker, Diagrammachsen | Formelsatz, Rechnen, Kalenderdetails, lokales Video, Bildzuschnitt, eigene Stickerbibliotheken und Animationen |
 | Handschrift | Glättung je Stift, nachträgliche Glättung, lineare Zweifarbenverläufe, Favoriten, optionale Druckstärke und Formerkennung für Linien, Ellipsen und Drei- bis Sechsecke, Marker, Teilradierer und selektives Löschen | Texturspitzen, editierbare Druckkurve, Neigung, Handschrift-Reflow und Grundlinien, mehrere Farbstopps, echte Strichverlaufsfarben |

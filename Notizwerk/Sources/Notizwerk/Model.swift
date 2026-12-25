@@ -112,6 +112,7 @@ struct Item: Identifiable, Codable, Equatable {
   var id = UUID(), kind: Tool = .pen, box: CGRect = .zero, ink = Ink(), points = [CGPoint](),
     value = "", asset = "", index = 1, locked = false, hidden = false
   var fill: String?
+  var label: String?  // Shown title of a link inside the library.
   // Position of an erased piece within its original brush stroke. Keeps grain, pattern and taper.
   var strokeStart: Double?, strokeLength: Double?
   var formula: Bool?
@@ -182,6 +183,7 @@ struct Sheet: Identifiable, Codable, Equatable {
   var id = UUID(), book = "Unterricht", name = "Neue Seite", paper = Paper.free, grid = Grid.dots,
     items = [Item]()
   var section: String?, assignment: Assignment?
+  var node: UUID?  // Place in the tree. Book and section are derived from it.
   var off: [String]?
   var pdfText: String?
   var tint: String?, star: Bool?, tags: String?
@@ -199,6 +201,7 @@ struct Library: Codable, Equatable {
   var courseBooks: [String: String]?, sharedPages: [String: PageShare]?
   var colors: [String: String]?, cards: [Card]?
   var trash: [Sheet]?, versions: [Sheet]?, templates: [Sheet]?
+  var nodes: [Node]?, trashNodes: [Node]?
   var pages = [Sheet(name: "Meine erste Tafel")], presets = [String: Ink]()
 }
 struct Editor: Identifiable {
@@ -254,6 +257,8 @@ final class Board: ObservableObject {
   var activeCell = (0, 0)
   @Published var editor: Editor?
   @Published var error: String?
+  @Published var pick: Pick?
+  @Published var lost: UUID?  // Deleted link target.
   @Published var playing: UUID?
   @Published var fontSize = 22.0
   @Published var past = [Library]()
@@ -328,6 +333,13 @@ final class Board: ObservableObject {
         let loaded = try JSONDecoder().decode(Library.self, from: data)
         guard !loaded.pages.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
         lib = loaded
+        if loaded.nodes == nil {
+          let old = root.appendingPathComponent("Stand-vor-0.13.json")
+          if !FileManager.default.fileExists(atPath: old.path) {
+            try data.write(to: old, options: .withoutOverwriting)
+          }
+        }
+        adopt()
         resumeWorkspace()
         let recovery = root.appendingPathComponent("Stand-vor-0.6.json")
         if !FileManager.default.fileExists(atPath: recovery.path) {
@@ -335,12 +347,15 @@ final class Board: ObservableObject {
         }
         try data.write(to: root.appendingPathComponent("LetzterStart.json"), options: .atomic)
       }
+      adopt()
+      purgeArchive()
     } catch {
       damaged = true
       self.error = "Speicherproblem. Original bleibt geschützt. " + error.localizedDescription
     }
   }
   func save() {
+    if !damaged { adopt() }
     keepWorkspace()
     generation += 1
     pending?.cancel()
@@ -363,6 +378,7 @@ final class Board: ObservableObject {
       status = "Speichern gesperrt"
       return
     }
+    adopt()
     status = "Sichere …"
     pending?.cancel()
     generation += 1
@@ -445,6 +461,8 @@ final class Board: ObservableObject {
   }
   func add(_ s: Sheet) {
     checkpoint()
+    var s = s
+    if s.node == nil && s.section == nil && s.book == page.book { s.node = page.node }
     lib.pages.append(s)
     go(lib.pages.count - 1)
     changed()
@@ -454,7 +472,10 @@ final class Board: ObservableObject {
     checkpoint()
     let i = current
     lib.trash = (lib.trash ?? []) + [page]
-    let peers = lib.pages.indices.filter { $0 != i && lib.pages[$0].book == page.book }
+    let near = lib.pages.indices.filter { $0 != i && lib.pages[$0].node == page.node }
+    let peers =
+      near.isEmpty
+      ? lib.pages.indices.filter { $0 != i && lib.pages[$0].book == page.book } : near
     let next = peers.first { $0 > i } ?? peers.last ?? (i > 0 ? i - 1 : 1)
     go(next)
     if next > i { current = next - 1 }

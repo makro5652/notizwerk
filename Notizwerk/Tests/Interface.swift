@@ -92,6 +92,47 @@ import SwiftUI
     m.tool = .pen
     try await capture("Zeichnen")
 
+    let start = m.page.id
+    let book = m.newNode(.book, "Chemie 9b", in: m.newNode(.folder, "Schuljahr 26/27", in: nil))!
+    let folder = m.newNode(.folder, "Säuren und Basen", in: book)!
+    m.newNode(.section, "Theorie", in: folder)
+    let deep = m.newNode(.folder, "Versuche", in: folder)!
+    let lab = m.newNode(.section, "Titration", in: deep)!
+    m.insertLink(folder)
+    try await capture("Baum")
+    window.setContentSize(NSSize(width: 960, height: 620))
+    try await capture("Baum-schmal")
+    m.pick = .move(lab)
+    try await capture("Verschieben-schmal")
+    m.pick = nil
+    precondition(m.deleteNode(book))
+    let archive = NSHostingView(rootView: ArchiveView(m: m, show: .constant(true)))
+    archive.frame = NSRect(x: 0, y: 0, width: 580, height: 430)
+    let sheet = NSWindow(
+      contentRect: archive.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    sheet.contentView = archive
+    archive.layoutSubtreeIfNeeded()
+    let shot = archive.bitmapImageRepForCachingDisplay(in: archive.bounds)!
+    archive.cacheDisplay(in: archive.bounds, to: shot)
+    try shot.representation(using: .png, properties: [:])!.write(
+      to: out.appendingPathComponent("Archiv.png"))
+    m.restoreNode(book)
+    let desk = NSHostingView(
+      rootView: Desk(m: m, choosingBook: true).tint(teal).environment(\.colorScheme, .light))
+    desk.frame = NSRect(x: 0, y: 0, width: 960, height: 620)
+    sheet.setContentSize(desk.frame.size)
+    sheet.contentView = desk
+    desk.layoutSubtreeIfNeeded()
+    try await Task.sleep(nanoseconds: 500_000_000)
+    let list = desk.bitmapImageRepForCachingDisplay(in: desk.bounds)!
+    desk.cacheDisplay(in: desk.bounds, to: list)
+    try list.representation(using: .png, properties: [:])!.write(
+      to: out.appendingPathComponent("Heftauswahl.png"))
+    sheet.contentView = nil
+    window.setContentSize(NSSize(width: 1280, height: 860))
+    view.layoutSubtreeIfNeeded()
+    precondition(m.open(start))
+
     m.studio = true
     m.activateStudio(.bristle)
     try await Task.sleep(nanoseconds: 500_000_000)
@@ -131,11 +172,10 @@ import SwiftUI
     canvas.otherMouseUp(with: middle(.otherMouseUp, 202, 151))
     precondition(abs(m.offset.x - old.x - 62) < 0.01 && abs(abs(m.offset.y - old.y) - 31) < 0.01)
     let zoom = m.scale
-    canvas.scrollWheel(
-      with: NSEvent(
-        cgEvent: CGEvent(
-          scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 1, wheel2: 0,
-          wheel3: 0)!)!)
+    let wheel = CGEvent(
+      scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 1, wheel2: 0, wheel3: 0)!
+    wheel.flags = []  // A key held down on the keyboard must not change the test.
+    canvas.scrollWheel(with: NSEvent(cgEvent: wheel)!)
     precondition(m.scale != zoom)
     print("Shift, Spiegeln, mittlere Maustaste und Mausrad OK")
 

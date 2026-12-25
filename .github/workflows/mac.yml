@@ -19,6 +19,8 @@ jobs:
           node-version: 24
       - name: Zeichnen, Speichern und Export
         run: ./Notizwerk/Tests/check.command
+      - name: Ordner, Links und Archiv
+        run: ./Notizwerk/Tests/tree.command
       - name: Kursabgleich mit dem Server
         run: ./Notizwerk/Tests/course.command
       - name: Oberfläche und Eingaben

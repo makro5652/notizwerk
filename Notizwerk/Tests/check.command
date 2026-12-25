@@ -8,5 +8,5 @@ with wave.open('../Testmaterial/Testton.wav','wb') as w:
  w.setparams((1,2,44100,0,'NONE','NONE'))
  w.writeframes(b''.join(struct.pack('<h',int(2800*math.sin(2*math.pi*(330 if i<44100 else 440)*i/44100)*min(1,(i%44100)/400,(44100-i%44100)/400))) for i in range(88200)))
 PY
-swiftc -module-cache-path ../../work/notizcache Sources/Notizwerk/{Model,LibraryWriter,Formula,Brushes,Canvas,Import,Render,Lesson,Extras,Transform,Study,Drawing,Media,Content,Polygons,Editing,Inline,Helpers}.swift Tests/Smoke.swift -o ../../work/Smoke
+swiftc -module-cache-path ../../work/notizcache Sources/Notizwerk/{Model,Tree,LibraryWriter,Formula,Brushes,Canvas,Import,Render,Lesson,Extras,Transform,Study,Drawing,Media,Content,Polygons,Editing,Inline,Helpers}.swift Tests/Smoke.swift -o ../../work/Smoke
 ../../work/Smoke

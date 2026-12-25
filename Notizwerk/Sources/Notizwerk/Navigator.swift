@@ -44,7 +44,7 @@ extension Desk {
     for page in m.lib.pages {
       let id = page.id
       a.append(
-        Jump(page.name, "doc.text", page.book + " · Seite") {
+        Jump(page.name, "doc.text", m.outline.path(page.node) + " · Seite") {
           if let i = m.lib.pages.firstIndex(where: { $0.id == id }) { m.go(i) }
         })
     }
@@ -54,6 +54,7 @@ extension Desk {
 struct JumpPanel: View {
   let items: [Jump]
   @Binding var show: Bool
+  var hint = "Seiten, Werkzeuge und Aktionen suchen"
   @State var query = ""
   @State var index = 0
   @FocusState var focused: Bool
@@ -72,7 +73,7 @@ struct JumpPanel: View {
       VStack(spacing: 8) {
         HStack(spacing: 12) {
           Image(systemName: "magnifyingglass").foregroundStyle(teal)
-          TextField("Seiten, Werkzeuge und Aktionen suchen", text: $query).textFieldStyle(.plain)
+          TextField(hint, text: $query).textFieldStyle(.plain)
             .font(.title3).focused($focused)
             .onSubmit { if hits.indices.contains(index) { execute(hits[index]) } }
             .onChange(of: query) { _, _ in index = 0 }

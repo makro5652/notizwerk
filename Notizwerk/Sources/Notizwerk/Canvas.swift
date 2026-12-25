@@ -331,6 +331,10 @@ final class Canvas: NSView {
           if t.formula != true { m.wordCaret(at: p, item: t, word: true) }
           return
         }
+        if e.clickCount == 2 && t.kind == .link, let id = NodeLink.target(t.value) {
+          m.follow(id)
+          return
+        }
         if e.clickCount == 2 && t.kind == .link, let u = URL(string: t.value),
           ["https", "http"].contains(u.scheme)
         {

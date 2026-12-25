@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p ../../work
+swiftc -module-cache-path ../../work/notizcache Sources/Notizwerk/{Model,Tree,LibraryWriter,Formula,Brushes,Canvas,Import,Render,Lesson,Extras,Transform,Study,Drawing,Media,Content,Polygons,Editing,Inline,Helpers}.swift Tests/TreeTest.swift -o ../../work/TreeTest
+../../work/TreeTest

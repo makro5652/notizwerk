@@ -121,7 +121,8 @@ extension Board {
   }
   func restore(_ s: Sheet, trash: Bool = false) {
     var copy = s
-    copy.id = UUID()
+    // Pages from the trash keep their identity, so links still find them.
+    if !trash || lib.pages.contains(where: { $0.id == s.id }) { copy.id = UUID() }
     if !trash { copy.assignment = nil }
     add(copy)
     if trash {

@@ -55,9 +55,9 @@ extension Paint {
   }
 }
 extension Sheet {
-  func matches(_ q: String) -> Bool {
+  func matches(_ q: String, place: String = "") -> Bool {
     if q.isEmpty { return true }
-    if [book, name, section ?? "", tags ?? "", pdfText ?? ""].contains(where: {
+    if [place, name, tags ?? "", pdfText ?? ""].contains(where: {
       $0.localizedCaseInsensitiveContains(q)
     }) {
       return true
@@ -83,13 +83,8 @@ extension Desk {
   func pageRow(_ page: Sheet, filter: String, number: Int) -> some View {
     let active = m.page.id == page.id
     return HStack(spacing: 5) {
-      Button {
-        if let i = m.lib.pages.firstIndex(where: { $0.id == page.id }) {
-          m.go(i)
-          m.canvas?.window?.makeFirstResponder(m.canvas)
-        }
-      } label: {
-        HStack(spacing: 8) {
+      // No button: buttons swallow the mouse and the row could not be dragged.
+      HStack(spacing: 8) {
           if previews {
             SheetPreview(page: page, folder: m.assets)
           } else {
@@ -102,13 +97,14 @@ extension Desk {
               .help(page.name)
             if !filter.isEmpty {
               Text(page.snippet(filter)).font(.caption).lineLimit(2).foregroundStyle(.secondary)
-            } else if let section = page.section {
-              Text(section).font(.caption).lineLimit(1).foregroundStyle(.secondary)
+            } else if stars {
+              Text(m.outline.path(page.node)).font(.caption).lineLimit(1).foregroundStyle(.secondary)
             }
           }
           Spacer(minLength: 1)
-        }.contentShape(Rectangle())
-      }.buttonStyle(.plain)
+      }.contentShape(Rectangle()).onTapGesture { choose(page) }
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+        .accessibilityAction { choose(page) }
       Button {
         if let i = m.lib.pages.firstIndex(where: { $0.id == page.id }) {
           m.finishInline()
@@ -127,20 +123,12 @@ extension Desk {
     .overlay(alignment: .leading) {
       if active { Capsule().fill(teal).frame(width: 3).padding(.vertical, 9) }
     }
+    .draggable(page.id.uuidString)
+    .dropDestination(for: String.self) { items, _ in drop(items, on: page) }
     .contextMenu {
       Button("Umbenennen …") {
         activate(page)
         rename()
-      }
-      Button("Abschnitt zuweisen …") {
-        activate(page)
-        m.prompt("Name des Abschnitts", page.section ?? "") { v in m.edit { $0.section = v } }
-      }
-      if page.section != nil {
-        Button("Aus Abschnitt lösen") {
-          activate(page)
-          m.edit { $0.section = nil }
-        }
       }
       Button("Eine Seite nach oben") {
         activate(page)
@@ -157,20 +145,17 @@ extension Desk {
         s.name += " Kopie"
         m.add(s)
       }
-      Menu("Verschieben") {
-        ForEach(Array(Set(m.lib.pages.map { $0.book })).sorted(), id: \.self) { book in
-          Button(book) {
-            activate(page)
-            m.collapsed.remove(book)
-            m.edit { $0.book = book }
-          }
-        }
-      }
+      Button("Verschieben nach …") { m.pick = .move(page.id) }
+      Button("Link kopieren") { m.copyLink(page.id) }
       Button("Seite löschen", role: .destructive) {
         activate(page)
         m.removePage()
       }.disabled(m.lib.pages.count < 2)
     }
+  }
+  func choose(_ s: Sheet) {
+    activate(s)
+    m.canvas?.window?.makeFirstResponder(m.canvas)
   }
   func activate(_ s: Sheet) {
     if let i = m.lib.pages.firstIndex(where: { $0.id == s.id }) { m.go(i) }

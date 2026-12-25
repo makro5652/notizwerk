@@ -11,7 +11,7 @@ struct StudyPanel: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       HStack {
-        Text("Lernkarten · " + m.page.book).font(.title2.bold())
+        Text("Lernkarten · " + m.bookTitle(m.page.book)).font(.title2.bold())
         Spacer()
         Button("Schließen") { dismiss() }.keyboardShortcut(.cancelAction)
       }

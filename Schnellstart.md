@@ -31,6 +31,14 @@ Die zweite Leiste unter **Zeichnen** bietet Füller, Kugelschreiber, Bleistift, 
 
 Die Eingabe unterstützt einen Teil der StarMath-Schreibweise. Geschweifte Klammern gruppieren Ausdrücke, `newline` beginnt eine neue Zeile. Die App setzt mathematische Ausdrücke ohne Berechnung. Die [PDF-Beispiele](Vorschau/Formeln.png) zeigen die Ausgabe. Im Browser werden die gesetzten Formeln als Teil des geteilten Blatts angezeigt.
 
+## Ordner, Abschnitte und Links
+
+- **Gliedern** in der Seitenspalte oder ein Rechtsklick legt Abschnitte, Ordner und Hefte an. Hefte und Ordner lassen sich beliebig ineinander legen, Abschnitte enthalten nur Seiten. Ein Klick klappt einen Eintrag auf oder zu.
+- Verschieben per Ziehen oder über **Verschieben nach …** im Rechtsklickmenü. Eine Seite auf eine andere ziehen sortiert sie davor ein.
+- **Link kopieren** im Rechtsklickmenü und auf einer Seite einfügen. Alternativ **⌘K** und das Ziel suchen. Ein Doppelklick mit der Auswahl öffnet das Ziel. Links überstehen Umbenennen und Verschieben.
+- Gelöschte Hefte, Ordner und Abschnitte liegen im **Archiv** unter der Heftauswahl. Hefte werden dort nach 30 Tagen automatisch endgültig gelöscht. Vorher lassen sie sich zurückholen oder selbst löschen.
+- Beim ersten Start mit 0.13 wird die bisherige Bibliothek als **Stand-vor-0.13.json** gesichert. Diese Datei enthält auch später gelöschte Inhalte und lässt sich bei Bedarf von Hand entfernen.
+
 ## Kursnotizbuch
 
 1. **Kurse** öffnen und am aktualisierten Server anmelden. Für jeden zugewiesenen Kurs entsteht automatisch ein eigenes lokales Heft. Unter **Kurs mit Heft anlegen** kannst du neue Kurse erstellen. Im Browser unter **Klasse verwalten** die Personen zuweisen.
@@ -50,7 +58,7 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 ## Heftwechsel und Vollbild
 
 - **Hefte** oder **⇧⌘O** öffnet die durchsuchbare Übersicht. Die Stecknadel hält häufig verwendete Hefte oben. Darunter stehen die zuletzt genutzten Hefte. Ein Klick führt zur zuletzt geöffneten Seite des jeweiligen Hefts.
-- **Liste** ersetzt die großen Vorschauen durch eine kompakte Ansicht. **Vorschau** schaltet zurück. Ein Klick auf das aktive Heft oder **⌃⌘S** klappt die Seitenspalte ein und aus. Die Suche und der Stern neben der Suche berücksichtigen alle Hefte. Über **Abschnitt** springst du zur ersten Seite des gewünschten Abschnitts.
+- **Liste** ersetzt die großen Vorschauen durch eine kompakte Ansicht. **Vorschau** schaltet zurück. Ein Klick auf das aktive Heft oder **⌃⌘S** klappt die Seitenspalte ein und aus. Die Suche und der Stern neben der Suche berücksichtigen alle Hefte.
 - Über die diagonalen Pfeile oben links, **Ansicht → Vollbild** oder die grüne Fenstertaste öffnest du das native Vollbild ohne Heft- und Seitenspalte. Beim Verlassen wird der vorherige Zustand wiederhergestellt. Der zusätzliche Fokusmodus mit ⇧⌘F reduziert die Werkzeugleiste.
 
 [Heftansicht](Vorschau/Navigation.png) · [Vollbild](Vorschau/Vollbild.png)

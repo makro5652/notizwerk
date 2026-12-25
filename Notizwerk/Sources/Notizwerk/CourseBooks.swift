@@ -11,14 +11,30 @@ extension School {
   func courseID(_ board: Board) -> String? {
     courses.first { book(board, $0.text("id")) == board.page.book }?.text("id")
   }
+  // Brings a deleted course book back, from the archive if it is still there.
+  func openBook(_ board: Board, _ course: String) {
+    guard let name = book(board, course) else { return }
+    if board.bookNode(name) == nil {
+      if let old = board.trashRoots.first(where: { root in
+        board.archived(root.id).contains { $0.tag == name }
+      }) {
+        board.restoreNode(old.id)
+      } else {
+        board.lib.courseBooks?[account + course] = nil
+        ensureBooks(board)
+      }
+    }
+    if let name = book(board, course) { board.openBook(name) }
+  }
   func ensureBooks(_ board: Board) {
     guard !user.isEmpty, !board.damaged, !board.copying else { return }
-    var names = Set(board.lib.pages.map(\.book))
+    board.adopt()
+    var names = Set((board.lib.nodes ?? []).map(\.tag))
     var bindings = board.lib.courseBooks ?? [:]
     var added = false
     for course in courses {
       let key = account + course.text("id")
-      if let name = bindings[key], names.contains(name) { continue }
+      if bindings[key] != nil { continue }  // Deleted course books stay deleted.
       let base = "Kurs · " + course.text("title")
       var name = base
       var n = 1
@@ -42,6 +58,8 @@ extension School {
   func signature(_ page: Sheet) throws -> String {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
+    var page = page
+    page.node = nil  // Moving a page does not change its content.
     return Data(SHA256.hash(data: try encoder.encode(page))).base64EncodedString()
   }
 
@@ -186,9 +204,9 @@ extension SchoolView {
           }
         }.disabled(courseName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       }
-      if let book = school.book(m, school.cid) {
+      if school.book(m, school.cid) != nil {
         Button {
-          m.openBook(book)
+          school.openBook(m, school.cid)
           m.showSide = true
           show = false
         } label: {

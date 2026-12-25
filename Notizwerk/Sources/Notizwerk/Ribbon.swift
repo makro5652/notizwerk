@@ -285,12 +285,7 @@ extension Desk {
         Button("Version sichern") { m.snapshot() }
         ForEach((m.lib.versions ?? []).reversed()) { s in Button(s.name) { m.restore(s) } }
       }
-      Menu("Papierkorb") {
-        if (m.lib.trash ?? []).isEmpty { Text("Leer") }
-        ForEach(m.lib.trash ?? []) { s in
-          Button("Zurückholen · " + s.name) { m.restore(s, trash: true) }
-        }
-      }
+      Button("Archiv …") { archive = true }
       Toggle("Einrasten", isOn: $m.snap)
     }
     tile(
