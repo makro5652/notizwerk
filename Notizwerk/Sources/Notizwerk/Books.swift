@@ -46,9 +46,7 @@ extension Desk {
     bookQuery = ""
     choosingBook = false
     if let n = m.bookNode(book), !m.open(n.id) {
-      var s = Sheet()
-      s.node = n.id
-      m.add(s)
+      m.newPage(in: n.id)
     }
     m.showSide = true
     m.canvas?.window?.makeFirstResponder(m.canvas)
@@ -210,6 +208,7 @@ extension Desk {
     .draggable(n.id.uuidString)
     .dropDestination(for: String.self) { items, _ in drop(items, on: n) }
     .contextMenu { nodeMenu(n) }
+    .swipeMenu { nodeMenu(n) }
   }
   var pageHeader: some View {
     let book = m.page.book

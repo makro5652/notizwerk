@@ -218,7 +218,10 @@ extension Board {
     current = 0
     lib = next
     current = target
-    if moved { showPosition() }
+    if moved {
+      place = page.node
+      showPosition()
+    }
     changed()
   }
   func showPosition() {
@@ -246,7 +249,7 @@ extension Board {
     }
     let n = Node(parent: parent, kind: kind, title: title)
     // Books and sections start with a page, folders stay empty.
-    var s = Sheet()
+    var s = like(Sheet())
     s.node = n.id
     rearrange(open: kind == .folder ? nil : s.id) {
       $0.nodes = ($0.nodes ?? []) + [n]

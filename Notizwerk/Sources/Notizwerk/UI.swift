@@ -34,7 +34,7 @@ let teal = Color(nsColor: .dynamic(light: "0069BC", dark: "78D6FF"))
     }.defaultSize(width: 1270, height: 830).commands {
       CommandGroup(replacing: .newItem) {
         Group {
-          Button("Neue Seite") { m.add(Sheet(book: m.page.book)) }.keyboardShortcut("n")
+          Button("Neue Seite") { m.newPage() }.keyboardShortcut("n")
           Button("Sichern") { m.save() }.keyboardShortcut("s")
           Button("Probestunde laden") { m.example() }
           Button("PDF importieren …") { m.choose(.pdf) }.keyboardShortcut("o")
@@ -491,11 +491,15 @@ struct Desk: View {
           Button(p.rawValue) {
             query = ""
             stars = false
-            m.add(Sheet(book: m.page.book, paper: p))
+            m.newPage(p)
           }
         }
       } label: {
         Label("Neue Seite", systemImage: "plus")
+      } primaryAction: {
+        query = ""
+        stars = false
+        m.newPage()
       }.controlSize(.large).buttonStyle(.borderedProminent).tint(teal)
     }.padding(14).background(
       LinearGradient(
