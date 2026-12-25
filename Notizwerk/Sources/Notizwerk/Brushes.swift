@@ -251,6 +251,32 @@ final class BrushGeometry {
     style == t.ink && start == t.strokeStart && length == t.strokeLength && points == t.points
       && widths == t.tiltWidths
   }
+  func extent(_ size: CGSize) -> CGRect {
+    CGRect(origin: .zero, size: size).insetBy(dx: -style.width * 0.4, dy: -style.width * 0.4)
+  }
+  private var picture: (image: CGImage, density: CGFloat)?
+  var pictureCost: Int { picture.map { $0.image.bytesPerRow * $0.image.height } ?? 0 }
+  // Screen only. Rendered at the next half power of two, so zooming rarely renders again.
+  func screenImage(_ size: CGSize, scale: CGFloat) -> CGImage? {
+    guard scale.isFinite, scale > 0 else { return nil }
+    let density = pow(2, ceil(log2(scale) * 2 - 0.001) / 2)
+    if let picture, picture.density == density { return picture.image }
+    let area = extent(size)
+    let width = ceil(area.width * density)
+    let height = ceil(area.height * density)
+    guard width >= 1, height >= 1, width < 8192, height < 8192, width * height < 6_000_000,
+      let c = CGContext(
+        data: nil, width: Int(width), height: Int(height), bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return nil }
+    c.scaleBy(x: width / area.width, y: height / area.height)
+    c.translateBy(x: -area.minX, y: -area.minY)
+    draw(c, size)
+    guard let image = c.makeImage() else { return nil }
+    picture = (image, density)
+    return image
+  }
   func draw(_ c: CGContext, _ bounds: CGSize) {
     let col = NSColor(hex: style.color)
     let gradient =
@@ -261,8 +287,11 @@ final class BrushGeometry {
     c.saveGState()
     defer { c.restoreGState() }
     c.setAlpha(min(1, max(0, style.opacity ?? 1)))
-    c.beginTransparencyLayer(auxiliaryInfo: nil)
+    // Full-page transparency layers dominate the cost, so limit them to the stroke.
+    let area = extent(bounds)
+    c.clip(to: area)
     let visible = c.boundingBoxOfClipPath
+    c.beginTransparencyLayer(in: area, auxiliaryInfo: nil)
     for k in layers.indices {
       c.saveGState()
       defer { c.restoreGState() }
@@ -278,7 +307,7 @@ final class BrushGeometry {
       }
       // Sections overlap. Group them so a translucent layer does not darken at the joints.
       let grouped = alpha[k] < 1 && layers[k].count > 1
-      if grouped { c.beginTransparencyLayer(auxiliaryInfo: nil) }
+      if grouped { c.beginTransparencyLayer(in: area, auxiliaryInfo: nil) }
       c.setFillColor(core ? NSColor.white.cgColor : col.cgColor)
       for path in layers[k] where path.boundingBoxOfPath.intersects(visible) {
         c.addPath(path)

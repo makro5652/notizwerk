@@ -139,6 +139,18 @@ import SwiftUI
     precondition(m.scale != zoom)
     print("Shift, Spiegeln, mittlere Maustaste und Mausrad OK")
 
+    func frames(_ label: String) {
+      let start = Date()
+      for _ in 0..<10 {
+        m.offset.x += 3
+        let rep = canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds)!
+        canvas.cacheDisplay(in: canvas.bounds, to: rep)
+      }
+      print(label, String(format: "· %.0f ms je Bild", Date().timeIntervalSince(start) * 100))
+    }
+    frames("Pinselseite verschieben, erster Durchgang")
+    frames("Pinselseite verschieben, mit Zwischenspeicher")
+
     // Cost of one preview frame for a long stroke.
     let c = CGContext(
       data: nil, width: 2400, height: 1600, bitsPerComponent: 8, bytesPerRow: 0,

@@ -33,7 +33,7 @@ final class Canvas: NSView {
   override var acceptsFirstResponder: Bool { true }
   init(_ board: Board) {
     m = board
-    paint = Paint(board.assets)
+    paint = Paint(board.assets, screen: true)
     super.init(frame: .zero)
     registerForDraggedTypes([.fileURL])
   }
@@ -160,6 +160,8 @@ final class Canvas: NSView {
     if var t = draft, !forClass || !((s.off ?? []).contains(m.layer)) {
       if shift && t.isStroke { t.straighten(from: start, to: world(last)) }
       if m.tool.sides == nil && (t.isStroke || t.kind == .arrow || t.kind == .line) { t.finish() }
+      paint.drafting = true
+      defer { paint.drafting = false }
       for var item in t.reflected(mirrorMode, around: symmetryCenter) {
         item.id = t.id  // Mirrored previews share one cached geometry.
         paint.draw(item)

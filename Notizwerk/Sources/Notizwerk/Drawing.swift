@@ -200,7 +200,7 @@ final class Audience: NSView {
   let paint: Paint
   init(_ m: Board) {
     board = m
-    paint = Paint(m.assets)
+    paint = Paint(m.assets, screen: true)
     super.init(frame: .zero)
   }
   required init?(coder: NSCoder) { fatalError() }

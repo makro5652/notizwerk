@@ -3,7 +3,7 @@ import AppKit
 import PDFKit
 
 @main struct Smoke {
-  static func bitmap(_ items: [Item]) -> [UInt8] {
+  static func bitmap(_ items: [Item], screen: Bool = false) -> [UInt8] {
     let width = 800
     let height = 240
     var bytes = [UInt8](repeating: 255, count: width * height * 4)
@@ -16,7 +16,7 @@ import PDFKit
       c.scaleBy(x: 2, y: -2)
       NSGraphicsContext.saveGraphicsState()
       NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
-      let paint = Paint(FileManager.default.temporaryDirectory)
+      let paint = Paint(FileManager.default.temporaryDirectory, screen: screen)
       for t in items { paint.draw(t) }
       NSGraphicsContext.restoreGraphicsState()
     }
@@ -40,6 +40,9 @@ import PDFKit
       stroke.finish()
       let before = bitmap([stroke])
       precondition(before.contains { $0 != 255 }, name)
+      let onScreen = bitmap([stroke], screen: true)
+      let deviation = zip(before, onScreen).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+      precondition(deviation < before.count, "\(name): Bildschirmbild weicht ab (\(deviation))")
       let first = stroke.fragments(at: CGPoint(x: 150, y: 60 + 22 * sin(150 / 38.0)), radius: 6)
       precondition(first.count == 2, "\(name): \(first.count) Teile")
       let second = first[1].fragments(

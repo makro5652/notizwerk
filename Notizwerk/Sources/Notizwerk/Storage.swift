@@ -110,7 +110,7 @@ extension Board {
         try fm.moveItem(at: stage, to: destination)
         defaults.set(destination, forKey: Board.storageKey)
         root = destination
-        canvas?.paint = Paint(assets)
+        canvas?.paint = Paint(assets, screen: true)
         canvas?.needsDisplay = true
         transferStatus = "Kopie geprüft. Ab jetzt wird am neuen Ort gespeichert."
       } catch {

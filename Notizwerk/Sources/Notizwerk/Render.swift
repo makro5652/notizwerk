@@ -5,9 +5,13 @@ final class Paint {
   let images = NSCache<NSString, NSImage>(), pdfs = NSCache<NSString, PDFDocument>()
   let brushes = NSCache<NSUUID, BrushGeometry>()
   let assets: URL
-  init(_ url: URL) {
+  // On screen, finished brush strokes are reused as images. Exports always stay vector based.
+  let screen: Bool
+  var drafting = false
+  init(_ url: URL, screen: Bool = false) {
     assets = url
-    brushes.totalCostLimit = 32 * 1024 * 1024
+    self.screen = screen
+    brushes.totalCostLimit = (screen ? 256 : 32) * 1024 * 1024
     images.countLimit = 28
     pdfs.countLimit = 6
   }
@@ -145,11 +149,24 @@ final class Paint {
       c.translateBy(x: b.minX, y: b.minY)
       if t.kind == .pen, t.ink.tip != nil {
         let id = t.id as NSUUID
+        let brush: BrushGeometry
         if let cached = brushes.object(forKey: id), cached.matches(t) {
-          cached.draw(c, b.size)
+          brush = cached
         } else {
-          let brush = BrushGeometry(t)
+          brush = BrushGeometry(t)
           brushes.setObject(brush, forKey: id, cost: brush.cost)
+        }
+        let m = c.ctm
+        let before = brush.pictureCost
+        if screen, !drafting,
+          let image = brush.screenImage(b.size, scale: sqrt(abs(m.a * m.d - m.b * m.c)))
+        {
+          if brush.pictureCost != before {
+            brushes.setObject(brush, forKey: id, cost: brush.cost + brush.pictureCost)
+          }
+          c.interpolationQuality = .high
+          c.draw(image, in: brush.extent(b.size))
+        } else {
           brush.draw(c, b.size)
         }
         return
