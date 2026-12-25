@@ -86,3 +86,7 @@ docker compose ps
 ![Heftwechsel am Mac](Vorschau/Navigation.png)
 
 ![Notizwerk im Browser](Vorschau/Anmeldung.png)
+
+## Lizenz
+
+Copyright © 2026 Marvin Kronsbein. Alle Rechte vorbehalten (all rights reserved). Nutzung, Weitergabe und Veränderung nur mit vorheriger schriftlicher Zustimmung, siehe [LICENSE](LICENSE). Bestandteile Dritter wie PDF.js bleiben unter ihren eigenen Lizenzen.
