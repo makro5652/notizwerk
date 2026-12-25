@@ -503,6 +503,12 @@ final class Board: ObservableObject {
     go(lib.pages.count - 1)
     changed()
   }
+  // A new page in the place that was used last and with the look of the current page.
+  func newPage(_ paper: Paper? = nil, in node: UUID? = nil) {
+    var s = Sheet(book: page.book, paper: paper ?? page.paper)
+    s.node = node
+    add(s)
+  }
   func removePage() {
     guard lib.pages.count > 1 else { return }
     if let c = page.course {
