@@ -1,1 +1,1 @@
-{"name":"notizwerk-kurse","version":"0.18.0","private":true,"license":"UNLICENSED","type":"module","engines":{"node":">=24"},"scripts":{"start":"node server.mjs","test":"node --test"},"dependencies":{"pdfjs-dist":"5.4.624"}}
+{"name":"notizwerk-kurse","version":"0.19.0","private":true,"license":"UNLICENSED","type":"module","engines":{"node":">=24"},"scripts":{"start":"node server.mjs","test":"node --test"},"dependencies":{"pdfjs-dist":"5.4.624"}}

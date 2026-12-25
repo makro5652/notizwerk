@@ -26,11 +26,29 @@ const schema = `
  CREATE TABLE group_members(grp TEXT REFERENCES groups(id),user TEXT REFERENCES users(id),PRIMARY KEY(grp,user));
  CREATE TABLE standards(course TEXT REFERENCES courses(id),title TEXT,pos INTEGER,PRIMARY KEY(course,title));`;
 
+// Only adds tables, so that server 0.18 still starts with the same database.
+const added = `
+ CREATE TABLE IF NOT EXISTS tasks(node TEXT PRIMARY KEY REFERENCES nodes(id) ON DELETE CASCADE,due INTEGER,handed INTEGER);
+ CREATE TABLE IF NOT EXISTS course_archive(course TEXT PRIMARY KEY REFERENCES courses(id),at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS course_seen(user TEXT REFERENCES users(id),course TEXT REFERENCES courses(id),
+  since INTEGER NOT NULL,PRIMARY KEY(user,course));
+ CREATE TABLE IF NOT EXISTS node_seen(user TEXT REFERENCES users(id),node TEXT REFERENCES nodes(id) ON DELETE CASCADE,
+  at INTEGER NOT NULL,PRIMARY KEY(user,node));`;
+function dueDate(x) {
+  requireValue(
+    x === null || (Number.isSafeInteger(x) && x > now() && x <= now() + 2 * 366 * 86400),
+    "Die Frist muss in der Zukunft liegen, höchstens zwei Jahre.",
+    400,
+  );
+  return x;
+}
+
 export function notebook({ db, get, all, run, atomic, directory }) {
   let shareCode;
   const version = get("PRAGMA user_version").user_version;
   if (version > 2) throw Error("Die Datenbank stammt von einer neueren Notizwerk-Version.");
   if (version < 2) upgrade();
+  db.exec(added);
 
   function addNode(n) {
     const pos =
@@ -189,15 +207,17 @@ export function notebook({ db, get, all, run, atomic, directory }) {
 
   function handler(me) {
     const staff = me.role !== "student";
+    // Students lose every access to an archived course, staff keeps it.
     const member = (course) =>
-      !!get("select 1 from members where course=? and user=?", course, me.id);
+      !!get(
+        "select 1 from members m where course=? and user=? and (? or not exists(select 1 from course_archive a where a.course=m.course))",
+        course, me.id, Number(staff),
+      );
     const manage = (course) =>
       me.role === "admin" ||
       (staff && (!!get("select 1 from courses where id=? and owner=?", course, me.id) || member(course)));
-    const mayRead = (n) =>
-      staff
-        ? manage(n.course)
-        : member(n.course) && (n.area === "library" || (n.area === "student" && n.owner === me.id));
+    const visible = (n) => staff || n.area === "library" || (n.area === "student" && n.owner === me.id);
+    const mayRead = (n) => (staff ? manage(n.course) : member(n.course)) && visible(n);
     // Same answer for missing, deleted and foreign nodes.
     function read(id) {
       const n = typeof id === "string" && get("select * from nodes where id=?", id);
@@ -233,6 +253,13 @@ export function notebook({ db, get, all, run, atomic, directory }) {
       requireValue(mayShape(area, owner) && (staff ? manage(course) : member(course)));
       return { area, owner, parent: null };
     }
+    const markSeen = (id) => run("insert or replace into node_seen values(?,?,?)", me.id, id, now());
+    // Renaming, archiving and co-teachers are up to the owner and the administration.
+    function owned(id) {
+      const c = get("select * from courses where id=?", id);
+      requireValue(c && staff && (me.role === "admin" || c.owner === me.id));
+      return c;
+    }
     const publicNode = (n) => ({
       id: n.id, parent: n.parent, area: n.area, owner: n.owner, kind: n.kind, title: n.title,
       fixed: !!n.fixed, ...(staff ? { source: n.source } : {}),
@@ -245,11 +272,16 @@ export function notebook({ db, get, all, run, atomic, directory }) {
         const c = get("select * from courses where id=?", a.course);
         requireValue(c && (manage(c.id) || (!staff && member(c.id))));
         const t = tree(c.id);
+        let since = get("select since from course_seen where user=? and course=?", me.id, c.id)?.since;
+        if (since === undefined)
+          run("insert into course_seen values(?,?,?)", me.id, c.id, (since = now()));
         const leaves = new Map(
           all(
-            `select l.node,l.rev,l.version,l.state,l.updated,l.author=? as mine,c.rev as crev,c.base
-             from leaves l join nodes n on n.id=l.node left join corrections c on c.node=l.node where n.course=?`,
-            me.id, c.id,
+            `select l.node,l.rev,l.version,l.state,l.updated,l.author=? as mine,c.rev as crev,c.base,
+              c.updated as cupdated,t.due,t.handed,s.at as seen
+             from leaves l join nodes n on n.id=l.node left join corrections c on c.node=l.node
+             left join tasks t on t.node=l.node left join node_seen s on s.user=? and s.node=l.node where n.course=?`,
+            me.id, me.id, c.id,
           ).map((l) => [l.node, l]),
         );
         const shown = new Map(
@@ -260,7 +292,12 @@ export function notebook({ db, get, all, run, atomic, directory }) {
               ).map((x) => [x.node, x.expires])
             : [],
         );
-        const nodes = t.live.filter(mayRead).map((n) => {
+        // Teachers: work handed in. Students: any change, corrections included.
+        const fresh = (n, l) =>
+          (!staff || (n.area === "student" && l.state === "submitted")) &&
+          Math.max(l.updated, staff ? 0 : (l.cupdated ?? 0)) > Math.max(since, l.seen ?? 0);
+        // Access to the course is checked above, once is enough for thousands of nodes.
+        const nodes = t.live.filter(visible).map((n) => {
           const l = leaves.get(n.id);
           return {
             ...publicNode(n),
@@ -269,6 +306,8 @@ export function notebook({ db, get, all, run, atomic, directory }) {
               rev: l.rev, version: l.version, state: l.state, updated: l.updated,
               ...(staff && { mine: !!l.mine }), correction: l.crev ?? null,
               stale: l.crev != null && l.base !== l.version,
+              ...(n.area === "student" && { due: l.due, handed: l.handed }),
+              ...(fresh(n, l) && { fresh: true }),
             }),
           };
         });
@@ -309,6 +348,7 @@ export function notebook({ db, get, all, run, atomic, directory }) {
             links: linkList(staff ? a.links : []), author: me.id,
             state: staff ? null : "open", rev: staff ? 1 : 0,
           });
+          markSeen(id);
           return { id, rev: staff ? 1 : 0 };
         });
       },
@@ -336,6 +376,9 @@ export function notebook({ db, get, all, run, atomic, directory }) {
           others.splice(i < 0 ? others.length : i, 0, n.id);
           run("update nodes set parent=? where id=?", at.parent, n.id);
           for (const x of all_) run("update nodes set area=? where id=?", at.area, x.id);
+          // Publishing counts as a change, students see the pages as new.
+          if (n.area === "prep" && at.area === "library")
+            for (const x of all_) run("update leaves set updated=? where node=?", now(), x.id);
           others.forEach((id, k) => run("update nodes set pos=? where id=?", k + 1, id));
           return { area: at.area };
         });
@@ -412,11 +455,114 @@ export function notebook({ db, get, all, run, atomic, directory }) {
             "update leaves set content=?,state=?,rev=rev+1,version=?,updated=? where node=?",
             content, state, version, now(), p.id,
           );
+          markSeen(p.id);
+          if (a.submit)
+            run(
+              "insert into tasks(node,handed) values(?,?) on conflict(node) do update set handed=excluded.handed",
+              p.id, now(),
+            );
           if (!sheets) return;
           run("update leaves set sheet=? where node=?", addSheet(JSON.stringify(sheets)), p.id);
           dropSheet(p.sheet);
         });
         return { rev: p.rev + 1, state, version };
+      },
+      withdraw(a) {
+        const p = leaf(a.id);
+        requireValue(!staff && p.owner === me.id);
+        requireValue(p.state === "submitted", "Nur abgegebene Arbeiten lassen sich zurückziehen.", 409);
+        requireValue(p.rev === a.rev, "Neuerer Stand vorhanden.", 409);
+        requireValue(
+          !get("select 1 from corrections where node=? and base=?", p.id, p.version),
+          "Die Korrektur hat schon begonnen.",
+          409,
+        );
+        atomic(() => {
+          run("update leaves set state='open',rev=rev+1,updated=? where node=?", now(), p.id);
+          run("update tasks set handed=null where node=?", p.id);
+          markSeen(p.id);
+        });
+        return { rev: p.rev + 1, state: "open" };
+      },
+      // Due date of one student page, or of all copies of a template.
+      setDue(a) {
+        const p = leaf(a.id);
+        requireValue(staff);
+        const due = dueDate(a.due);
+        const pages =
+          p.area === "student"
+            ? [p]
+            : tree(p.course).live.filter((n) => n.area === "student" && n.kind === "page" && n.source === p.id);
+        atomic(() => {
+          for (const n of pages)
+            run("insert into tasks(node,due) values(?,?) on conflict(node) do update set due=excluded.due", n.id, due);
+        });
+        return { count: pages.length };
+      },
+      seen(a) {
+        requireValue(Array.isArray(a.ids) && a.ids.length <= 200, "Höchstens 200 Seiten auf einmal.", 400);
+        atomic(() => {
+          for (const id of a.ids) {
+            const n = typeof id === "string" && get("select * from nodes where id=?", id);
+            if (n && n.kind === "page" && mayRead(n) && !isDeleted(n.id)) markSeen(n.id);
+          }
+        });
+        return {};
+      },
+      renameCourse(a) {
+        run("update courses set title=? where id=?", str(a.title), owned(a.course).id);
+        return {};
+      },
+      archiveCourse(a) {
+        const c = owned(a.course);
+        requireValue(typeof a.archived === "boolean", "Eingaben prüfen.", 400);
+        atomic(() => {
+          if (!a.archived) return run("delete from course_archive where course=?", c.id);
+          run("insert or ignore into course_archive values(?,?)", c.id, now());
+          run("delete from node_codes where node in (select id from nodes where course=?)", c.id);
+        });
+        return {};
+      },
+      // Library, preparation and default sections for a new school year. Nothing about people.
+      copyCourse(a) {
+        requireValue(staff && get("select 1 from courses where id=?", a.course) && manage(a.course));
+        const title = str(a.title), id = uid();
+        return atomic(() => {
+          // A moved node may come before its parent.
+          db.exec("PRAGMA defer_foreign_keys=ON");
+          run("insert into courses values(?,?,?)", id, title, me.id);
+          run("insert into standards select ?,title,pos from standards where course=?", id, a.course);
+          const nodes = tree(a.course).live.filter((n) => n.area !== "student");
+          const copies = new Map(nodes.map((n) => [n.id, uid()]));
+          const leaves = new Map(
+            all("select l.* from leaves l join nodes n on n.id=l.node where n.course=?", a.course).map((l) => [l.node, l]),
+          );
+          for (const n of nodes) {
+            addNode({ ...n, id: copies.get(n.id), course: id, parent: copies.get(n.parent) });
+            const l = leaves.get(n.id);
+            if (!l) continue;
+            const links = JSON.parse(l.links).map((k) => ({ ...k, target: copies.get(k.target) ?? null }));
+            // The sheet is shared until one side changes its page.
+            addLeaf(copies.get(n.id), l.sheet, { links: JSON.stringify(links), author: me.id, rev: 1 });
+          }
+          return { id };
+        });
+      },
+      teachers() {
+        requireValue(staff);
+        return { teachers: all("select id,name from users where role='teacher' and disabled=0 order by name") };
+      },
+      coTeacher(a) {
+        const c = owned(a.course);
+        requireValue(typeof a.add === "boolean", "Eingaben prüfen.", 400);
+        const u = get("select id,disabled from users where id=? and role='teacher'", a.user);
+        // A locked account can still be taken out.
+        requireValue(u && u.id !== c.owner && !(a.add && u.disabled), "Lehrkraft prüfen.", 400);
+        run(
+          a.add ? "insert or ignore into members values(?,?)" : "delete from members where course=? and user=?",
+          c.id, u.id,
+        );
+        return {};
       },
       review(a) {
         const p = leaf(a.id);
@@ -498,6 +644,7 @@ export function notebook({ db, get, all, run, atomic, directory }) {
       distribute(a) {
         const top = read(a.id);
         requireValue(staff && top.area !== "student");
+        const due = dueDate(a.due ?? null);
         const students = all(
           "select u.id,u.name from users u join members m on m.user=u.id where m.course=? and u.role='student' and u.disabled=0 order by u.name",
           top.course,
@@ -563,6 +710,7 @@ export function notebook({ db, get, all, run, atomic, directory }) {
                 target: made.get(k.target) ?? (inside.has(k.target) ? copyOf(k.target, s.id) : k.target),
               }));
               addLeaf(made.get(n.id), l.sheet, { links: JSON.stringify(links), author: me.id, state: "open" });
+              if (due) run("insert into tasks(node,due) values(?,?)", made.get(n.id), due);
             }
           }
           return { count, recipients: targets.length };
