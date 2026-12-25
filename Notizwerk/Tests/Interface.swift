@@ -63,6 +63,9 @@ import SwiftUI
       m.fit()
       try await Task.sleep(nanoseconds: 300_000_000)
       view.displayIfNeeded()
+      // A larger width means the interface no longer fits the smallest window.
+      precondition(view.bounds.width <= window.contentLayoutRect.width + 0.5, name)
+      precondition(!name.hasSuffix("schmal") || view.bounds.width <= 960.5, "\(name) zu breit")
       let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
       view.cacheDisplay(in: view.bounds, to: rep)
       try rep.representation(using: .png, properties: [:])!.write(

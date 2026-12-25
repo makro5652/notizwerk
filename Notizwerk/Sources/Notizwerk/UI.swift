@@ -286,7 +286,7 @@ struct Desk: View {
     }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
   }
   var top: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 6) {
       if !fullScreen && !m.privacy && !m.studio {
         icon("sidebar.left", "Seiten ein- oder ausklappen") { togglePages() }.keyboardShortcut(
           "s", modifiers: [.control, .command])
@@ -312,8 +312,8 @@ struct Desk: View {
           VStack(alignment: .leading, spacing: 2) {
             Text(m.page.book).font(.caption).foregroundStyle(.secondary)
             Text(m.page.name).font(.headline)
-          }.lineLimit(1).truncationMode(.tail)
-        }.buttonStyle(.plain).help("Seite umbenennen")
+          }.lineLimit(1).truncationMode(.tail).frame(minWidth: 70, alignment: .leading)
+        }.buttonStyle(.plain).help(m.page.name + " · umbenennen")
       }
       Spacer()
       if !m.privacy {
@@ -323,16 +323,13 @@ struct Desk: View {
         } label: {
           HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
-            ViewThatFits(in: .horizontal) {
-              Text("Suche  ⇧⌘K").fixedSize()
-              EmptyView()
-            }
+            Text("Suche").fixedSize()
           }
           .padding(.horizontal, 12).frame(height: 31).background(
             Color(nsColor: .textBackgroundColor), in: Capsule()
           ).overlay(Capsule().stroke(.secondary.opacity(0.42)))
         }.buttonStyle(.plain).keyboardShortcut("k", modifiers: [.command, .shift]).help(
-          "Seiten und Befehle finden"
+          "Seiten und Befehle finden · ⇧⌘K"
         ).accessibilityLabel("Suche")
         Button {
           m.finishInline()
@@ -544,20 +541,25 @@ struct Desk: View {
           .menuStyle(.borderlessButton).fixedSize().help("Importieren").accessibilityLabel(
             "Importieren")
           Spacer()
-          Menu(m.page.paper.rawValue) {
-            ForEach(Paper.allCases, id: \.self) { p in
-              Button(p.rawValue) {
-                m.edit { $0.paper = p }
-                m.fit()
+          Menu {
+            Section("Format") {
+              ForEach(Paper.allCases, id: \.self) { p in
+                Button((p == m.page.paper ? "✓ " : "") + p.rawValue) {
+                  m.edit { $0.paper = p }
+                  m.fit()
+                }
               }
             }
-          }.fixedSize()
-          Menu {
-            ForEach(Grid.allCases, id: \.self) { g in Button(g.rawValue) { m.edit { $0.grid = g } }
+            Section("Raster") {
+              ForEach(Grid.allCases, id: \.self) { g in
+                Button((g == m.page.grid ? "✓ " : "") + g.rawValue) { m.edit { $0.grid = g } }
+              }
             }
           } label: {
-            Image(systemName: "square.grid.3x3")
-          }.menuStyle(.borderlessButton).fixedSize().help("Papier")
+            Image(systemName: "square.grid.3x3").frame(width: 44, height: 44)
+          }.menuStyle(.borderlessButton).fixedSize().help(
+            "Papier · " + m.page.paper.rawValue + ", " + m.page.grid.rawValue
+          ).accessibilityLabel("Papierformat und Raster")
         }.fixedSize().padding(.horizontal, 12).frame(height: 52)
       }
     }.frame(height: 52)

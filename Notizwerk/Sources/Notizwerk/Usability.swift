@@ -185,11 +185,11 @@ extension Desk {
     }.fixedSize().help("Strukturformeln und Bindungen")
   }
   var focusTools: some View {
-    HStack(spacing: 7) {
+    HStack(spacing: 3) {
       ForEach(
         [Tool.select, .lasso, .pen, .marker, .erase, .text, .hexagon, .hand, .laser], id: \.self
       ) { t in
-        icon(t.icon, t.rawValue) { m.chooseTool(t) }.padding(3).background(
+        icon(t.icon, t.rawValue) { m.chooseTool(t) }.background(
           m.tool == t ? teal.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 7))
       }
       Divider().frame(height: 18)
