@@ -79,12 +79,13 @@ enum Backup {
     try file.close()
   }
   // Writes the file and reads it back completely. Returns the number of media that were already gone.
-  static func pack(_ json: Data, assets: URL, to url: URL) throws -> Int {
+  static func pack(_ json: Data, assets: URL, stickers: Data? = nil, to url: URL) throws -> Int {
     let fm = FileManager.default
     let lib = try JSONDecoder().decode(Library.self, from: json)
     var missing = media(lib)
     try archive(url) { out in
-      for name in try fm.contentsOfDirectory(atPath: assets.path).sorted() where safe(name) {
+      for name in try fm.contentsOfDirectory(atPath: assets.path).sorted()
+      where safe(name) && name != stickerName {
         let file = assets.appendingPathComponent(name)
         guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
           throw failure("Unbekannter Dateityp in den Medien: " + name)
@@ -93,6 +94,8 @@ enum Backup {
         try autoreleasepool { try add(out, "Medien/" + name, Data(contentsOf: file)) }
         missing.remove(name)
       }
+      // Among the media, so that older versions still accept the file.
+      if let stickers { try add(out, "Medien/" + stickerName, stickers) }
       // Media lost before this backup are noted, so that the rest can still be restored.
       for name in missing { try add(out, "Fehlt/" + name, Data()) }
       try add(out, "Bibliothek.json", json)
@@ -139,6 +142,10 @@ enum Backup {
         date = try copyFolder(url, to: folder)
       } else {
         try extract(url, to: folder, &missing, &date)
+      }
+      let stickers = folder.appendingPathComponent("Medien/" + stickerName)
+      if fm.fileExists(atPath: stickers.path) {
+        try fm.moveItem(at: stickers, to: folder.appendingPathComponent(stickerName))
       }
       let json = folder.appendingPathComponent("Bibliothek.json")
       var library = try JSONDecoder().decode(Library.self, from: Data(contentsOf: json))
@@ -369,12 +376,18 @@ extension Board {
     copying = true
     transferStatus = "Sichere alle Notizbücher …"
     let assets = assets
+    var stickers: Data?
+    var damagedStickers = false
+    do {
+      let list = try self.stickers()
+      if !list.isEmpty { stickers = try JSONEncoder().encode(list) }
+    } catch { damagedStickers = true }
     let name = "Notizwerk-" + Backup.stamp("yyyy-MM-dd") + ".notizwerk"
     DispatchQueue.global(qos: .userInitiated).async {
       let result = Result { () -> (URL, Int) in
         let folder = try Backup.temporary()
         let url = folder.appendingPathComponent(name)
-        do { return (url, try Backup.pack(json, assets: assets, to: url)) } catch {
+        do { return (url, try Backup.pack(json, assets: assets, stickers: stickers, to: url)) } catch {
           try? FileManager.default.removeItem(at: folder)
           throw error
         }
@@ -386,10 +399,15 @@ extension Board {
         case .success((let url, let lost)):
           saveFile(name, type: Backup.type) { try Backup.deliver(url, to: $0) }
           try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+          var notes = [String]()
           if lost > 0 {
-            error =
-              "Hinweis zur Sicherung: \(lost) Mediendatei(en) fehlten schon vorher auf diesem Gerät und sind nicht enthalten."
+            notes.append(
+              "\(lost) Mediendatei(en) fehlten schon vorher auf diesem Gerät und sind nicht enthalten.")
           }
+          if damagedStickers {
+            notes.append("Die Sticker-Datei ist beschädigt, eigene Sticker sind nicht enthalten.")
+          }
+          if !notes.isEmpty { error = "Hinweis zur Sicherung: " + notes.joined(separator: " ") }
         case .failure(let e):
           error = "Keine Sicherung erstellt. " + e.localizedDescription
         }
@@ -482,6 +500,7 @@ extension Board {
       }
       var incoming = staged.library
       if !renamed.isEmpty { incoming.renameMedia(renamed) }
+      let stickers = stagedStickers(staged.folder, renamed)
       var next = Library.restored(incoming, over: lib)
       next.sync = nil  // An old state must not pass for the current one of the server.
       next.adopt()
@@ -501,6 +520,7 @@ extension Board {
       showPosition()
       changed()
       notice = "Sicherung geladen"
+      if let stickers { replaceStickers(stickers) }
     } catch {
       for url in added { try? fm.removeItem(at: url) }
       throw error

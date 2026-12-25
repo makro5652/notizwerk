@@ -22,10 +22,74 @@ import AppleArchive
       .sorted()
   }
 
+  static func stickers(_ tmp: URL) throws {
+    let m = Board(root: tmp.appendingPathComponent("StickerGeraet"))
+    let name = UUID().uuidString + ".bin"
+    try Data("bild".utf8).write(to: m.assets.appendingPathComponent(name))
+    check(m.saveSticker("Mit Bild", [Item(kind: .image, asset: name)]), "gespeichert")
+    m.save()
+    let own = try m.stickers()
+    let file = tmp.appendingPathComponent("Sticker.notizwerk")
+    check(try Backup.pack(json(m), assets: m.assets, stickers: JSONEncoder().encode(own), to: file) == 0, "nichts fehlt")
+    let staged = try Backup.open(file)
+    check(try Board.readStickers(staged.folder.appendingPathComponent("Sticker.json")) == own, "in der Sicherung")
+
+    // Copy: adds, a second time adds nothing, a differing medium gets its own name.
+    let other = Board(root: tmp.appendingPathComponent("StickerAnderes"))
+    check(other.saveSticker("Schon da", [Item(kind: .rect)]), "eigener")
+    try Data("anders".utf8).write(to: other.assets.appendingPathComponent(name))
+    try other.merge(staged.folder)
+    var list = try other.stickers()
+    check(list.map(\.name) == ["Schon da", "Mit Bild"], "hinzugefügt")
+    let renamed = list[1].items[0].asset
+    check(renamed != name && contents(other.assets)[renamed] == Data("bild".utf8), "Medium")
+    check(contents(other.assets)[name] == Data("anders".utf8), "nicht überschrieben")
+    let same = Board(root: tmp.appendingPathComponent("StickerGleich"))
+    try same.merge(staged.folder)
+    try same.merge(staged.folder)
+    check(try same.stickers() == own, "nicht doppelt")
+    check(contents(same.assets)[name] == Data("bild".utf8), "Medium ohne Seite")
+
+    // Replace: the stickers of the backup, the former ones in a safety copy.
+    try other.replace(staged)
+    list = try other.stickers()
+    check(list.map(\.name) == ["Mit Bild"], "ersetzt · \(other.error ?? "")")
+    check(contents(other.assets)[list[0].items[0].asset] == Data("bild".utf8), "Medium nach Ersetzen")
+    check(try fm.contentsOfDirectory(atPath: other.root.path).contains { $0.hasPrefix("Sticker-vor-Import-") }, "Sicherheitskopie")
+    check(!fm.fileExists(atPath: other.assets.appendingPathComponent("Sticker.json").path), "nicht bei den Medien")
+
+    // A backup without stickers keeps the own ones, in both ways.
+    let old = tmp.appendingPathComponent("Ohne.notizwerk")
+    _ = try Backup.pack(json(m), assets: m.assets, to: old)
+    let without = try Backup.open(old)
+    sleep(1)  // Safety copies are named by the second.
+    try other.replace(without)
+    try other.merge(without.folder)
+    check(try other.stickers() == list && other.error == nil, "bleiben")
+
+    // A damaged own file is left alone.
+    try Data("kaputt".utf8).write(to: other.stickerFile)
+    sleep(1)
+    try other.replace(staged)
+    check(other.error != nil && contents(other.root)["Sticker.json"] == Data("kaputt".utf8), "unberührt")
+
+    // Moving the library takes them along.
+    let parent = tmp.appendingPathComponent("Umzug")
+    try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+    let defaults = UserDefaults(suiteName: "StickerTest-" + UUID().uuidString)!
+    m.relocate(to: parent, defaults: defaults)
+    let limit = Date() + 20
+    while m.copying && Date() < limit { RunLoop.main.run(until: Date() + 0.05) }
+    check(m.root.lastPathComponent == "Notizwerk-Bibliothek", "umgezogen · " + m.transferStatus)
+    check(try m.stickers() == own, "Sticker mitgenommen")
+    print("Sticker in Sicherung, Kopie, Ersetzen und Umzug OK")
+  }
+
   static func main() throws {
     setvbuf(stdout, nil, _IONBF, 0)
     let tmp = fm.temporaryDirectory.appendingPathComponent("BackupTest-" + UUID().uuidString)
     defer { try? fm.removeItem(at: tmp) }
+    try stickers(tmp)
 
     let m = Board(root: tmp.appendingPathComponent("Geraet"))
     func medium(_ count: Int) throws -> String {

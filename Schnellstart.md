@@ -133,7 +133,13 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 
 Ein Bild oder PDF-Objekt auswählen und „Beschriften“ drücken oder doppelklicken. Plus und Minus verändern die Ansicht. Stift, Marker und Radierer arbeiten auf dem Medium. Die Markierungen sind pro Blatt gespeichert und bewegen sich mit dem Objekt. „Fertig“ führt zur Auswahl zurück. Die Lupen am ausgewählten Objekt verändern seine tatsächliche Größe. Normale Tafelstriche außerhalb des Beschriftungsmodus bleiben unabhängig vom Bild. Anmerkungen teilen die Sichtbarkeit des jeweiligen Objekts.
 
+**Bild zuschneiden** (Mac und iPad). Bild auswählen und „Zuschneiden“ drücken. An den acht Griffen den Ausschnitt wählen oder ihn als Ganzes verschieben, dann „Fertig“. Der sichtbare Teil bleibt an seiner Stelle, Beschriftungen bleiben an ihrer Stelle im Bild. Das Original bleibt erhalten: Über „Zuschneiden → Zurücksetzen → Fertig“ ist wieder das ganze Bild da. „Abbrechen“ oder Esc ändert nichts. Im PDF steht nur der Ausschnitt. Ältere Versionen von Notizwerk zeigen das ganze Bild.
+
 **Chemie und Geometrie.** Unter „Zeichnen“ das Sechseck direkt wählen oder unter „Formen“ Dreieck, Quadrat, Fünfeck oder Sechseck auswählen. Vom Mittelpunkt nach außen ziehen. Die Richtung bestimmt die Drehung in 15°-Schritten. Ein Klick setzt eine Standardgröße. Für frei gezeichnete Vielecke „Formen → Freihand erkennen“ aktivieren und mit dem normalen Stift einen geschlossenen Umriss in einem Zug zeichnen. Die Erkennung versucht auch unregelmäßige Vierecke und gedrehte Formen nachzuvollziehen.
+
+**Eigene Sticker.** Etwas auswählen (Striche, Formen, Text, Tabelle, Formel, Bild), dann im Menü „Sticker“ (unter Einfügen) „Auswahl als Sticker speichern …“ und einen Namen vergeben. „Eigene Sticker …“ zeigt alle mit Vorschau und Suchfeld: Antippen setzt den Sticker als Gruppe in die Mitte der Ansicht, über „…“ lässt er sich umbenennen oder löschen. Sticker liegen in Sticker.json neben der Bibliothek. Sie sind in der Sicherung enthalten, werden aber nicht zwischen Geräten abgeglichen. „Alles ersetzen“ tauscht sie gegen die der Sicherung und hebt den bisherigen Stand als Sticker-vor-Import-….json auf.
+
+**Handschrift in Text** (Mac und iPad). Handschrift mit Lasso oder Auswahlpfeil auswählen und „In Text umwandeln“ drücken. Die Erkennung läuft auf dem Gerät (Deutsch und Englisch). Den Vorschlag prüfen und verbessern, dann „Ersetzen“ (Text in Größe und Farbe der Striche an derselben Stelle) oder „Daneben einfügen“. Ein ⌘Z macht alles rückgängig. Textmarkerstriche, gesperrte Objekte und ausgeblendete Ebenen bleiben unberührt.
 
 ## In fünf Minuten ausprobieren
 

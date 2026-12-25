@@ -301,6 +301,18 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
     y.items.append(stroke(3))
     let (data, clash) = try SyncScan.merge(nil, try SyncBody(page: x).encoded(), try SyncBody(page: y).encoded(), kind: "page")
     check(try SyncBody.decode(data).page?.items.count == 3 && !clash, "Vereinigung ohne Ausgangsstand")
+    // A crop is part of the object: it travels and merges like any other change.
+    let photo = Sheet(name: "S", items: [Item(kind: .image, box: CGRect(x: 0, y: 0, width: 100, height: 80), asset: "a.png")])
+    var cut = photo, drawn = photo, other = photo
+    cut.items[0].crop(to: CGRect(x: 0.1, y: 0.1, width: 0.5, height: 0.5))
+    drawn.items.append(stroke(4))
+    other.items[0].crop(to: CGRect(x: 0.4, y: 0.4, width: 0.5, height: 0.5))
+    func body(_ s: Sheet) throws -> Data { try SyncBody(page: s).encoded() }
+    check(SyncBody.hash(try body(cut)) != SyncBody.hash(try body(photo)), "Zuschnitt ändert den Fingerabdruck")
+    let (both, none) = try SyncScan.merge(try body(photo), try body(cut), try body(drawn), kind: "page")
+    let merged = try SyncBody.decode(both).page!
+    check(!none && merged.items.count == 2 && merged.items[0] == cut.items[0], "Zuschnitt und Strich zusammengeführt")
+    check(try SyncScan.merge(try body(photo), try body(cut), try body(other), kind: "page").1, "Zwei Zuschnitte sind ein Konflikt")
     print("Abgleich in Ordnung")
   }
 }

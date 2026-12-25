@@ -254,6 +254,8 @@ extension Desk {
       ForEach(["⭐️", "💡", "✅", "❓", "⚠️", "🧪", "🔬", "🧬", "📝"], id: \.self) { s in
         Button(s) { m.textItem(s, 48) }
       }
+      Divider()
+      stickerItems
     }
   }
   @ViewBuilder var viewTools: some View {
@@ -308,11 +310,22 @@ extension Desk {
     ) { toggleWindow() }
     tile("rectangle.expand.vertical", "Fokus") { m.toggleFocus() }
   }
-  var selectionBar: some View {
+  @ViewBuilder var selectionBar: some View {
+    if m.cropping != nil {
+      cropBar
+    } else {
+      objectBar
+    }
+  }
+  var objectBar: some View {
     ScrollView(.horizontal, showsIndicators: false) {
       HStack(spacing: 10) {
         Text("\(m.selection.count) ausgewählt").font(.callout.bold())
         icon("scope", "Auswahl einpassen · ⌘2") { m.focusSelection() }
+        if !m.handwriting.isEmpty {
+          Button(m.scanning ? "Erkenne …" : "In Text umwandeln") { m.transcribe() }
+            .disabled(m.scanning)
+        }
         if m.grouped { Button("Gruppe lösen") { m.groupSelection(false) } }
         if m.units.count > 1 {
           Button("Gruppieren") { m.groupSelection(true) }

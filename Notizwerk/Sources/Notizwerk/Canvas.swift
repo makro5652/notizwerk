@@ -59,6 +59,7 @@ final class Canvas: NSView {
   var coveredTop = CGFloat.zero, coveredBottom = CGFloat.zero
   var hull: SelectionBox?, grip = Grip.move, shift = false
   var lasso = [CGPoint](), gap: CGPoint?
+  var cropGrip: CropGrip?
   var start = CGPoint.zero, last = CGPoint.zero, draft: Item?, marquee: CGRect?, laser: CGPoint?,
     moving = [Item](), resizing = false, space = false, panning = false, erasing = false
   #if !os(macOS)
@@ -158,9 +159,11 @@ final class Canvas: NSView {
   // Everything that belongs to the sheet itself. Without lifted objects while they are dragged.
   func scene(forClass: Bool, lifted: Bool = true) -> PageScene {
     let s = m.page
+    let cropping = self === m.canvas ? m.cropping?.item.id : nil
     let items = s.items.compactMap { item -> Item? in
       var t = item
       if self === m.canvas && t.id == m.editingID { return nil }
+      if t.id == cropping { t.crop(to: Item.whole) }  // The whole picture while choosing.
       if !moving.isEmpty, m.selection.contains(t.id) {
         if !lifted { return nil }
         t = target(t, world(last))
@@ -182,7 +185,9 @@ final class Canvas: NSView {
     let z = m.scale
     let s = m.page
     let view = viewport
-    if !forClass, m.tool == .select, !m.selection.isEmpty {
+    if !forClass, let crop = m.cropping {
+      paintCrop(c, crop.item, crop.unit)
+    } else if !forClass, m.tool == .select, !m.selection.isEmpty {
       let chosen = s.items.compactMap { item -> Item? in
         guard m.selection.contains(item.id), !item.locked, s.visible(item),
           item.id != m.editingID
@@ -330,6 +335,10 @@ final class Canvas: NSView {
     panning = space || m.tool == .hand
     if panning { return }
     let p = start
+    if m.cropping != nil {
+      cropGrip = gripCrop(p)
+      return
+    }
     guard
       m.tool == .select || m.page.paper == .free
         || CGRect(origin: .zero, size: m.page.paper.size).contains(p)
@@ -474,6 +483,10 @@ final class Canvas: NSView {
       last = pos
       return
     }
+    if m.cropping != nil {
+      dragCrop(p)
+      return
+    }
     if let a = warpStart {
       m.pushInk(from: a, to: p, checkpointNeeded: &needsWarpCheckpoint)
       warpStart = p
@@ -529,12 +542,13 @@ final class Canvas: NSView {
     draft = nil
     erasing = false
     resizing = false
+    cropGrip = nil
     needsDisplay = true
   }
   override func mouseUp(with e: NSEvent) {
     shift = e.modifierFlags.contains(.shift)
     defer { cancelInput() }
-    if panning { return }
+    if panning || m.cropping != nil { return }
     let p = world(local(e))
     if !lasso.isEmpty {
       let path = CGMutablePath()
@@ -713,6 +727,11 @@ final class Canvas: NSView {
     "a": .lasso, "6": .hexagon,
   ]
   func escape() {
+    if m.cropping != nil {
+      m.cropDraft = nil
+      needsDisplay = true
+      return
+    }
     if m.studio {
       m.studio = false
       return

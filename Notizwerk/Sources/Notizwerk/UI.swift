@@ -332,6 +332,7 @@ struct Desk: View {
         }
       }
       .sheet(isPresented: $m.study) { StudyPanel(m: m) }
+      .modifier(DrawingSheets(m: m))
       .sheet(isPresented: $archive) { ArchiveView(m: m, show: $archive) }
       .confirmationDialog(
         "Das Ziel dieses Links liegt im Archiv.",

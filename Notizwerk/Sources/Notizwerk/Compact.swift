@@ -455,6 +455,8 @@ extension Desk {
         ForEach(["⭐️", "💡", "✅", "❓", "⚠️", "🧪", "🔬", "🧬", "📝"], id: \.self) { s in
           Button(s) { m.textItem(s, 48) }
         }
+        Divider()
+        stickerItems
       } label: {
         Label("Sticker", systemImage: "face.smiling")
       }
