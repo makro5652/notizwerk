@@ -16,7 +16,7 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 
 ## Bestehenden Kursserver aktualisieren
 
-Für eine mit install.sh eingerichtete AMD64-Installation unter /opt/notizwerk mit Standard-Tag latest. Alle offenen Änderungen zuerst speichern. Das Update legt eine geprüfte Datenbankkopie ohne Sitzungen unter /opt/notizwerk/backups ab und ersetzt nur den App-Container. Bei einem fehlgeschlagenen Start versucht das Skript, das bisherige Image erneut zu starten. Das Update auf 0.15 baut die Datenbank einmalig um. Scheitert es danach, holt das Skript auch den Datenstand von vor dem Umbau zurück. Apps vor 0.15 verbinden sich nach dem Update nicht mehr, deshalb Mac und iPad am selben Tag aktualisieren. Von 0.15 auf 0.17 kommen nur Tabellen für private Hefte hinzu, die Apps ab 0.15 laufen weiter.
+Für eine mit install.sh eingerichtete AMD64-Installation unter /opt/notizwerk mit Standard-Tag latest. Alle offenen Änderungen zuerst speichern. Das Update legt eine geprüfte Datenbankkopie ohne Sitzungen unter /opt/notizwerk/backups ab und ersetzt nur den App-Container. Bei einem fehlgeschlagenen Start versucht das Skript, das bisherige Image erneut zu starten. Das Update auf 0.15 baut die Datenbank einmalig um. Scheitert es danach, holt das Skript auch den Datenstand von vor dem Umbau zurück. Apps vor 0.15 verbinden sich nach dem Update nicht mehr, deshalb Mac und iPad am selben Tag aktualisieren. Von 0.15 auf 0.18 kommen nur Tabellen hinzu (private Hefte, Klassen, Codes), die Apps ab 0.15 laufen weiter.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/makro5652/notizwerk/main/update.sh -o /root/notizwerk-update.sh && bash /root/notizwerk-update.sh
@@ -42,7 +42,7 @@ Für einen Linux-VPS mit x86_64, Bash, curl, Docker und aktuellem Docker Compose
 curl -fsSL https://raw.githubusercontent.com/makro5652/notizwerk/main/install.sh -o /root/notizwerk-install.sh && bash /root/notizwerk-install.sh
 ```
 
-Der [Installer](install.sh) fragt nach der Subdomain ohne https:// und dem neuen Passwort für **admin**. Er lädt das [öffentliche Docker-Archiv](https://github.com/makro5652/notizwerk/releases/tag/server-6ea557be915f), prüft die Dateien und startet den Kursserver und Caddy unter /opt/notizwerk. Keine GitHub-Anmeldung erforderlich. Bei bestehenden Installationen oder belegten Webports bricht er ab. Der Befehl dient ausschließlich der Erstinstallation. Für einen VPS mit laufendem Traefik oder Nginx den Dienst manuell in den vorhandenen Proxy einbinden.
+Der [Installer](install.sh) fragt nach der Subdomain ohne https:// und dem neuen Passwort für **admin**. Er lädt das [öffentliche Docker-Archiv](https://github.com/makro5652/notizwerk/releases/tag/server-12dc6bdd85f6), prüft die Dateien und startet den Kursserver und Caddy unter /opt/notizwerk. Keine GitHub-Anmeldung erforderlich. Bei bestehenden Installationen oder belegten Webports bricht er ab. Der Befehl dient ausschließlich der Erstinstallation. Für einen VPS mit laufendem Traefik oder Nginx den Dienst manuell in den vorhandenen Proxy einbinden.
 
 Nach dem Start die HTTPS-Adresse im Browser öffnen. [Caddy](https://caddyserver.com/docs/automatic-https) übernimmt die Zertifikate. Für eine Statusabfrage im VPS-Terminal `cd /opt/notizwerk && docker compose ps` ausführen. Vor dem Schuleinsatz die [Hinweise zu Pilotbetrieb und Sicherung](Notizwerk-Server/README.md) beachten.
 
