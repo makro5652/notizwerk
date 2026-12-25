@@ -54,6 +54,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: de.tafelwerk.notizwerk.ipad
         PRODUCT_NAME: Notizwerk
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Devices give the main thread 1 MB, the simulator 8 MB. Building the large SwiftUI
+        # types of the shared views needs more than 1 MB and crashed at launch.
+        OTHER_LDFLAGS: "-Wl,-stack_size,0x1000000"
   NotizwerkPadTests:
     type: bundle.unit-test
     platform: iOS
