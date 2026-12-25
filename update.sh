@@ -14,8 +14,8 @@ old=$(docker inspect -f '{{.Image}}' "$container")
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/image.tar.gz"; rmdir "$tmp"' EXIT
-curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://github.com/makro5652/notizwerk/releases/download/server-12dc6bdd85f6/notizwerk-amd64.tar.gz -o "$tmp/image.tar.gz"
-echo "d03daf73c2ef908696c7baf943150a10e12fbd0c51d78ca6b49e63169dee537f  $tmp/image.tar.gz" | sha256sum -c -
+curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://github.com/makro5652/notizwerk/releases/download/server-e8440a51ac71/notizwerk-amd64.tar.gz -o "$tmp/image.tar.gz"
+echo "11982752eac8c26781948fb7e84d8f93b4be5c55803fc3934ccf4317aeb13537  $tmp/image.tar.gz" | sha256sum -c -
 mkdir -p backups
 file="backups/kurse-$stamp.sqlite"
 docker compose exec -T app node backup.mjs > "$file.part"
@@ -37,7 +37,7 @@ restart_app() {
 }
 if docker load -i "$tmp/image.tar.gz" && restart_app &&
   docker compose exec -T app node -e "fetch('http://127.0.0.1:8080/app.js').then(r=>r.text()).then(s=>process.exit(s.includes('Inhaltsbibliothek')?0:1))"; then
-  echo "Notizwerk 0.18 ist bereit. Browser neu laden und die Apps auf 0.18 aktualisieren."
+  echo "Notizwerk 0.19 ist bereit. Browser neu laden und die Apps auf 0.19 aktualisieren."
 else
   echo "Fehler beim Update. Starte bisheriges Image."
   docker compose stop app
