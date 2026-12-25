@@ -1,8 +1,9 @@
 # Notizwerk
 
-Native macOS-App in Swift und selbst gehosteter Kursserver mit Browsereditor. Die Mac-App ist auch ohne Server nutzbar.
+Native App für macOS und iPadOS in Swift und selbst gehosteter Kursserver mit Browsereditor. Die Apps sind auch ohne Server nutzbar.
 
 - [Schnellstart](Schnellstart.md)
+- [iPad-App installieren](Notizwerk/iPad/README.md)
 - [Mac-Projekt und Tests](Notizwerk/README.md)
 - [Kursserver, Sicherung und Unterrichtsablauf](Notizwerk-Server/README.md)
 - [Funktionsumfang](Funktionsvergleich.md)

@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 
 enum NodeKind: String, Codable, CaseIterable {
   case book = "Heft"

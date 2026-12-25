@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct Surface: NSViewRepresentable {
@@ -29,25 +28,52 @@ final class Canvas: NSView {
   var lasso = [CGPoint](), gap: CGPoint?
   var start = CGPoint.zero, last = CGPoint.zero, draft: Item?, marquee: CGRect?, laser: CGPoint?,
     moving = [Item](), resizing = false, space = false, panning = false, erasing = false
+  #if !os(macOS)
+    lazy var input = PadInput(self)
+    private var shown = CGSize.zero
+    // While text or a table is edited, VoiceOver must reach the editor inside the canvas.
+    override var isAccessibilityElement: Bool {
+      get { !m.editingInline }
+      set {}
+    }
+    override var accessibilityValue: String? {
+      get { "\(m.page.items.count) Objekte" }
+      set {}
+    }
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      _ = input
+      guard bounds.size != shown else { return }
+      shown = bounds.size
+      needsDisplay = true
+      // The on-screen keyboard shrinks the canvas. Keep the edited text above it.
+      DispatchQueue.main.async { [weak m] in m?.exposeEditor() }
+    }
+  #endif
   override var isFlipped: Bool { true }
   override var acceptsFirstResponder: Bool { true }
   init(_ board: Board) {
     m = board
     paint = Paint(board.assets, screen: true)
     super.init(frame: .zero)
-    registerForDraggedTypes([.fileURL])
+    #if os(macOS)
+      registerForDraggedTypes([.fileURL])
+    #endif
   }
   required init?(coder: NSCoder) { fatalError() }
+  #if os(macOS)
   override func resetCursorRects() {
     addCursorRect(
       bounds,
       cursor: space || m.tool == .hand
         ? .openHand : m.tool == .select ? .arrow : m.tool == .text ? .iBeam : .crosshair)
   }
+  #endif
   func local(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
   func world(_ p: CGPoint) -> CGPoint {
     CGPoint(x: (p.x - m.offset.x) / m.scale, y: (p.y - m.offset.y) / m.scale)
   }
+  #if os(macOS)
   override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
   override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
     guard
@@ -57,6 +83,7 @@ final class Canvas: NSView {
     m.receive(urls, at: world(convert(sender.draggingLocation, from: nil)))
     return true
   }
+  #endif
   func handle(_ b: CGRect) -> CGRect {
     let s = 11 / m.scale
     return CGRect(x: b.maxX - s / 2, y: b.maxY - s / 2, width: s, height: s)
@@ -267,13 +294,9 @@ final class Canvas: NSView {
     }
     switch m.tool {
     case .pipette:
-      let rect = CGRect(x: floor(last.x), y: floor(last.y), width: 1, height: 1)
-      if let sample = bitmapImageRepForCachingDisplay(in: rect) {
-        cacheDisplay(in: rect, to: sample)
-        if let color = sample.colorAt(x: 0, y: 0) {
-          m.ink.color = color.hex
-          m.chooseTool(.pen)
-        }
+      if let color = sample(at: last) {
+        m.ink.color = color.hex
+        m.chooseTool(.pen)
       }
       return
     case .bucket:
@@ -425,6 +448,7 @@ final class Canvas: NSView {
     }
     needsDisplay = true
   }
+  #if os(macOS)
   override func flagsChanged(with event: NSEvent) {
     shift = event.modifierFlags.contains(.shift)
     if draft?.kind == .line || draft?.kind == .arrow {
@@ -434,23 +458,25 @@ final class Canvas: NSView {
     needsDisplay = true
     super.flagsChanged(with: event)
   }
+  #endif
+  func cancelInput() {
+    warpStart = nil
+    hull = nil
+    grip = .move
+    gap = nil
+    lasso = []
+    panning = false
+    laser = nil
+    marquee = nil
+    moving = []
+    draft = nil
+    erasing = false
+    resizing = false
+    needsDisplay = true
+  }
   override func mouseUp(with e: NSEvent) {
     shift = e.modifierFlags.contains(.shift)
-    defer {
-      warpStart = nil
-      hull = nil
-      grip = .move
-      gap = nil
-      lasso = []
-      panning = false
-      laser = nil
-      marquee = nil
-      moving = []
-      draft = nil
-      erasing = false
-      resizing = false
-      needsDisplay = true
-    }
+    defer { cancelInput() }
     if panning { return }
     let p = world(local(e))
     if !lasso.isEmpty {
@@ -528,6 +554,7 @@ final class Canvas: NSView {
       }
     }
   }
+  #if os(macOS)
   override func otherMouseDown(with e: NSEvent) {
     guard e.buttonNumber == 2 else {
       super.otherMouseDown(with: e)
@@ -604,25 +631,9 @@ final class Canvas: NSView {
       window?.invalidateCursorRects(for: self)
     case 51, 117: if !m.selection.isEmpty { m.delete() }
     case 53:
-      if m.studio {
-        m.studio = false
-        return
-      }
-      if m.annotated != nil {
-        m.endMarks()
-        return
-      }
-      if m.focusMode {
-        m.toggleFocus()
-        return
-      }
-      m.selection = []
-      m.tool = .select
+      escape()
     default:
-      if let t = [
-        "b": Tool.pen, "e": .erase, "v": .select, "h": .hand, "t": .text, "m": .marker, "l": .laser,
-        "a": .lasso, "6": .hexagon,
-      ][e.charactersIgnoringModifiers ?? ""] {
+      if let t = Canvas.shortcuts[e.charactersIgnoringModifiers ?? ""] {
         m.tool = t
       } else {
         super.keyDown(with: e)
@@ -639,7 +650,27 @@ final class Canvas: NSView {
     space = false
     return true
   }
-  @objc func paste(_ sender: Any?) { m.paste() }
+  #endif
+  static let shortcuts: [String: Tool] = [
+    "b": .pen, "e": .erase, "v": .select, "h": .hand, "t": .text, "m": .marker, "l": .laser,
+    "a": .lasso, "6": .hexagon,
+  ]
+  func escape() {
+    if m.studio {
+      m.studio = false
+      return
+    }
+    if m.annotated != nil {
+      m.endMarks()
+      return
+    }
+    if m.focusMode {
+      m.toggleFocus()
+      return
+    }
+    m.selection = []
+    m.tool = .select
+  }
   override func selectAll(_ sender: Any?) {
     m.tool = .select
     m.selection = Set(

@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 
 extension Board {
   var editingID: UUID? { writing?.item.id ?? spreadsheet?.original.id }
@@ -26,10 +26,7 @@ extension Board {
     let host = GridDocument()
     inlineOrigin = origin
     inlineUnit = CGSize(width: abs(obj.sx ?? 1), height: abs(obj.sy ?? 1))
-    host.wantsLayer = true
-    host.layer?.backgroundColor = NSColor.white.cgColor
-    host.layer?.borderWidth = 1
-    host.layer?.borderColor = NSColor(hex: "007D74").cgColor
+    host.outline(1, NSColor(hex: "007D74"), fill: .white)
     host.addSubview(content)
     inlineHost = host
     canvas?.addSubview(host)
@@ -41,8 +38,7 @@ extension Board {
     let frame = CGRect(
       x: offset.x + inlineOrigin.x * scale, y: offset.y + inlineOrigin.y * scale,
       width: size.width * scale * inlineUnit.width, height: size.height * scale * inlineUnit.height)
-    if host.frame != frame { host.frame = frame }
-    if host.bounds.size != size { host.bounds = CGRect(origin: .zero, size: size) }
+    host.fit(frame, content: size)
   }
   func expose(_ part: CGRect) {
     guard let canvas, let host = inlineHost else { return }
@@ -57,6 +53,13 @@ extension Board {
     if dx != 0 || dy != 0 {
       offset = CGPoint(x: offset.x + dx, y: offset.y + dy)
       positionInline()
+    }
+  }
+  func exposeEditor() {
+    if let s = spreadsheet {
+      expose(s.fields[s.row][s.column].frame)
+    } else if let w = writing {
+      expose(w.view.bounds)
     }
   }
   func beginWord(_ source: Item) {

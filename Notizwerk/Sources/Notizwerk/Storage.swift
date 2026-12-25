@@ -1,10 +1,10 @@
-import AppKit
 import SwiftUI
 
 private func storageError(_ message: String) -> NSError {
   NSError(domain: "Notizwerk.Storage", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
 }
 let visualStyles = ["Aqua Modern", "Aqua Klassik", "Revu"]
+#if os(macOS)
 struct StorageSettings: View {
   @AppStorage("NWDesign") var design = "Aqua Modern"
 
@@ -44,6 +44,7 @@ struct StorageSettings: View {
     }.padding(24).frame(width: 510)
   }
 }
+#endif
 
 extension Board {
   func relocate(to parent: URL, defaults: UserDefaults = .standard) {

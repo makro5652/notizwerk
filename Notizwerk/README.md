@@ -13,6 +13,8 @@ Run ./Tests/check.command with Xcode and Python 3 available. It regenerates the 
 - Import.swift, Lesson.swift, Extras.swift and Study.swift implement media, recovery, classroom and recognition features.
 - UI.swift, Ribbon.swift, Controls.swift and Cards.swift define the native views.
 
+- Mac.swift holds the AppKit side of what differs between the platforms. iPad/ holds the UIKit side: Kit.swift and Text.swift map the AppKit names used by the shared sources, Input.swift turns pencil and touches into canvas input, App.swift has the entry point and file pickers. iPad/project.yml generates the Xcode project with xcodegen.
+
 The source uses no external dependencies. Existing user data is under Application Support/Tafelwerk. Back up before making incompatible schema changes. New persisted fields currently use optional values for older files. Do not run two simultaneous builds against the same library.
 
 - School.swift adds a native HTTPS client and printable snapshot exchange. Storage.swift implements the verified background copy into a fresh library directory. The default path stays unchanged for existing installations.

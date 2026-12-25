@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct SheetPreview: View {
@@ -35,10 +34,10 @@ extension Paint {
     let size = CGSize(width: 230, height: 250)
     let z = min(size.width / max(1, b.width), size.height / max(1, b.height))
     guard
-      let rep = NSBitmapImageRep(
-        bitmapDataPlanes: nil, pixelsWide: 230, pixelsHigh: 250, bitsPerSample: 8,
-        samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-        bytesPerRow: 0, bitsPerPixel: 0), let c = NSGraphicsContext(bitmapImageRep: rep)?.cgContext
+      let c = CGContext(
+        data: nil, width: 230, height: 250, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     else { return nil }
     NSGraphicsContext.saveGraphicsState()
     defer { NSGraphicsContext.restoreGraphicsState() }
@@ -49,9 +48,7 @@ extension Paint {
     NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
     paper(sheet.grid, b, z, sheet.tint)
     for t in objects where t.bounds.intersects(b) { draw(t) }
-    let result = NSImage(size: size)
-    result.addRepresentation(rep)
-    return result
+    return c.makeImage().map { NSImage(cgImage: $0, size: size) }
   }
 }
 extension Sheet {

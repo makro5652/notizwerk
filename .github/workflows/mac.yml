@@ -9,6 +9,20 @@ concurrency:
   group: mac-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  ipad:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: iPad-App bauen und testen
+        run: |
+          command -v xcodegen || brew install xcodegen
+          cd Notizwerk/iPad
+          NOTIZWERK_TEAM= xcodegen generate
+          id=$(xcrun simctl list devices available | grep -m1 -E '^ +iPad' | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test -project NotizwerkPad.xcodeproj -scheme NotizwerkPad -destination "id=$id" \
+            -only-testing:NotizwerkPadTests CODE_SIGNING_ALLOWED=NO | grep -vE '^    |^$' | tail -60
+        shell: bash -eo pipefail {0}
   test:
     runs-on: macos-26
     timeout-minutes: 30

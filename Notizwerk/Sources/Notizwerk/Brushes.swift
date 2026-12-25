@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 
 enum BrushTip: String, Codable, CaseIterable {
   case nib = "Tusche"

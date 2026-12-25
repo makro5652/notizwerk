@@ -1,5 +1,4 @@
 import AVFoundation
-import AppKit
 import SwiftUI
 
 extension Board {
@@ -77,13 +76,11 @@ extension Board {
     }
   }
   func importBackup() {
-    let p = NSOpenPanel()
-    p.canChooseDirectories = true
-    p.canChooseFiles = false
-    p.prompt = "Als Kopie hinzufügen"
-    guard p.runModal() == .OK, let url = p.url else { return }
-    do { try merge(url) } catch {
-      self.error = "Sicherung nicht lesbar. " + error.localizedDescription
+    pickFiles([.folder], prompt: "Als Kopie hinzufügen") { [self] urls in
+      guard let url = urls.first else { return }
+      do { try merge(url) } catch {
+        self.error = "Sicherung nicht lesbar. " + error.localizedDescription
+      }
     }
   }
   func merge(_ url: URL) throws {

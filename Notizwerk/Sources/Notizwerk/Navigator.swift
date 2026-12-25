@@ -27,7 +27,6 @@ extension Desk {
         "arrow.up.left.and.arrow.down.right", "Ansicht"
       ) { toggleWindow() },
       Jump("Fokusmodus", "viewfinder", "Ansicht") { m.toggleFocus() },
-      Jump("Präsentationsfenster", "display", "Unterricht") { m.present() },
       Jump("Lernkarten", "rectangle.stack", "Unterricht") { m.study = true },
       Jump("Seite als PDF exportieren", "square.and.arrow.up", "Ausgabe") { m.export([m.page]) },
       Jump("Audio importieren", "waveform", "Einfügen") { m.choose(.audio) },
@@ -35,6 +34,9 @@ extension Desk {
       Jump("Seitenbreite", "arrow.left.and.right", "Ansicht") { m.fitWidth() },
       Jump("Alles zeigen", "arrow.up.left.and.arrow.down.right", "Ansicht") { m.fit() },
     ]
+    #if os(macOS)
+      a.append(Jump("Präsentationsfenster", "display", "Unterricht") { m.present() })
+    #endif
     for kind in Chemistry.allCases {
       a.append(Jump(kind.rawValue, "atom", "Chemie") { m.addChemistry(kind) })
     }

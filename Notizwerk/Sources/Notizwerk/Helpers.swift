@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 
 struct WorkspaceState: Codable {
   struct Position: Codable {

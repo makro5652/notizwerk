@@ -43,10 +43,9 @@ extension Board {
         let size = pg.bounds(for: .mediaBox).size
         let img = pg.thumbnail(
           of: CGSize(width: size.width * 2, height: size.height * 2), for: .mediaBox)
-        guard let tiff = img.tiffRepresentation,
-          let jpeg = NSBitmapImageRep(data: tiff)?.representation(
-            using: .jpeg, properties: [.compressionFactor: 0.86])
-        else { throw SchoolError("Bild konnte nicht erstellt werden.") }
+        guard let jpeg = img.jpeg(0.86) else {
+          throw SchoolError("Bild konnte nicht erstellt werden.")
+        }
         result.append([
           "title": sheet.name, "landscape": size.width > size.height, "body": "",
           "image": "data:image/jpeg;base64," + jpeg.base64EncodedString(),

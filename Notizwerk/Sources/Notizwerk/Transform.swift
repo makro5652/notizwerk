@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 
 extension CGRect {
   var center: CGPoint { CGPoint(x: midX, y: midY) }
@@ -62,9 +62,18 @@ struct SelectionBox {
     ]
   }
   func knob(_ z: Double) -> CGPoint { CGPoint(x: rect.midX, y: rect.minY - 28 / z) }
+  // Fingers need larger targets, but the inside of a small object must stay free for moving it.
+  private func reach(_ z: Double) -> Double {
+    #if os(macOS)
+      return 9
+    #else
+      return min(22, max(9, min(rect.width, rect.height) * z / 4))
+    #endif
+  }
   func grip(_ point: CGPoint, _ z: Double, _ single: Bool) -> Grip? {
+    let reach = reach(z)
     let p = point.applying(matrix.inverted())
-    func near(_ q: CGPoint) -> Bool { hypot(p.x - q.x, p.y - q.y) <= 9 / z }
+    func near(_ q: CGPoint) -> Bool { hypot(p.x - q.x, p.y - q.y) <= reach / z }
     if near(knob(z)) { return .rotate }
     if let i = rect.corners.firstIndex(where: near) { return .corner(i) }
     if single, let i = edges.firstIndex(where: near) { return .edge(i) }

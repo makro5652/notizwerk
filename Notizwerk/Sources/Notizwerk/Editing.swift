@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 let typefaces =
@@ -313,7 +312,6 @@ final class GridSession: NSObject, ObservableObject, NSTextFieldDelegate {
         field.cell?.isScrollable = false
         field.lineBreakMode = .byWordWrapping
         field.stringValue = grid.data[i][j].value
-        field.wantsLayer = true
         field.setAccessibilityLabel(columnName(j) + "\(i+1)")
         document.addSubview(field)
         items.append(field)
@@ -359,8 +357,7 @@ final class GridSession: NSObject, ObservableObject, NSTextFieldDelegate {
           f.attributedStringValue = NSAttributedString(
             string: grid.data[f.row][f.col].value, attributes: attrs)
         }
-        f.layer?.borderWidth = contains(f.row, f.col) ? 2 : 0
-        f.layer?.borderColor = NSColor(hex: "00877A").cgColor
+        f.outline(contains(f.row, f.col) ? 2 : 0, NSColor(hex: "00877A"))
       }
     }
   }

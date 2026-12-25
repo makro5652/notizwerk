@@ -1,0 +1,87 @@
+name: NotizwerkPad
+options:
+  bundleIdPrefix: de.tafelwerk
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.14"
+    CURRENT_PROJECT_VERSION: "14"
+    TARGETED_DEVICE_FAMILY: "2"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: "${NOTIZWERK_TEAM}"
+targets:
+  NotizwerkPad:
+    type: application
+    platform: iOS
+    sources:
+      - path: ../Sources/Notizwerk
+      - path: Kit.swift
+      - path: Text.swift
+      - path: Input.swift
+      - path: App.swift
+      - path: Assets.xcassets
+      - path: ../Aqua
+        type: folder
+        buildPhase: resources
+      - path: ../../Testmaterial
+        type: folder
+        buildPhase: resources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Notizwerk
+        CFBundleDevelopmentRegion: de
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIRequiresFullScreen: false
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSMicrophoneUsageDescription: Notizwerk nimmt nach deinem Start Audio für die aktuelle Unterrichtsseite auf.
+        NSLocalNetworkUsageDescription: Notizwerk verbindet sich mit deinem Kursserver im lokalen Netz.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.tafelwerk.notizwerk.ipad
+        PRODUCT_NAME: Notizwerk
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  NotizwerkPadTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: NotizwerkPad
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: de.tafelwerk.notizwerk.ipad.tests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Notizwerk.app/Notizwerk
+        BUNDLE_LOADER: $(TEST_HOST)
+  NotizwerkPadUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: NotizwerkPad
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: de.tafelwerk.notizwerk.ipad.uitests
+schemes:
+  NotizwerkPad:
+    build:
+      targets:
+        NotizwerkPad: all
+        NotizwerkPadTests: [test]
+        NotizwerkPadUITests: [test]
+    test:
+      targets: [NotizwerkPadTests, NotizwerkPadUITests]

@@ -1,5 +1,5 @@
 import AVFoundation
-import AppKit
+import SwiftUI
 import PDFKit
 import UniformTypeIdentifiers
 
@@ -10,10 +10,7 @@ extension Board {
       y: ((canvas?.bounds.midY ?? 300) - offset.y) / scale)
   }
   func choose(_ type: UTType) {
-    let p = NSOpenPanel()
-    p.allowedContentTypes = [type]
-    p.allowsMultipleSelection = true
-    if p.runModal() == .OK { receive(p.urls, at: middle) }
+    pickFiles([type], multiple: true) { [self] in receive($0, at: middle) }
   }
   func receive(_ urls: [URL], at p: CGPoint) {
     finishInline()
@@ -148,17 +145,8 @@ extension Board {
   }
   func backup() {
     save()
-    let p = NSOpenPanel()
-    p.canChooseFiles = false
-    p.canChooseDirectories = true
-    p.canCreateDirectories = true
-    p.prompt = "Sicherung hier erstellen"
-    if p.runModal() == .OK, let folder = p.url {
-      let url = folder.appendingPathComponent("Notizwerk-" + UUID().uuidString.prefix(8))
-      do {
-        try FileManager.default.copyItem(at: root, to: url)
-        NSWorkspace.shared.activateFileViewerSelecting([url])
-      } catch { self.error = error.localizedDescription }
+    saveFolder("Notizwerk-" + UUID().uuidString.prefix(8), prompt: "Sicherung hier erstellen") {
+      [self] in try FileManager.default.copyItem(at: root, to: $0)
     }
   }
 }

@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 import PDFKit
 
 final class Paint {
@@ -323,19 +323,14 @@ extension Board {
   }
   func export(_ pages: [Sheet], grid: Bool = true, flat: Bool = false, name: String? = nil) {
     guard !pages.isEmpty else { return }
-    let p = NSSavePanel()
-    p.allowedContentTypes = [.pdf]
-    p.nameFieldStringValue =
-      (name ?? (pages.count == 1 ? pages[0].name : bookTitle(page.book))).replacingOccurrences(of: "/", with: "-") + ".pdf"
-    if p.runModal() == .OK, let url = p.url {
-      do {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(
-          UUID().uuidString + ".pdf")
-        defer { try? FileManager.default.removeItem(at: tmp) }
-        try exportPDF(tmp, pages, grid: grid, flat: flat)
-        try Data(contentsOf: tmp).write(to: url, options: .atomic)
-        NSWorkspace.shared.activateFileViewerSelecting([url])
-      } catch { self.error = error.localizedDescription }
+    let name = (name ?? (pages.count == 1 ? pages[0].name : bookTitle(page.book)))
+      .replacingOccurrences(of: "/", with: "-")
+    saveFile(name + ".pdf", type: .pdf, reveal: true) { [self] url in
+      let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString + ".pdf")
+      defer { try? FileManager.default.removeItem(at: tmp) }
+      try exportPDF(tmp, pages, grid: grid, flat: flat)
+      try Data(contentsOf: tmp).write(to: url, options: .atomic)
     }
   }
 }

@@ -150,7 +150,7 @@ extension Desk {
         icon("xmark", "Zurück zur Seite") { choosingBook = false }
       }
       TextField("Heft suchen", text: $bookQuery).textFieldStyle(.roundedBorder).focused($searching)
-        .onSubmit { if let first = books.first { switchBook(first.tag) } }.onExitCommand {
+        .onSubmit { if let first = books.first { switchBook(first.tag) } }.onEscape {
           choosingBook = false
         }
       ScrollView {
@@ -331,7 +331,11 @@ extension Desk {
 
 extension Desk {
   func toggleWindow() {
-    m.canvas?.window?.toggleFullScreen(nil)
+    #if os(macOS)
+      m.canvas?.window?.toggleFullScreen(nil)
+    #else
+      fullScreen.toggle()
+    #endif
   }
   var screenButton: some View {
     icon(
@@ -341,6 +345,7 @@ extension Desk {
   }
 }
 
+#if os(macOS)
 struct WindowMode: ViewModifier {
   @ObservedObject var board: Board
   @Binding var fullScreen: Bool
@@ -361,3 +366,10 @@ struct WindowMode: ViewModifier {
     }
   }
 }
+#else
+struct WindowMode: ViewModifier {
+  let board: Board
+  @Binding var fullScreen: Bool
+  func body(content: Content) -> some View { content }
+}
+#endif

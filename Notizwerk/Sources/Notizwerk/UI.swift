@@ -2,11 +2,8 @@ import AVFoundation
 import PDFKit
 import SwiftUI
 
-let teal = Color(
-  nsColor: NSColor(name: nil) { appearance in
-    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-      ? NSColor(hex: "78D6FF") : NSColor(hex: "0069BC")
-  })
+let teal = Color(nsColor: .dynamic(light: "0069BC", dark: "78D6FF"))
+#if os(macOS)
 @main struct Notizwerk: App {
   @AppStorage("AquaTheme") var appearance = "Aqua"
   @AppStorage("NWDesign") var design = "Aqua Modern"
@@ -92,6 +89,7 @@ let teal = Color(
     }
   }
 }
+#endif
 struct EditBox: View {
   let editor: Editor
   @State var text: String
@@ -130,6 +128,7 @@ struct Desk: View {
   @State var preview: PDFDocument?
   @AppStorage("NWDesign") var design = "Aqua Modern"
   @State var fullScreen = false
+  @State var narrow = false
   @State var choosingBook = false
   @State var bookQuery = ""
   @State var stars = false
@@ -141,15 +140,15 @@ struct Desk: View {
   var body: some View {
     VStack(spacing: 0) {
       if !m.focusMode {
-        top
+        top.environment(\.narrow, narrow)
         Divider()
       }
       HStack(spacing: 0) {
         if !m.privacy && !m.focusMode && !fullScreen && !m.studio {
           bookRail
           if choosingBook {
-            bookDirectory.frame(width: 256)
-          } else if m.showSide && !m.studio {
+            if !narrow { bookDirectory.frame(width: 256) }
+          } else if m.showSide && !narrow {
             side.frame(width: previews ? 270 : 222)
           }
           Divider()
@@ -176,9 +175,11 @@ struct Desk: View {
           }
           Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             .overlay(alignment: .bottom) { undoNotice }
-          Divider()
-          bottom
-        }
+          if showBottom {
+            Divider()
+            bottom
+          }
+        }.overlay(alignment: .leading) { floatingSide }
         if m.studio && !m.focusMode {
           Divider()
           BrushStudio(m: m)
@@ -191,6 +192,12 @@ struct Desk: View {
     }.background(Color(nsColor: .windowBackgroundColor))
       .onChange(of: design) { _, _ in m.canvas?.needsDisplay = true }
       .modifier(WindowMode(board: m, fullScreen: $fullScreen))
+      .onGeometryChange(for: Bool.self) {
+        $0.size.width < 950
+      } action: {
+        narrow = $0
+        if $0 { m.showSide = false }
+      }
       .disabled(jump || m.pick != nil || courses || preview != nil)
       .overlay {
         if jump { JumpPanel(items: jumps, show: $jump) }
@@ -280,6 +287,7 @@ struct Desk: View {
       }
       .onChange(of: m.privacy) { _, v in if v { choosingBook = false } }
       .onChange(of: m.current) { _, _ in
+        if narrow { m.showSide = false }
         if !m.page.matches(query, place: m.outline.path(m.page.node)) { query = "" }
         if m.page.star != true { stars = false }
       }
@@ -345,7 +353,7 @@ struct Desk: View {
         } label: {
           HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
-            Text("Suche").fixedSize()
+            if !narrow { Text("Suche").fixedSize() }
           }
           .padding(.horizontal, 12).frame(height: 31).background(
             Color(nsColor: .textBackgroundColor), in: Capsule()
@@ -408,6 +416,25 @@ struct Desk: View {
       }.fixedSize().controlSize(.large)
     }.padding(.horizontal, 16).frame(height: design == "Revu" ? 45 : 60)
       .background { if design == "Revu" { Color.black } else { AquaChrome() } }
+  }
+  // The on-screen keyboard leaves little room for the sheet.
+  var showBottom: Bool {
+    #if os(macOS)
+      return true
+    #else
+      return !m.editingInline
+    #endif
+  }
+  // On a narrow screen the page list covers the sheet instead of squeezing it.
+  @ViewBuilder var floatingSide: some View {
+    if narrow && !m.privacy && !m.focusMode && !fullScreen && !m.studio
+      && (choosingBook || m.showSide)
+    {
+      Group {
+        if choosingBook { bookDirectory } else { side }
+      }.frame(width: 290).background(Color(nsColor: .windowBackgroundColor))
+        .compositingGroup().shadow(color: .black.opacity(0.25), radius: 12, x: 4)
+    }
   }
   func rename() { m.prompt("Seite umbenennen", m.page.name) { m.renamePage($0) } }
   var pupilList: some View {
@@ -695,6 +722,17 @@ struct Desk: View {
       get: { Color(nsColor: NSColor(hex: m.ink[keyPath: key])) },
       set: { m.ink[keyPath: key] = NSColor($0).hex })
   }
+  #if os(macOS)
+    var penPressure: String { "Grafiktablett · Stiftdruck" }
+    var helpText: String {
+      "Auswahl · Kreis zum Drehen, ⇧ rastet alle 15° ein.\nEcken skalieren, Seiten strecken.\n\nB  Stift     M  Marker     E  Radierer     T  Text\nV  Auswahl     H  Hand     L  Laser\n\n⇧B  Pinselstudio · ⇧ ziehen für gerade Striche\nMittlere Maustaste oder Leertaste halten und ziehen.\nMausrad zum Zoomen am Zeiger.\nTrackpad · zwei Finger zum Verschieben, Spreizgeste zum Zoomen.\nMit Auswahl ziehen oder ⇧ für mehrere Objekte.\nDoppelklick auf Text, Audio oder Weblink.\nDruckrahmen bestimmen den PDF-Ausschnitt.\nPrivate Objekte fehlen in Klassenansicht und PDF."
+    }
+  #else
+    var penPressure: String { "Apple Pencil · Stiftdruck" }
+    var helpText: String {
+      "Stift · schreiben und zeichnen, Druck verändert die Breite.\nDoppeltipp am Stift · Radierer und zurück.\nEin Finger · Seite verschieben, sobald ein Stift benutzt wurde.\n(Umschalten: Farbpalette oben rechts · Mit dem Finger zeichnen)\nZwei Finger · verschieben und zoomen.\n\nAuswahl · Ecken skalieren, Seiten strecken, Kreis dreht.\nDoppeltipp auf Text, Audio oder Link öffnet ihn.\nDruckrahmen bestimmen den PDF-Ausschnitt.\nPrivate Objekte fehlen in Klassenansicht und PDF.\n\nMit Tastatur: B Stift, M Marker, E Radierer, T Text, V Auswahl, H Hand"
+    }
+  #endif
   var penSettings: some View {
     VStack(alignment: .leading, spacing: 14) {
       Text("Stifteinstellungen").font(.headline)
@@ -706,7 +744,7 @@ struct Desk: View {
         Text("mm")
       }
       Toggle("Formen erkennen", isOn: $m.autoShapes)
-      Toggle("Grafiktablett · Stiftdruck", isOn: $m.pressure).onChange(of: m.pressure) { _, value in
+      Toggle(penPressure, isOn: $m.pressure).onChange(of: m.pressure) { _, value in
         m.ink.pressure = value
       }
       Toggle("Glättung", isOn: $m.ink.enabled)
@@ -802,7 +840,7 @@ struct Desk: View {
       icon("arrow.up.left.and.arrow.down.right", "Alles zeigen") { m.fit() }
       icon("questionmark.circle", "Kurzhilfe") { help.toggle() }.popover(isPresented: $help) {
         Text(
-          "Auswahl · Kreis zum Drehen, ⇧ rastet alle 15° ein.\nEcken skalieren, Seiten strecken.\n\nB  Stift     M  Marker     E  Radierer     T  Text\nV  Auswahl     H  Hand     L  Laser\n\n⇧B  Pinselstudio · ⇧ ziehen für gerade Striche\nMittlere Maustaste oder Leertaste halten und ziehen.\nMausrad zum Zoomen am Zeiger.\nTrackpad · zwei Finger zum Verschieben, Spreizgeste zum Zoomen.\nMit Auswahl ziehen oder ⇧ für mehrere Objekte.\nDoppelklick auf Text, Audio oder Weblink.\nDruckrahmen bestimmen den PDF-Ausschnitt.\nPrivate Objekte fehlen in Klassenansicht und PDF."
+          helpText
         ).padding(20)
       }
     }.font(.callout).padding(.horizontal, 12).frame(height: 44).background(AquaChrome())

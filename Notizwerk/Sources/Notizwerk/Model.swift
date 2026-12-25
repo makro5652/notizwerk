@@ -1,5 +1,4 @@
 import AVFoundation
-import AppKit
 import PDFKit
 import SwiftUI
 import UniformTypeIdentifiers

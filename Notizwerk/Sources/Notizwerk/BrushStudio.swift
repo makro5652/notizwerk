@@ -205,7 +205,7 @@ struct BrushStudio: View {
           }
         } else if let tip = m.ink.tip {
           VStack(alignment: .leading, spacing: 10) {
-            Button("Pinsel zurücksetzen") { m.activateStudio(tip) }.buttonStyle(.link)
+            Button("Pinsel zurücksetzen") { m.activateStudio(tip) }.buttonStyle(.plain).foregroundStyle(teal)
             slider("Abstand", parameter(\.spacing, 0.17), 0.06...3)
             slider("Verjüngung", parameter(\.taper, 0), 0...1)
             if [.bristle, .wash, .spray, .chalk, .charcoal].contains(tip) {

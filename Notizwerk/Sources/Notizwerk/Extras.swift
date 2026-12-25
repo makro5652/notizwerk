@@ -1,6 +1,6 @@
 import AVFoundation
-import AppKit
 import PDFKit
+import SwiftUI
 
 extension Item {
   var attributes: [NSAttributedString.Key: Any] {
@@ -41,8 +41,8 @@ extension Board {
     beginTable(t)
   }
   func attach() {
-    let p = NSOpenPanel()
-    if p.runModal() == .OK, let url = p.url {
+    pickFiles([.item]) { [self] urls in
+      guard let url = urls.first else { return }
       do {
         let file = UUID().uuidString + "." + (url.pathExtension.isEmpty ? "bin" : url.pathExtension)
         try FileManager.default.copyItem(at: url, to: assets.appendingPathComponent(file))
@@ -54,12 +54,8 @@ extension Board {
     }
   }
   func saveAttachment(_ t: Item) {
-    let p = NSSavePanel()
-    p.nameFieldStringValue = t.value
-    if p.runModal() == .OK, let u = p.url {
-      do {
-        try Data(contentsOf: assets.appendingPathComponent(t.asset)).write(to: u, options: .atomic)
-      } catch { self.error = error.localizedDescription }
+    saveFile(t.value) { [self] u in
+      try Data(contentsOf: assets.appendingPathComponent(t.asset)).write(to: u, options: .atomic)
     }
   }
   func record() {

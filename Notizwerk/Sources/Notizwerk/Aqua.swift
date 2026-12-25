@@ -96,13 +96,23 @@ struct AquaButton: ButtonStyle {
       configuration.isPressed ? -0.13 : 0)
   }
 }
+private struct NarrowKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+  // Too little width for labels next to symbols, as on an upright iPad.
+  var narrow: Bool {
+    get { self[NarrowKey.self] }
+    set { self[NarrowKey.self] = newValue }
+  }
+}
 struct AquaLabel: View {
+  @Environment(\.narrow) var narrow
   let name: String, art: String
   var body: some View {
     HStack(spacing: 5) {
       AquaGlyph(name: art, size: 19)
-      Text(name)
-    }.fixedSize()
+      if !narrow { Text(name) }
+    }.frame(minWidth: narrow ? 32 : 0, minHeight: narrow ? 44 : 0).fixedSize()
+      .accessibilityElement(children: .ignore).accessibilityLabel(name)
   }
 }
 extension Tool {

@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 extension Desk {
@@ -32,6 +31,9 @@ extension Desk {
           Picker("Design", selection: $design) {
             ForEach(visualStyles, id: \.self) { Text($0) }
           }.pickerStyle(.inline)
+          #if !os(macOS)
+            PadSettings()
+          #endif
         } label: {
           Image(systemName: "paintpalette")
         }
@@ -69,10 +71,10 @@ extension Desk {
       }
       if let word = m.writing {
         ScrollView(.horizontal, showsIndicators: false) { WordTools(session: word).fixedSize() }
-          .frame(height: 100)
+          .frame(height: editorHeight)
       } else if let grid = m.spreadsheet {
         ScrollView(.horizontal, showsIndicators: false) { GridTools(s: grid).fixedSize() }.frame(
-          height: 105)
+          height: editorHeight + 5)
       } else {
         if m.studio && m.ribbon == "Zeichnen" {
           studioToolbar
@@ -107,6 +109,13 @@ extension Desk {
         }
       }
     }.background(Color(nsColor: .controlBackgroundColor).opacity(0.65))
+  }
+  var editorHeight: CGFloat {
+    #if os(macOS)
+      return 100
+    #else
+      return 122
+    #endif
   }
   var studioToolbar: some View {
     HStack(spacing: 6) {
@@ -248,7 +257,9 @@ extension Desk {
     }
   }
   @ViewBuilder var viewTools: some View {
-    tile("display", "Präsentieren") { m.present() }
+    #if os(macOS)
+      tile("display", "Präsentieren") { m.present() }
+    #endif
     tile("speaker.wave.2", "Vorlesen / Stopp") { m.readAloud() }
     if !m.privacy {
       tile("text.viewfinder", m.scanning ? "Erkenne …" : "Text erkennen") { m.recognize() }

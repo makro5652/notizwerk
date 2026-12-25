@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 extension Item {
@@ -119,7 +118,7 @@ extension Item {
   }
 }
 extension Canvas {
-  @objc func copy(_ sender: Any?) {
+  func copySelection() {
     let list = m.selected
     guard !list.isEmpty else { return }
     let paste = NSPasteboard.general
@@ -131,10 +130,6 @@ extension Canvas {
     if list.count == 1, let t = list.first, t.kind == .text {
       paste.setString(t.value, forType: .string)
     }
-  }
-  @objc func cut(_ sender: Any?) {
-    copy(nil)
-    m.delete()
   }
   func inputStrength(_ e: NSEvent) -> Double {
     max(0.2, min(1.65, Double(e.pressure) * 1.5 + 0.15))
@@ -171,6 +166,7 @@ extension Board {
     current = j
     changed()
   }
+  #if os(macOS)
   func present() {
     if let w = projector {
       w.makeKeyAndOrderFront(nil)
@@ -194,6 +190,7 @@ extension Board {
     projector = w
     w.makeKeyAndOrderFront(nil)
   }
+  #endif
 }
 final class Audience: NSView {
   weak var board: Board?

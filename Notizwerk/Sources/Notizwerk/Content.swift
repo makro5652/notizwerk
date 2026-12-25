@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 
 private let styledCache: NSCache<NSData, NSAttributedString> = {
   let cache = NSCache<NSData, NSAttributedString>()
@@ -6,10 +6,23 @@ private let styledCache: NSCache<NSData, NSAttributedString> = {
   return cache
 }()
 extension Item {
+  // Mac and iPad store the system font under names the other one does not know.
+  // Both understand .AppleSystemUIFont. Without this the text turns into Helvetica.
+  static func portable(_ rtf: Data) -> Data {
+    guard rtf.range(of: Data(".SF".utf8)) != nil, let s = String(data: rtf, encoding: .isoLatin1)
+    else { return rtf }
+    let plain = s.replacingOccurrences(
+      of: #"\.SF(NS|UI)[A-Za-z]*-(Semibold|Bold|Heavy|Black)[A-Za-z]*;"#,
+      with: ".AppleSystemUIFontBold;", options: .regularExpression
+    ).replacingOccurrences(
+      of: #"\.SF(NS|UI)(Text|Display)?(-[A-Za-z]+)?;"#, with: ".AppleSystemUIFont;",
+      options: .regularExpression)
+    return plain.data(using: .isoLatin1) ?? rtf
+  }
   var styled: NSAttributedString {
     if let rich {
       if let cached = styledCache.object(forKey: rich as NSData) { return cached }
-      if let value = NSAttributedString(rtf: rich, documentAttributes: nil) {
+      if let value = NSAttributedString(rtf: Item.portable(rich), documentAttributes: nil) {
         styledCache.setObject(value, forKey: rich as NSData)
         return value
       }
