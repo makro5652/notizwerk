@@ -19,7 +19,7 @@ jobs:
           pw=$(openssl rand -hex 20)
           printf 'kurse.localhost\n%s\n%s\n' "$pw" "$pw" | sudo bash install.sh
           curl --retry 5 --retry-all-errors -kfSs https://kurse.localhost/health | grep '"ok":true'
-          curl -kfSs -H 'X-Notizwerk: 1' -H 'Content-Type: application/json' --data "{\"op\":\"login\",\"login\":\"admin\",\"password\":\"$pw\"}" https://kurse.localhost/api | grep -q '"role":"admin"'
+          curl -kfSs -H 'X-Notizwerk: 1' -H 'Content-Type: application/json' --data "{\"op\":\"login\",\"api\":2,\"login\":\"admin\",\"password\":\"$pw\"}" https://kurse.localhost/api | grep -q '"role":"admin"'
           sudo docker compose -f /opt/notizwerk/compose.yaml exec -T app sh -c 'test -z "$ADMIN_PASSWORD"'
           if sudo bash install.sh </dev/null; then exit 1; fi
   traefik:
@@ -46,7 +46,7 @@ jobs:
           curl --retry 5 --retry-all-errors -kfSs https://kurse.localhost/health | grep '"ok":true'
           test "$(curl -s -o /dev/null -w '%{redirect_url}' http://kurse.localhost/health)" = https://kurse.localhost/health
           test "$(curl -ks --resolve anderer.localhost:443:127.0.0.1 -o /dev/null -w '%{http_code}' https://anderer.localhost/health)" = 404
-          curl -kfSs -H 'Origin: https://kurse.localhost' -H 'X-Notizwerk: 1' -H 'Content-Type: application/json' --data "{\"op\":\"login\",\"login\":\"admin\",\"password\":\"$pw\"}" https://kurse.localhost/api | grep -q '"role":"admin"'
+          curl -kfSs -H 'Origin: https://kurse.localhost' -H 'X-Notizwerk: 1' -H 'Content-Type: application/json' --data "{\"op\":\"login\",\"api\":2,\"login\":\"admin\",\"password\":\"$pw\"}" https://kurse.localhost/api | grep -q '"role":"admin"'
           test "$(sudo docker compose -f /opt/notizwerk/compose.yaml port app 8080)" = 127.0.0.1:18746
       - if: failure()
         run: docker logs --tail 30 existing-traefik
