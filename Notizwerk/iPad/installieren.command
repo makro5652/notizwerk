@@ -25,7 +25,7 @@ try: devices = json.load(open(sys.argv[1]))["result"]["devices"]
 except Exception: devices = []
 for d in devices:
     h, c = d.get("hardwareProperties", {}), d.get("connectionProperties", {})
-    if h.get("deviceType") == "iPad" and h.get("reality") == "physical" and c.get("tunnelState") != "unavailable":
+    if h.get("deviceType") == "iPad" and h.get("reality") not in ("simulated", "virtual") and c.get("tunnelState") != "unavailable":
         print(h.get("udid", "")); break
 PY
 )
