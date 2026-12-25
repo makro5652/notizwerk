@@ -17,7 +17,7 @@ import SwiftUI
     }
     app.run()
   }
-  // A course notebook as the server describes it, for both views and their dialogs.
+  // A course notebook as the server describes it, for all designs and the new dialogs.
   @MainActor static func courseViews(
     _ m: Board, _ window: NSWindow, _ out: URL, _ capture: (String) async throws -> Void
   ) async throws {
@@ -26,55 +26,164 @@ import SwiftUI
     s.user = ["id": "l", "name": "Frau Beispiel", "role": "teacher"]
     s.courses = [["id": "k", "title": "Chemie 9b"]]
     s.cid = "k"
-    let ids = (0..<8).map { _ in UUID().uuidString.lowercased() }
+    s.modern = true
+    let ids = (0..<60).map { _ in UUID().uuidString.lowercased() }
+    let now = Date.now.timeIntervalSince1970
     func row(_ i: Int, _ kind: String, _ title: String, _ area: String, _ parent: Int?, _ more: JSON = [:]) -> JSON {
       (["id": ids[i], "kind": kind, "title": title, "area": area, "parent": parent.map { ids[$0] } ?? "", "rev": 1, "version": 1] as JSON)
         .merging(more) { $1 }
     }
-    let state: (String) -> JSON = { ["owner": "a", "state": $0, "source": ids[1], "fixed": true] }
+    let names = ["Anna Muster", "Ben Beispiel", "Cem Probe", "Dana Test", "Emil Vorlage", "Finja Demo"]
+    var nodes: [JSON] = [
+      row(0, "section", "Alkane", "library", nil), row(1, "page", "Ethan", "library", 0, ["mine": true, "shown": now + 2400]),
+      row(2, "folder", "Nächste Woche", "prep", nil, ["shown": now + 6 * 86400]), row(3, "page", "Alkene", "prep", 2),
+    ]
+    let states = ["submitted", "submitted", "open", "returned", "reviewed", "open"]
+    for (k, name) in names.enumerated() {
+      for (n, task) in [(1, "Ethan"), (3, "Alkene")] {
+        let at = 4 + k * 3 + (n == 1 ? 0 : 1)
+        nodes.append(row(at, "page", task, "student", nil, [
+          "owner": "p\(k)", "state": states[n == 1 ? k : (k + 2) % 6], "source": ids[n], "fixed": true,
+          "due": n == 1 ? now - 86400 : now + 5 * 86400, "handed": now - (k == 1 ? 3600 : 100_000),
+          "fresh": k == 0,
+        ]))
+      }
+      _ = name
+    }
     let detail: JSON = [
-      "course": ["id": "k", "title": "Chemie 9b"], "standards": ["Mitschrift", "Hausaufgaben"],
-      "members": [["id": "a", "name": "Anna Muster", "role": "student"], ["id": "b", "name": "Ben Muster", "role": "student"]],
-      "groups": [["id": "g", "title": "Gruppe A", "members": ["a"]]],
-      "nodes": [
-        row(0, "section", "Alkane", "library", nil), row(1, "page", "Ethan", "library", 0, ["mine": true]),
-        row(2, "folder", "Nächste Woche", "prep", nil), row(3, "page", "Alkene", "prep", 2),
-        row(4, "section", "Hausaufgaben", "student", nil, ["owner": "a", "fixed": true]),
-        row(5, "page", "Ethan", "student", 4, state("submitted")),
-      ],
+      "course": ["id": "k", "title": "Chemie 9b", "owner": "l"], "standards": ["Mitschrift", "Hausaufgaben"],
+      "members": names.enumerated().map { ["id": "p\($0.offset)", "name": $0.element, "role": "student"] },
+      "groups": [["id": "g", "title": "Gruppe A", "members": ["p0"]]],
+      "nodes": nodes,
     ]
     s.details = ["k": detail]
     s.ensureBooks(m)
     s.mirror(m, detail)
-    let page = UUID(uuidString: ids[5])!
+    s.digest("k")
+    for i in m.lib.pages.indices where m.lib.pages[i].course != nil {
+      let c = m.lib.pages[i].course!
+      m.lib.pages[i].course!.loaded = c.version
+      m.lib.pages[i].course!.shown = c.rev
+      m.lib.pages[i].course!.loadedCorrection = c.correction
+    }
+    let page = UUID(uuidString: ids[4])!
     let i = m.lib.pages.firstIndex { $0.id == page }!
-    m.lib.pages[i].course!.loaded = 1
     m.lib.pages[i].course!.answers = ["C2H6"]
     m.lib.pages[i].course!.bodies = ["Zeichne die Strukturformel von Ethan."]
     m.collapsed = []
-    m.open(page)
     m.showSide = true
     m.tool = .pen
-    window.setContentSize(NSSize(width: 1280, height: 860))
-    try await capture("Kursnotizbuch")
-    window.setContentSize(NSSize(width: 960, height: 620))
-    try await capture("Kursnotizbuch-schmal")
-    func picture<V: View>(_ name: String, _ size: CGSize, _ v: V) async throws {
-      let host = NSHostingView(rootView: v.tint(teal).environment(\.colorScheme, .light))
+    precondition(s.submissions(page).count == 4)
+    func desk(_ design: String, _ dark: Bool, _ school: School = s) {
+      UserDefaults.standard.set(design, forKey: "NWDesign")
+      UserDefaults.standard.set(true, forKey: "NWKompaktStart")
+      window.appearance = NSAppearance(named: dark || design == "Revu" ? .darkAqua : .aqua)
+      window.contentView = NSHostingView(
+        rootView: Desk(m: m, school: school).tint(teal).environment(\.colorScheme, dark || design == "Revu" ? .dark : .light))
+    }
+    func shoot(_ name: String, _ width: CGFloat, _ height: CGFloat) async throws {
+      window.setContentSize(NSSize(width: width, height: height))
+      let view = window.contentView!
+      view.layoutSubtreeIfNeeded()
+      try await Task.sleep(nanoseconds: 700_000_000)
+      m.fit()
+      try await Task.sleep(nanoseconds: 300_000_000)
+      view.displayIfNeeded()
+      precondition(view.bounds.width <= width + 0.5, "\(name) zu breit \(view.bounds.width)")
+      let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+      view.cacheDisplay(in: view.bounds, to: rep)
+      try rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent(name + ".png"))
+    }
+    let shown = m.lib.pages
+    let old = window.contentView
+    for design in ["Aqua Modern", "Aqua Klassik", "Revu", "Kompakt"] {
+      let short = "Kurs-" + design.replacingOccurrences(of: " ", with: "-")
+      for dark in design == "Revu" ? [true] : [false, true] {
+        desk(design, dark)
+        m.open(page)
+        m.showSide = true
+        try await shoot(short + (dark ? "-dunkel" : ""), 1280, 860)
+        if !dark || design == "Revu" {
+          // "Revu" needs 996 points even without a course, its tool column comes on top.
+          try await shoot(short + "-960", design == "Revu" ? 1000 : 960, 620)
+          m.showSide = false
+          try await shoot(short + "-iPad-hoch", 834, 1100)
+        }
+      }
+    }
+    desk("Aqua Modern", false)
+    m.open(UUID(uuidString: ids[1])!)
+    try await shoot("Kurs-Bibliotheksseite", 1280, 860)
+    window.contentView = old
+    window.appearance = nil
+    UserDefaults.standard.set("Aqua Modern", forKey: "NWDesign")
+    precondition(m.lib.pages.count == shown.count)
+
+    func picture<V: View>(_ name: String, _ size: CGSize, _ dark: Bool = false, _ v: V) async throws {
+      let host = NSHostingView(
+        rootView: v.tint(teal).frame(width: size.width, height: size.height, alignment: .top)
+          .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, dark ? .dark : .light))
       host.frame = CGRect(origin: .zero, size: size)
       let w = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
       w.isReleasedWhenClosed = false
+      w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
       w.contentView = host
-      try await Task.sleep(nanoseconds: 400_000_000)
+      try await Task.sleep(nanoseconds: 500_000_000)
       let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
       host.cacheDisplay(in: host.bounds, to: rep)
       try rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent(name + ".png"))
     }
-    try await picture("Kursverwaltung", CGSize(width: 1000, height: 760), SchoolView(m: m, school: s, show: .constant(true)).background(.white))
-    try await picture("Code", CGSize(width: 520, height: 460), CodeView(m: m, school: s, source: UUID(uuidString: ids[1])!, done: {}, active: ("ETHAN2026", Date(timeIntervalSince1970: 1_800_000_000))).background(.white))
+    let library = UUID(uuidString: ids[1])!
+    let share = CGSize(width: 540, height: 660)
+    m.open(library)
+    for dark in [false, true] {
+      let suffix = dark ? "-dunkel" : ""
+      try await picture("Teilen-verteilen" + suffix, share, dark, ShareView(m: m, school: s, request: ShareRequest(), done: {}, signIn: {}))
+      try await picture("Teilen-Code" + suffix, share, dark, ShareView(m: m, school: s, request: ShareRequest(code: true), done: {}, signIn: {}))
+    }
+    try await picture("Teilen-Code-aktiv", CGSize(width: 520, height: 480), false, CodeView(m: m, school: s, source: library, done: {}, embedded: true, active: ("ETHAN2026", Date(timeIntervalSince1970: now + 2400))))
+    m.open(page)
+    try await picture("Teilen-Auswahl", share, false, ShareView(m: m, school: s, request: ShareRequest(), done: {}, signIn: {}))
+    try await picture("Teilen-abgemeldet", CGSize(width: 460, height: 220), false, ShareView(m: m, school: School(), request: ShareRequest(), done: {}, signIn: {}))
+
+    let tasks = CGSize(width: 600, height: 560)
+    let first = s.overview["k"]!.tasks[0].id
+    for dark in [false, true] {
+      let suffix = dark ? "-dunkel" : ""
+      try await picture("Aufgaben-Lehrkraft" + suffix, tasks, dark, TasksView(m: m, school: s, done: {}, expanded: [first]))
+    }
+    let pupil = School()
+    pupil.server = s.server
+    pupil.user = ["id": "p0", "name": "Anna Muster", "role": "student"]
+    pupil.courses = s.courses
+    pupil.cid = "k"
+    pupil.modern = true
+    var mine = Overview()
+    mine.mine = [
+      Work(id: UUID(), owner: "p0", name: "", title: "Stoffmenge und Teilchenzahl", state: "open", due: now - 90000),
+      Work(id: UUID(), owner: "p0", name: "", title: "Versuchsprotokoll Titration", state: "returned", due: now + 2 * 86400, handed: now - 9000),
+      Work(id: UUID(), owner: "p0", name: "", title: "Strukturformeln der Alkane", state: "open", due: now + 6 * 86400),
+      Work(id: UUID(), owner: "p0", name: "", title: "Mitschrift Orbitale", state: "open"),
+      Work(id: UUID(), owner: "p0", name: "", title: "Ethan", state: "submitted", due: now - 86400, handed: now - 3600),
+      Work(id: UUID(), owner: "p0", name: "", title: "Methan", state: "reviewed", due: now - 86400, handed: now - 90000),
+    ]
+    pupil.overview = ["k": mine]
+    for dark in [false, true] {
+      try await picture("Aufgaben-Lernende" + (dark ? "-dunkel" : ""), tasks, dark, TasksView(m: m, school: pupil, done: {}))
+    }
+    try await picture("Kursverwaltung", CGSize(width: 1000, height: 860), false, SchoolView(m: m, school: s, show: .constant(true)))
+    try await picture("Codes-und-Kurs", CGSize(width: 700, height: 520), false,
+      VStack(alignment: .leading, spacing: 16) {
+        ActiveCodes(m: m, school: s, codes: [ids[1]: "ETHAN2026", ids[2]: "K7MNPQ4R"])
+        Divider()
+        CourseSettings(m: m, school: s, teachers: [["id": "t", "name": "Herr Kollege"], ["id": "l", "name": "Frau Beispiel"]], search: "koll")
+      }.padding())
+    for dark in [false, true] {
+      try await picture("Zufallswahl" + (dark ? "-dunkel" : ""), CGSize(width: 520, height: 640), dark,
+        RaffleView(school: s, done: {}, pick: "p2", groups: [["p0", "p1", "p2"], ["p3", "p4", "p5"]]))
+    }
     let crowd: [JSON] = (0..<60).map { ["id": "s\($0)", "name": "Kind\($0) Müller", "login": "kind\($0).mueller", "class": $0 < 30 ? "7a" : "7b", "role": "student"] }
-    try await picture("Schuelersuche", CGSize(width: 720, height: 520), PupilView(m: m, school: s, all: crowd, search: "müller kind5", grade: "7b").padding().background(.white))
-    try await picture("Verteilen", CGSize(width: 520, height: 560), DistributeView(m: m, school: s, source: UUID(uuidString: ids[1])!) {}.background(.white))
+    try await picture("Schuelersuche", CGSize(width: 720, height: 520), false, PupilView(m: m, school: s, all: crowd, search: "müller kind5", grade: "7b").padding())
   }
   // Crop mode, stickers and the check of recognised handwriting, wide and narrow, light and dark.
   @MainActor static func drawingTools(_ out: URL) async throws {

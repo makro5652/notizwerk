@@ -2,5 +2,5 @@
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p ../../work
-swiftc -swift-version 5 -parse-as-library -module-cache-path ../../work/notizcache Sources/Notizwerk/{Model,Tree,School,SyncModel,BookSync,CourseModel,CourseSync,LibraryWriter,Formula,Brushes,Canvas,Mac,Import,Render,Lesson,Extras,Transform,Study,Drawing,Media,Content,Polygons,Editing,Inline,Helpers,Stickers,Crop,Handwriting,Speech,Backup,Storage}.swift Tests/BackupTest.swift -o ../../work/BackupTest
+swiftc -swift-version 5 -parse-as-library -module-cache-path ../../work/notizcache Sources/Notizwerk/{Model,Tree,School,SyncModel,BookSync,CourseModel,CourseSync,CourseTasks,LibraryWriter,Formula,Brushes,Canvas,Mac,Import,Render,Lesson,Extras,Transform,Study,Drawing,Media,Content,Polygons,Editing,Inline,Helpers,Stickers,Crop,Handwriting,Speech,Backup,Storage}.swift Tests/BackupTest.swift -o ../../work/BackupTest
 ../../work/BackupTest

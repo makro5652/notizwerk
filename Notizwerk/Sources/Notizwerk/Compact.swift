@@ -17,7 +17,7 @@ extension Desk {
         if compactSide && sidePinned && !narrow { side.frame(width: previews ? 270 : 222) }
         VStack(spacing: 0) {
           // The course bar is the one bar that may take room from the sheet.
-          if !m.privacy && !m.focusMode { CourseBar(m: m, school: school, code: { showCode($0) }) { distribute($0) } }
+          if !m.privacy && !m.focusMode { CourseBar(m: m, school: school) }
           compactCanvas
         }
         if toolEdge == "rechts" { compactTools(.vertical) }
@@ -122,6 +122,7 @@ extension Desk {
         Spacer()
         Button("Ansicht beenden") { togglePrivacy() }.frame(minHeight: 44)
       }
+      courseButtons
       icon("square.grid.2x2", "Übersicht") {
         m.finishInline()
         pop = .overview

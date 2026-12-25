@@ -31,25 +31,6 @@ extension Desk {
     if t.heading { return n.kind == .book }
     return t.writable && !t.fixed
   }
-  func distribute(_ id: UUID) {
-    guard !school.user.isEmpty, school.teacher, !school.courses.isEmpty else {
-      m.error = "Zum Verteilen bitte als Lehrkraft im Kurs anmelden."
-      return
-    }
-    m.finishInline()
-    if let course = m.courseTag(id)?.course ?? m.lib.pages.first(where: { $0.id == id })?.course?.tag.course {
-      school.cid = course
-    }
-    sending = id
-  }
-  func showCode(_ id: UUID) {
-    guard !school.user.isEmpty, school.teacher else {
-      m.error = "Dafür bitte als Lehrkraft im Kurs anmelden."
-      return
-    }
-    m.finishInline()
-    coding = id
-  }
   func toggle(_ n: Node) {
     m.place = n.id
     if m.collapsed.contains(n.tag) { m.collapsed.remove(n.tag) } else { m.collapsed.insert(n.tag) }
@@ -63,13 +44,14 @@ extension Desk {
       Image(systemName: n.kind.icon).foregroundStyle(Color(nsColor: NSColor(hex: m.bookHex(n.tag))))
         .frame(width: 17)
       Text(n.title).font(.callout.weight(inside ? .bold : .medium)).lineLimit(2)
+      if school.news.contains(n.id) { NewDot() }
       Spacer(minLength: 2)
       Text(count == 0 ? "leer" : String(count)).font(.caption).foregroundStyle(.secondary)
     }.padding(.vertical, 6).padding(.horizontal, 5).contentShape(Rectangle())
       .background(m.place == n.id ? teal.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 9))
       .onTapGesture { toggle(n) }
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel("\(n.kind.rawValue) \(n.title), \(count) Seiten")
+      .accessibilityLabel("\(n.kind.rawValue) \(n.title), \(count) Seiten" + (school.news.contains(n.id) ? ", neu" : ""))
       .accessibilityAddTraits(.isButton).accessibilityAction { toggle(n) }
       .help(n.kind.rawValue + " · " + n.title)
       .draggable(n.id.uuidString)
@@ -117,8 +99,8 @@ extension Desk {
     Divider()
     }
     if (tag == nil || n.course?.area == "library" || n.course?.area == "prep") && n.course?.heading != true {
-      Button("Verteilen …") { distribute(n.id) }
-      if tag != nil { Button("Mit Code zeigen …") { showCode(n.id) } }
+      Button("Verteilen …") { share(n.id) }
+      Button("Mit Code zeigen …") { share(n.id, code: true) }
     }
     if movable(n) {
     Button("Umbenennen …") {

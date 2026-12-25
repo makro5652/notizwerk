@@ -135,14 +135,15 @@ struct Desk: View {
   @State var syncing = false
   @Environment(\.scenePhase) var phase
   @State var courses = false
-  @State var sending: UUID?
-  @State var coding: UUID?
+  @State var sharing: ShareRequest?
+  @State var courseSheet: CourseSheet?
   @State var jump = false
   @State var archive = false
   @State var preview: PDFDocument?
   @AppStorage("NWDesign") var design = "Aqua Modern"
   @State var fullScreen = false
   @State var narrow = false
+  @State var tight = false  // The course buttons need the room of the labels.
   @State var choosingBook = false
   @State var bookQuery = ""
   @State var stars = false
@@ -168,7 +169,7 @@ struct Desk: View {
   var classicLayout: some View {
     VStack(spacing: 0) {
       if !m.focusMode {
-        top.environment(\.narrow, narrow)
+        top.environment(\.narrow, slim)
         Divider()
       }
       HStack(spacing: 0) {
@@ -202,7 +203,7 @@ struct Desk: View {
             }.padding(.horizontal, 16).padding(.vertical, 8).background(teal.opacity(0.1))
           }
           if !m.privacy && !m.focusMode {
-            CourseBar(m: m, school: school, code: { showCode($0) }) { distribute($0) }
+            CourseBar(m: m, school: school)
           }
           Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             .overlay(alignment: .bottom) { undoNotice }
@@ -231,6 +232,11 @@ struct Desk: View {
         m.canvas?.needsDisplay = true
       }
       .modifier(WindowMode(board: m, fullScreen: $fullScreen))
+      .onGeometryChange(for: Bool.self) {
+        $0.size.width < 1180
+      } action: {
+        tight = $0
+      }
       .onGeometryChange(for: Bool.self) {
         $0.size.width < 950
       } action: {
@@ -292,14 +298,15 @@ struct Desk: View {
       .sheet(isPresented: $syncing) {
         SyncPanel(m: m, school: school, sync: sync, show: $syncing) { courses = true }
       }
-      .sheet(isPresented: Binding(get: { coding != nil }, set: { if !$0 { coding = nil } })) {
-        if let coding { CodeView(m: m, school: school, source: coding) { self.coding = nil } }
-      }
-      .sheet(isPresented: Binding(get: { sending != nil }, set: { if !$0 { sending = nil } })) {
-        if let sending {
-          DistributeView(m: m, school: school, source: sending) { self.sending = nil }
+      .sheet(item: $sharing) { request in
+        ShareView(m: m, school: school, request: request) {
+          sharing = nil
+        } signIn: {
+          sharing = nil
+          courses = true
         }
       }
+      .sheet(item: $courseSheet) { courseSheetView($0) }
       .confirmationDialog(
         m.question?.title ?? "",
         isPresented: Binding(get: { m.question != nil }, set: { if !$0 { m.question = nil } }),
@@ -312,6 +319,7 @@ struct Desk: View {
         Button("Abbrechen", role: .cancel) {}
       }
       .onChange(of: m.page.id) { _, _ in
+        school.opened(m.page.id)
         guard !school.user.isEmpty, school.outdated(m.page) else { return }
         let id = m.page.id
         school.act { try await school.load(m, id) }
@@ -326,7 +334,7 @@ struct Desk: View {
         while !Task.isCancelled {
           do { try await Task.sleep(nanoseconds: 12_000_000_000) } catch { return }
           guard !school.busy, !school.user.isEmpty, !m.copying, !m.editingInline else { continue }
-          if !courses, sending == nil, let id = school.courseID(m), school.cid != id { school.cid = id }
+          if !courses, sharing == nil, courseSheet == nil, let id = school.courseID(m), school.cid != id { school.cid = id }
           school.busy = true
           do {
             try await school.sync(m)
@@ -365,7 +373,7 @@ struct Desk: View {
       }
       .onChange(of: m.page.book) { _, _ in
         m.rememberBook()
-        if !courses, sending == nil, let id = school.courseID(m), school.cid != id {
+        if !courses, sharing == nil, courseSheet == nil, let id = school.courseID(m), school.cid != id {
           school.cid = id
           school.act { try await school.refresh() }
         }
@@ -401,6 +409,7 @@ struct Desk: View {
       .contentShape(Rectangle())
     }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
   }
+  var slim: Bool { narrow || tight && (teacherHere || tasksHere) }
   var top: some View {
     HStack(spacing: 6) {
       if !fullScreen && !m.privacy && !m.studio {
@@ -428,10 +437,11 @@ struct Desk: View {
           VStack(alignment: .leading, spacing: 2) {
             Text(m.outline.path(m.page.node)).font(.caption).foregroundStyle(.secondary)
             Text(m.page.name).font(.headline)
-          }.lineLimit(1).truncationMode(.tail).frame(minWidth: 70, alignment: .leading)
+          }.lineLimit(1).truncationMode(.tail).frame(minWidth: slim ? 32 : 70, alignment: .leading)
         }.buttonStyle(.plain).help(m.page.name + " · umbenennen")
       }
       Spacer()
+      courseButtons
       if !m.privacy {
         Button {
           m.finishInline()
@@ -439,7 +449,7 @@ struct Desk: View {
         } label: {
           HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
-            if !narrow { Text("Suche").fixedSize() }
+            if !slim { Text("Suche").fixedSize() }
           }
           .padding(.horizontal, 12).frame(height: 31).background(
             Color(nsColor: .textBackgroundColor), in: Capsule()
@@ -542,6 +552,20 @@ struct Desk: View {
           }
           Text(school.syncStatus).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             .help(school.syncStatus)
+        }
+        if !school.user.isEmpty {
+          if school.teacher {
+            Button { courseSheet = .raffle } label: { Label("Zufallswahl", systemImage: "dice") }
+          } else {
+            Button {
+              courseSheet = .tasks
+            } label: {
+              HStack(spacing: 6) {
+                Label("Meine Aufgaben", systemImage: "checklist").fixedSize()
+                CountBadge(count: openTasks)
+              }.frame(maxWidth: .infinity, minHeight: 30).contentShape(Rectangle())
+            }.buttonStyle(.bordered).controlSize(.large)
+          }
         }
       }
       libraryList
