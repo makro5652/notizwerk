@@ -69,3 +69,7 @@ Den Teststack nur bei freien Ports auf einem getrennten Testhost starten. Konten
 Die Administration hat Einblick in alle Kurse. Lehrkräfte sehen für die Zuweisung das gesamte Schülerverzeichnis und die Arbeiten ihrer eigenen oder zugewiesenen Kurse. Mehrere Schulen sind nicht voneinander getrennt. Das System erlaubt weder Selbstregistrierung noch eine öffentliche Linkfreigabe. Lokale Kopien und die SQLite-Datei sind nicht anwendungsseitig verschlüsselt. Es gibt noch keine Mehrfaktor-Anmeldung, Löschfristen, vollständigen Prüfprotokolle oder automatischen Backups. Vor echten Schülerdaten Datenschutz, Zugriffskonzept, Löschung, Wiederherstellung und Last mit der Schule klären.
 
 `npm ci --ignore-scripts --omit=optional` und `npm test` prüfen das Backend mit temporären Konten. PDF.js wird lokal ausgeliefert. Der Server wurde direkt mit Node getestet. Der Container-Build und die Installation hinter Traefik werden auf GitHub geprüft.
+
+## Anmeldesperre
+
+Nach 12 Fehlversuchen ist ein Konto für neue Geräte bis zu 5 Minuten gesperrt. Browser, in denen sich die Person in den letzten 180 Tagen bereits angemeldet hat, zählen getrennt. Fremde Fehlversuche sperren sie dort nicht aus. Die Gerätekennung ersetzt nie das Passwort. Passwortwechsel, Zurücksetzen und Deaktivieren löschen sie. Die Mac-App speichert keine Gerätekennung und verwendet nach einem Neustart den allgemeinen Zähler.
