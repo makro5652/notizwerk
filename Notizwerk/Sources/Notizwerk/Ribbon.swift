@@ -260,7 +260,9 @@ extension Desk {
     #if os(macOS)
       tile("display", "Präsentieren") { m.present() }
     #endif
-    tile("speaker.wave.2", "Vorlesen / Stopp") { m.readAloud() }
+    tile("speaker.wave.2", "Vorlesen") { m.readAloud() }
+    tile("rectangle.dashed", "Bereich vorlesen") { m.pickReadingArea() }
+    tile("doc.plaintext", "Ganze Seite vorlesen") { m.readPage() }
     if !m.privacy {
       tile("text.viewfinder", m.scanning ? "Erkenne …" : "Text erkennen") { m.recognize() }
         .disabled(m.scanning)
@@ -313,6 +315,7 @@ extension Desk {
       HStack(spacing: 10) {
         Text("\(m.selection.count) ausgewählt").font(.callout.bold())
         icon("scope", "Auswahl einpassen · ⌘2") { m.focusSelection() }
+        Button { m.readAloud() } label: { Label("Vorlesen", systemImage: "speaker.wave.2") }
         if m.grouped { Button("Gruppe lösen") { m.groupSelection(false) } }
         if m.units.count > 1 {
           Button("Gruppieren") { m.groupSelection(true) }

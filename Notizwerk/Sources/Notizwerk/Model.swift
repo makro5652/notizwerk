@@ -306,7 +306,7 @@ final class Board: ObservableObject {
   @Published var clip: Clip?
   @Published var scanning = false
   @Published var replay = false
-  let speaker = AVSpeechSynthesizer()
+  let reading = Reading()
   @Published var blackout = false
   @Published var projector: NSWindow?
   var copied = [Item](), copyToken: String?
@@ -596,7 +596,7 @@ final class Board: ObservableObject {
     selection = Set(copies.map { $0.id })
   }
   func stop() {
-    speaker.stopSpeaking(at: .immediate)
+    reading.stop()
     player?.stop()
     playing = nil
     player = nil

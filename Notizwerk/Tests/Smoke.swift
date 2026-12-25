@@ -113,6 +113,144 @@ import PDFKit
       Palette.recent(d) == ["00000A", "00000C", "00000B", "000009", "000008", "000007", "000006", "000005"])
     print("Palette und zuletzt benutzte Farben OK")
   }
+  // What is read aloud, without speaking anything.
+  static func speech(_ tmp: URL) throws {
+    let m = Board(root: tmp.appendingPathComponent("vorlesen"))
+    func field(_ text: String, _ x: CGFloat, _ y: CGFloat, hidden: Bool = false, layer: String? = nil) -> Item {
+      var t = Item(kind: .text, ink: Ink(width: 18), value: text)
+      let size = (text as NSString).size(withAttributes: t.attributes)
+      t.box = CGRect(x: x, y: y, width: size.width + 8, height: size.height + 8)
+      t.hidden = hidden
+      t.layer = layer
+      return t
+    }
+    func said(_ items: [Item], _ area: CGRect? = nil) -> [String] {
+      Board.spoken(m.passage(items, area: area).blocks).map(\.text)
+    }
+    // Reading order: rows from the top, inside a row from the left.
+    m.page = Sheet(items: [
+      field("unten", 20, 200), field("rechts", 300, 42), field("links", 20, 40), field("privat", 20, 100, hidden: true),
+      field("Ebene", 20, 150, layer: "Lösungen"),
+    ])
+    precondition(said(m.readable()) == ["links", "rechts", "privat", "Ebene", "unten"])
+    m.page.off = ["Lösungen"]
+    m.privacy = true
+    precondition(said(m.readable()) == ["links", "rechts", "unten"])
+    m.privacy = false
+    m.page.off = nil
+    // No selection: the area tool starts instead of reading the page. Nothing changes.
+    let before = m.lib
+    m.readAloud()
+    precondition(m.reading.picking && !m.reading.speaking && m.selection.isEmpty && m.lib == before && m.past.isEmpty)
+    let canvas = Canvas(m)
+    canvas.escape()
+    precondition(!m.reading.picking)
+    // Nothing found.
+    m.pickReadingArea()
+    m.readArea(CGRect(x: 600, y: 600, width: 50, height: 50))
+    precondition(!m.reading.picking && !m.reading.speaking && !m.reading.recognizing && m.error != nil)
+    precondition(m.lib == before && m.past.isEmpty && m.selection.isEmpty)
+    m.error = nil
+
+    // A field that is cut by the area gives only the words inside.
+    let fruit = field("Apfel Banane Kirsche Dattel", 40, 40)
+    let two = ("Apfel Banane " as NSString).size(withAttributes: fruit.attributes).width
+    precondition(said([fruit], CGRect(x: 30, y: 30, width: two + 10, height: 60)) == ["Apfel Banane"])
+    precondition(said([fruit], CGRect(x: 40 + two, y: 30, width: 400, height: 60)) == ["Kirsche Dattel"])
+    let lines = field("erste Zeile\nzweite Zeile", 40, 40)
+    precondition(said([lines], CGRect(x: 0, y: lines.box.midY, width: 500, height: 200)) == ["zweite Zeile"])
+
+    // Tables cell by cell, also only some of them.
+    var table = Item(kind: .table, box: CGRect(x: 100, y: 100, width: 0, height: 0), value: "Hund | dog\nKatze | cat")
+    CellGrid(table).apply(to: &table)
+    precondition(said([table]) == ["Hund", "dog", "Katze", "cat"])
+    precondition(
+      said([table], CGRect(x: table.box.minX, y: table.box.minY, width: 60, height: table.box.height))
+        == ["Hund", "Katze"])
+
+    // Marked text while editing. The editor stays open and keeps the marking.
+    m.page = Sheet(items: [field("eins zwei drei", 40, 40)])
+    m.beginWord(m.page.items[0])
+    let editor = m.writing!.view
+    editor.setSelectedRange(NSRange(location: 5, length: 4))
+    precondition(m.marked() == "zwei" && m.editingInline && editor.selectedRange() == NSRange(location: 5, length: 4))
+    editor.setSelectedRange(NSRange(location: 2, length: 0))
+    precondition(m.marked() == "eins zwei drei")
+    m.finishInline()
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 600, height: 500), styleMask: [.borderless], backing: .buffered,
+      defer: false)
+    window.contentView = canvas
+    m.canvas = canvas
+    m.page = Sheet(items: [table])
+    m.table(table)
+    let cell = m.spreadsheet!.fields[0][0]
+    cell.selectText(nil)
+    cell.currentEditor()!.selectedRange = NSRange(location: 1, length: 2)
+    precondition(m.marked() == "un" && m.editingInline)
+    cell.currentEditor()!.selectedRange = NSRange(location: 0, length: 0)
+    precondition(m.marked() == "Hund")
+    m.finishInline()
+    m.canvas = nil
+
+    // PDF with a text layer: as object, scaled and turned, and as page background.
+    let file = m.assets.appendingPathComponent("blatt.pdf")
+    var media = CGRect(x: 0, y: 0, width: 400, height: 400)
+    let c = CGContext(file as CFURL, mediaBox: &media, nil)!
+    c.beginPDFPage(nil)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+    for (word, x, y) in [("Nordwind", 20.0, 350.0), ("Sonne", 280, 350), ("Mantel", 20, 40), ("Wanderer", 280, 40)] {
+      (word as NSString).draw(at: CGPoint(x: x, y: y), withAttributes: [.font: NSFont.systemFont(ofSize: 24)])
+    }
+    NSGraphicsContext.restoreGraphicsState()
+    c.endPDFPage()
+    c.closePDF()
+    var sheet = Item(kind: .pdf, box: CGRect(x: 100, y: 100, width: 200, height: 200), asset: "blatt.pdf", pdfCount: 1)
+    for word in ["Nordwind", "Sonne", "Mantel", "Wanderer"] { precondition(said([sheet])[0].contains(word)) }
+    // Upper left corner of the page.
+    precondition(said([sheet], CGRect(x: 100, y: 100, width: 80, height: 50)) == ["Nordwind"])
+    // Turned by a quarter and enlarged the upper left corner is at the upper right.
+    sheet.angle = .pi / 2
+    sheet.sx = 2
+    sheet.sy = 2
+    let turned = sheet.bounds
+    precondition(
+      said([sheet], CGRect(x: turned.maxX - 100, y: turned.minY, width: 100, height: 160)) == ["Nordwind"])
+    precondition(
+      said([sheet], CGRect(x: turned.minX, y: turned.maxY - 160, width: 100, height: 160)) == ["Wanderer"])
+    var background = Item(kind: .pdf, box: CGRect(x: 0, y: 0, width: 400, height: 400), asset: "blatt.pdf", locked: true)
+    background.index = 1
+    m.page = Sheet(items: [background, field("Antwort", 150, 200)])
+    precondition(said(m.readable(), CGRect(x: 0, y: 340, width: 150, height: 60)) == ["Mantel"])
+    precondition(m.passage(m.readable()).scan == nil)
+
+    // A page that only exists as a picture is recognized, the field on top of it is read once.
+    let picture = CGContext(
+      data: nil, width: 900, height: 300, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    picture.setFillColor(NSColor.white.cgColor)
+    picture.fill(CGRect(x: 0, y: 0, width: 900, height: 300))
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: picture, flipped: false)
+    ("Der Hund läuft schnell nach Hause" as NSString).draw(
+      at: CGPoint(x: 30, y: 180), withAttributes: [.font: NSFont.systemFont(ofSize: 44), .foregroundColor: NSColor.black])
+    NSGraphicsContext.restoreGraphicsState()
+    let png = NSBitmapImageRep(cgImage: picture.makeImage()!).representation(using: .png, properties: [:])!
+    try png.write(to: m.assets.appendingPathComponent("seite.png"))
+    let image = Item(kind: .image, box: CGRect(x: 0, y: 0, width: 450, height: 150), asset: "seite.png", locked: true)
+    let found = m.passage([image, field("Zusatzfeld", 30, 100)], area: CGRect(x: 0, y: 0, width: 460, height: 160))
+    precondition(found.blocks.flatMap(\.texts) == ["Zusatzfeld"])
+    let read = try Board.recognized(found.scan!.image, found.scan!.frame)
+    let all = Board.spoken(found.blocks + read).map(\.text)
+    precondition(all.count == 2 && all[0].contains("Hund läuft") && all[1] == "Zusatzfeld", "\(all)")
+    precondition(read[0].frame.midY < 75)
+
+    precondition(Reading.language("Der schnelle Hund läuft heute nach Hause.") == "de")
+    precondition(Reading.language("The quick dog is running back to its house today.") == "en")
+    precondition(Reading.language("the dog") == "de")
+    print("Vorlesen: Markierung, Reihenfolge, Privates, Tabelle, PDF, Bereich, Bild und Sprache OK")
+  }
   static func main() throws {
     palette()
     let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
@@ -165,6 +303,7 @@ import PDFKit
       "16 Pinsel, Shift, Winkel, Teilradierer, Spiegelungen, Füllung, Verformen, Zoom, Speichern und PDF OK"
     )
     try eraserKeepsAppearance(tmp)
+    try speech(tmp)
     try writerMatchesEncoder()
     let undo = Board(root: tmp.appendingPathComponent("undo"))
     undo.edit { $0.items = [Item(kind: .rect, box: CGRect(x: 0, y: 0, width: 20, height: 20))] }

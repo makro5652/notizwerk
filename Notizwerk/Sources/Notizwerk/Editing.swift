@@ -6,6 +6,7 @@ final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
   let view = NSTextView()
   var changed: (() -> Void)?
   var finish: (() -> Void)?
+  var read: (() -> Void)?
   let item: Item
   @Published var name = "System"
   @Published var size = 18.0
@@ -265,6 +266,7 @@ final class GridSession: NSObject, ObservableObject, NSTextFieldDelegate {
   var rebuilding = false
   var changed: (() -> Void)?
   var finish: (() -> Void)?
+  var read: (() -> Void)?
   var reveal: ((CGRect) -> Void)?
   init(_ t: Item, at location: (Int, Int)) {
     original = t

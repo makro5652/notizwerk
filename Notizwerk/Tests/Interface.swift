@@ -179,6 +179,52 @@ import SwiftUI
       m.tool = .pen
       window.setContentSize(NSSize(width: 1280, height: 860))
     }
+    // Read aloud: the bar and the area tool, in both layouts. Only the states, no sound.
+    for design in ["Aqua Modern", "Kompakt"] {
+      for dark in [false, true] {
+        UserDefaults.standard.set(design, forKey: "NWDesign")
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        view.rootView = Desk(m: m).tint(teal).environment(\.colorScheme, dark ? .dark : .light)
+        m.showSide = false
+        for (width, suffix) in [(1280.0, ""), (960.0, "-schmal")] {
+          let name = "Vorlesen-" + (design == "Kompakt" ? "kompakt" : "klassisch") + (dark ? "-dunkel" : "-hell")
+          window.setContentSize(NSSize(width: width, height: width == 960 ? 620 : 860))
+          m.reading.speaking = true
+          try await capture(name + "-Leiste" + suffix)
+          m.tool = .select
+          m.selection = [m.page.items[1].id]
+          try await capture(name + "-Auswahl" + suffix)
+          m.selection = []
+          m.tool = .pen
+          m.reading.speaking = false
+          // The tool change has to arrive first, it would cancel the area tool.
+          try await capture(name + "-Stift" + suffix)
+          m.reading.picking = true
+          m.canvas!.marquee = CGRect(x: 180, y: 120, width: 330, height: 200)
+          m.canvas!.needsDisplay = true
+          try await capture(name + "-Bereich" + suffix)
+          precondition(m.reading.picking && m.selection.isEmpty, name)
+          m.canvas!.marquee = nil
+          m.reading.stop()
+        }
+        m.reading.recognizing = true
+        try await capture("Vorlesen-" + design + (dark ? "-dunkel" : "-hell") + "-Erkennen")
+        m.reading.stop()
+      }
+    }
+    window.appearance = nil
+    UserDefaults.standard.set("Aqua Modern", forKey: "NWDesign")
+    view.rootView = Desk(m: m).tint(teal).environment(\.colorScheme, .light)
+    m.ribbon = "Ansicht"
+    try await capture("Vorlesen-Ansicht-schmal")
+    m.ribbon = "Zeichnen"
+    m.beginWord(m.page.items[0])
+    try await capture("Vorlesen-Textleiste-schmal")
+    m.finishInline()
+    m.selection = []
+    m.tool = .pen
+    m.past = []
+    m.page = pages[m.current]
     UserDefaults.standard.set("Aqua Modern", forKey: "NWDesign")
     window.appearance = nil
     view.rootView = Desk(m: m).tint(teal).environment(\.colorScheme, .light)

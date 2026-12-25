@@ -13,6 +13,12 @@ protocol NSTextViewDelegate: AnyObject {
   func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool
 }
 
+private func readMenu(_ read: (() -> Void)?, _ others: [UIMenuElement]) -> UIMenu? {
+  guard let read else { return nil }
+  let entry = UIAction(title: "Vorlesen", image: UIImage(systemName: "speaker.wave.2")) { _ in read() }
+  return UIMenu(children: [entry] + others)
+}
+
 // Text view that sends Tab and Escape of a hardware keyboard to its owner.
 private final class PadTextView: UITextView {
   var command: ((Selector) -> Bool)?
@@ -43,6 +49,7 @@ final class NSTextView: NSView, UITextViewDelegate {
     return v
   }()
   weak var delegate: NSTextViewDelegate?
+  var read: (() -> Void)?  // Extra entry of the edit menu.
   var isRichText = true, importsGraphics = false, allowsUndo = true, usesFindBar = false
   var isIncrementalSearchingEnabled = false, isContinuousSpellCheckingEnabled = true
   var isAutomaticQuoteSubstitutionEnabled = false
@@ -104,6 +111,9 @@ final class NSTextView: NSView, UITextViewDelegate {
   }
   private let note = Notification(name: UITextView.textDidChangeNotification)
   func textViewDidChange(_ textView: UITextView) { delegate?.textDidChange(note) }
+  func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement])
+    -> UIMenu?
+  { readMenu(read, suggestedActions) }
   func textViewDidChangeSelection(_ textView: UITextView) {
     delegate?.textViewDidChangeSelection(note)
   }
@@ -192,6 +202,9 @@ class NSTextField: NSControl, UITextViewDelegate {
     delegate?.controlTextDidBeginEditing(note)
   }
   func textViewDidChange(_ textView: UITextView) { delegate?.controlTextDidChange(note) }
+  func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement])
+    -> UIMenu?
+  { readMenu((delegate as? GridSession)?.read, suggestedActions) }
   func textView(
     _ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText s: String
   ) -> Bool {

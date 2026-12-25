@@ -52,6 +52,10 @@ let teal = Color(nsColor: .dynamic(light: "0069BC", dark: "78D6FF"))
         .disabled((m.future.isEmpty && m.writing == nil && m.spreadsheet == nil) || m.editor != nil)
       }
       CommandMenu("Tafel") {
+        Button("Vorlesen") { m.readAloud() }.keyboardShortcut("l", modifiers: [.command, .option])
+        Button("Bereich vorlesen") { m.pickReadingArea() }
+        Button("Ganze Seite vorlesen") { m.readPage() }
+        Divider()
         Group {
           Button("Präsentationsfenster") { m.present() }.keyboardShortcut(
             "p", modifiers: [.command, .shift])
@@ -202,6 +206,7 @@ struct Desk: View {
           }
           Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             .overlay(alignment: .bottom) { undoNotice }
+            .overlay(alignment: .top) { ReadingBar(reading: m.reading) }
           if showBottom {
             Divider()
             bottom
@@ -371,6 +376,7 @@ struct Desk: View {
         if m.page.star != true { stars = false }
       }
       .onChange(of: m.tool) { _, t in
+        if m.reading.picking { m.reading.stop() }
         if t != .select { m.selection = [] }
         if ![Tool.pen, .marker, .felt, .erase, .hand].contains(t) { m.annotationID = nil }
       }

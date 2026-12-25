@@ -121,26 +121,4 @@ extension Board {
       }
     }
   }
-  func readAloud() {
-    if speaker.isSpeaking {
-      speaker.stopSpeaking(at: .immediate)
-      return
-    }
-    let s = page
-    let items = s.items.filter {
-      (selection.isEmpty || selection.contains($0.id)) && (!privacy || !$0.hidden) && s.visible($0)
-    }
-    let paint = Paint(assets)
-    let text = items.compactMap { t -> String? in
-      if t.kind == .pdf { return paint.pdf(t.asset)?.page(at: t.index - 1)?.string }
-      return [.text, .table].contains(t.kind) ? t.value : nil
-    }.joined(separator: "\n")
-    guard !text.isEmpty else {
-      error = "Keine lesbaren Textfelder vorhanden."
-      return
-    }
-    let utterance = AVSpeechUtterance(string: text)
-    utterance.voice = AVSpeechSynthesisVoice(language: "de-DE")
-    speaker.speak(utterance)
-  }
 }
