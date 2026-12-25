@@ -14,8 +14,8 @@ old=$(docker inspect -f '{{.Image}}' "$container")
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/image.tar.gz"; rmdir "$tmp"' EXIT
-curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://github.com/makro5652/notizwerk/releases/download/server-e8440a51ac71/notizwerk-amd64.tar.gz -o "$tmp/image.tar.gz"
-echo "11982752eac8c26781948fb7e84d8f93b4be5c55803fc3934ccf4317aeb13537  $tmp/image.tar.gz" | sha256sum -c -
+curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://github.com/makro5652/notizwerk/releases/download/server-6127bb44d2e1/notizwerk-amd64.tar.gz -o "$tmp/image.tar.gz"
+echo "4bf085069b22ed9df255523c99cdd0a3fb9904b7b7df7e8c0289a7ff4a3f2f4f  $tmp/image.tar.gz" | sha256sum -c -
 mkdir -p backups
 file="backups/kurse-$stamp.sqlite"
 docker compose exec -T app node backup.mjs > "$file.part"
