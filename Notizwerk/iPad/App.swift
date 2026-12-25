@@ -15,6 +15,11 @@ import UniformTypeIdentifiers
     return appearance == "System" ? nil : (appearance == "Dunkel" ? .dark : .light)
   }
   init() {
+    // Kompakt became the default on the iPad. Switch once, after that the choice stays.
+    if !UserDefaults.standard.bool(forKey: "NWKompaktGesetzt") {
+      UserDefaults.standard.set("Kompakt", forKey: "NWDesign")
+      UserDefaults.standard.set(true, forKey: "NWKompaktGesetzt")
+    }
     // Playback also works with the mute switch on. Recording needs the same category.
     try? AVAudioSession.sharedInstance().setCategory(
       .playAndRecord, mode: .default, options: [.defaultToSpeaker, .mixWithOthers])

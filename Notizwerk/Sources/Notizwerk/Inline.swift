@@ -43,7 +43,9 @@ extension Board {
   func expose(_ part: CGRect) {
     guard let canvas, let host = inlineHost else { return }
     let r = host.convert(part, to: canvas)
-    let v = canvas.bounds.insetBy(dx: 25, dy: 24)
+    var v = canvas.bounds.insetBy(dx: 25, dy: 24)
+    v.origin.y += canvas.coveredTop
+    v.size.height = max(40, v.height - canvas.coveredTop - canvas.coveredBottom)
     var dx = 0.0
     var dy = 0.0
     if r.maxX > v.maxX { dx = v.maxX - r.maxX }

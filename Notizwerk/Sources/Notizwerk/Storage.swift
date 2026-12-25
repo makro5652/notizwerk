@@ -3,7 +3,7 @@ import SwiftUI
 private func storageError(_ message: String) -> NSError {
   NSError(domain: "Notizwerk.Storage", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
 }
-let visualStyles = ["Aqua Modern", "Aqua Klassik", "Revu"]
+let visualStyles = ["Aqua Modern", "Aqua Klassik", "Revu", "Kompakt"]
 #if os(macOS)
 struct StorageSettings: View {
   @AppStorage("NWDesign") var design = "Aqua Modern"

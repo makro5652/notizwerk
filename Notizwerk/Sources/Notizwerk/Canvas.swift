@@ -55,6 +55,8 @@ final class Canvas: NSView {
   var mirrorMode: String { m.studio && m.annotated == nil ? m.symmetry : "Aus" }
   let m: Board
   var paint: Paint
+  // Floating bars and the keyboard hide this much of the canvas (layout "Kompakt").
+  var coveredTop = CGFloat.zero, coveredBottom = CGFloat.zero
   var hull: SelectionBox?, grip = Grip.move, shift = false
   var lasso = [CGPoint](), gap: CGPoint?
   var start = CGPoint.zero, last = CGPoint.zero, draft: Item?, marquee: CGRect?, laser: CGPoint?,
