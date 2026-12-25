@@ -58,11 +58,6 @@ struct BrushStudio: View {
       Slider(value: value, in: range).controlSize(.small).accessibilityLabel(title)
     }
   }
-  private func color(_ key: WritableKeyPath<Ink, String>) -> Binding<Color> {
-    Binding(
-      get: { Color(nsColor: NSColor(hex: m.ink[keyPath: key])) },
-      set: { m.ink[keyPath: key] = NSColor($0).hex })
-  }
   var body: some View {
     VStack(spacing: 6) {
       HStack {
@@ -112,8 +107,8 @@ struct BrushStudio: View {
         ).font(.caption)
       }
       HStack(spacing: 0) {
-        ColorPicker("Farbe", selection: color(\.color), supportsOpacity: false).labelsHidden()
-        ForEach(["192634", "1660CE", "009980", "DF3456", "FFFFFF"], id: \.self) { hex in
+        PaletteButton(title: "Farbe", hex: $m.ink.color)
+        ForEach(["101820", "005EB8", "00A499", "D50032", "FFFFFF"], id: \.self) { hex in
           Button {
             m.ink.color = hex
           } label: {
@@ -122,12 +117,7 @@ struct BrushStudio: View {
                 Circle().stroke(m.ink.color == hex ? Color.primary : Color.secondary.opacity(0.22))
               )
               .frame(width: 44, height: 44).contentShape(Rectangle())
-          }.buttonStyle(.plain).accessibilityLabel(
-            [
-              "192634": "Schwarz", "1660CE": "Blau", "009980": "Türkis", "DF3456": "Rot",
-              "FFFFFF": "Weiß",
-            ][hex] ?? hex
-          ).accessibilityAddTraits(m.ink.color == hex ? .isSelected : [])
+          }.buttonStyle(.plain).accessibilityLabel(Palette.name(hex)).accessibilityAddTraits(m.ink.color == hex ? .isSelected : [])
         }
       }
       if let tip = m.ink.tip, m.tool == .pen {
@@ -221,8 +211,7 @@ struct BrushStudio: View {
             HStack {
               Toggle("Farbverlauf", isOn: $m.ink.gradient)
               Spacer()
-              ColorPicker("Endfarbe", selection: color(\.end), supportsOpacity: false)
-                .labelsHidden()
+              PaletteButton(title: "Endfarbe", hex: $m.ink.end)
             }
             if m.lib.presets[name.trimmingCharacters(in: .whitespacesAndNewlines)] != nil {
               Text("Dieser Name ist vergeben. Wähle einen anderen Namen.").font(.callout)

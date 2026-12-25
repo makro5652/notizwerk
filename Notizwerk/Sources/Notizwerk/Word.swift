@@ -69,17 +69,16 @@ struct WordTools: View {
           }
           button("textformat.superscript", "Hochgestellt") { session.script(1) }
           button("textformat.subscript", "Tiefgestellt") { session.script(-1) }
-          ColorPicker(
-            "",
-            selection: Binding(
-              get: { Color(nsColor: NSColor(hex: session.color)) },
-              set: { session.property(.foregroundColor, NSColor($0)) }), supportsOpacity: false
-          ).labelsHidden().help("Schriftfarbe")
+          PaletteButton(
+            title: "Schriftfarbe",
+            hex: Binding(
+              get: { session.color },
+              set: { session.property(.foregroundColor, NSColor(hex: $0)) }), size: 22)
           Menu("Markieren") {
-            ForEach(["FFF297", "B1F3CB", "FFD0DA", "BEDFFF"], id: \.self) { hex in
-              Button(
-                ["FFF297": "Gelb", "B1F3CB": "Grün", "FFD0DA": "Rosa", "BEDFFF": "Blau"][hex]!
-              ) { session.property(.backgroundColor, NSColor(hex: hex)) }
+            ForEach(Palette.pastel) { c in
+              Button(c.name.components(separatedBy: " · ")[0]) {
+                session.property(.backgroundColor, NSColor(hex: c.hex))
+              }
             }
             Button("Entfernen") { session.property(.backgroundColor, nil) }
           }.fixedSize()

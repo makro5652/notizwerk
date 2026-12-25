@@ -643,7 +643,7 @@ struct Desk: View {
           }
           if proxy.size.width > 1120 || m.tool == .text {
             ForEach(
-              ["202B3C", "194B98", "00877A", "D33548", "E88F14", "814BB7", "FFE044"], id: \.self
+              ["101820", "0033A0", "00843D", "DA291C", "FF8200", "8031A7", "FEDD00"], id: \.self
             ) {
               hex in
               Button {
@@ -654,11 +654,10 @@ struct Desk: View {
                   .overlay(
                     Circle().stroke(
                       m.ink.color == hex ? Color.primary : Color.clear, lineWidth: 1.4))
-              }.buttonStyle(.plain).accessibilityLabel("Farbe " + hex)
+              }.buttonStyle(.plain).accessibilityLabel(Palette.name(hex))
             }
           }
-          ColorPicker("Stiftfarbe", selection: color(\.color), supportsOpacity: false)
-            .labelsHidden()
+          PaletteButton(title: "Stiftfarbe", hex: $m.ink.color)
           Divider().frame(height: 18)
           if m.tool == .text {
             Slider(value: $m.fontSize, in: 10...80).frame(width: 110)
@@ -742,8 +741,10 @@ struct Desk: View {
       Divider()
       Toggle("Farbverlauf", isOn: $m.ink.gradient)
       HStack {
-        ColorPicker("Start", selection: color(\.color), supportsOpacity: false)
-        ColorPicker("Ende", selection: color(\.end), supportsOpacity: false)
+        Text("Start")
+        PaletteButton(title: "Startfarbe", hex: $m.ink.color)
+        Text("Ende")
+        PaletteButton(title: "Endfarbe", hex: $m.ink.end)
       }
       Capsule().fill(
         LinearGradient(

@@ -184,14 +184,14 @@ extension Desk {
           m.tool == t ? teal.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 7))
       }
       Divider().frame(height: 18)
-      ForEach(["202B3C", "194B98", "D33548", "00877A", "FFE044"], id: \.self) { hex in
+      ForEach(["101820", "0033A0", "DA291C", "00843D", "FEDD00"], id: \.self) { hex in
         Button {
           m.ink.color = hex
           if ![Tool.pen, .marker, .felt].contains(m.tool) { m.chooseTool(.pen) }
         } label: {
           Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 17, height: 17).padding(3)
             .overlay(Circle().stroke(m.ink.color == hex ? Color.primary : .clear))
-        }.buttonStyle(.plain).accessibilityLabel("Farbe " + hex)
+        }.buttonStyle(.plain).accessibilityLabel(Palette.name(hex))
       }
       icon("arrow.uturn.backward", "Rückgängig") { m.undo() }.disabled(m.past.isEmpty)
       icon("arrow.uturn.forward", "Wiederholen") { m.undo(true) }.disabled(m.future.isEmpty)
