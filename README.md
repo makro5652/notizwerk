@@ -10,7 +10,7 @@ Native App für macOS und iPadOS in Swift und selbst gehosteter Kursserver mit B
 
 ## Design wechseln
 
-Auf dem Mac öffnet die Palette rechts neben den Registerkarten die Designauswahl. Auch unter **Einstellungen → Design** stehen [Aqua Modern](Vorschau/Navigation.png), [Aqua Klassik](Vorschau/Klassik.png) und [Revu](Vorschau/Revu.png) bereit. Revu verwendet dunkle Leisten und ordnet die Zeichenwerkzeuge rechts an. Im Vollbild stehen sie wieder oben. Bei wenig Platz öffnet das Symbol mit drei Punkten weitere Werkzeuge.
+Auf dem Mac öffnet die Palette rechts neben den Registerkarten die Designauswahl. Auch unter **Einstellungen → Design** stehen [Aqua Modern](Vorschau/Navigation.png), [Aqua Klassik](Vorschau/Klassik.png), [Revu](Vorschau/Revu.png) und [Kompakt](Vorschau/Kompakt.png) bereit. Kompakt lässt am meisten Platz zum Schreiben und ist auf dem iPad voreingestellt. Werkzeugrand und Design stehen dort unter **Ansicht** oben rechts. Revu verwendet dunkle Leisten und ordnet die Zeichenwerkzeuge rechts an. Im Vollbild stehen sie wieder oben. Bei wenig Platz öffnet das Symbol mit drei Punkten weitere Werkzeuge.
 
 Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten Bildschirmen zeigt Revu die Werkzeuge rechts am Blatt. Die Auswahl wird lokal gespeichert und verändert keine Dokumente.
 

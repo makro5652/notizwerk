@@ -30,15 +30,19 @@ Die App nicht löschen, um sie zu erneuern: Mit der App löscht iPadOS auch ihre
 
 Mac und iPad haben getrennte Bibliotheken und gleichen private Hefte **nicht** automatisch ab. Kursnotizbücher erscheinen nach der Anmeldung unter **Kurse** auf beiden Geräten.
 
-1. Auf dem Mac **Export → Alle Notizbücher sichern …** und die Datei in iCloud Drive sichern.
-2. Auf dem iPad **Export → Sicherung laden …**, die Datei „Notizwerk-….notizwerk“ öffnen und „Als Kopie hinzufügen“ oder „Alles ersetzen“ wählen.
+1. Auf dem Mac **Ablage → Alle Notizbücher sichern …** und die Datei in iCloud Drive sichern.
+2. Auf dem iPad **••• (oben rechts) → Sicherung laden …**, die Datei „Notizwerk-….notizwerk“ öffnen und „Als Kopie hinzufügen“ oder „Alles ersetzen“ wählen.
 
-Der Weg zurück geht genauso. Es wird immer eine Kopie hinzugefügt, nichts wird überschrieben. Der Mac braucht dafür Version 0.14, sonst erscheinen Texte vom iPad in einer anderen Schrift.
+Der Weg zurück geht genauso. „Als Kopie hinzufügen“ überschreibt nichts. „Alles ersetzen“ tauscht die privaten Hefte aus und legt vorher eine Kopie des bisherigen Stands an. Beide Geräte brauchen mindestens Version 0.16. Die Datei ist nicht verschlüsselt.
 
 ## Bedienung
 
+- **Aufbau „Kompakt“:** Oben eine schmale Leiste, die Werkzeuge an einem Rand, der Rest ist Schreibfläche. Den Rand (links, oben, rechts, unten) und das Design unter **Ansicht** wählen. Die bisherigen Designs sind dort weiter verfügbar.
+- **Werkzeug noch einmal antippen** öffnet seine Einstellungen, zum Beispiel Strichbreite und gespeicherte Stifte.
+- **Seitlich über eine Seite, einen Ordner oder ein Heft wischen** öffnet das Untermenü.
+- **Neue Seite** entsteht im zuletzt angetippten Ordner oder Abschnitt und sieht aus wie die aktuelle Seite. In der Seitenspalte gibt es andere Papierformate über langes Drücken auf den Knopf.
 - **Apple Pencil** schreibt mit Druckstärke. Doppeltipp wechselt zum Radierer und zurück.
-- **Finger:** Sobald einmal ein Stift benutzt wurde, verschiebt ein Finger die Seite. Umstellen über die Farbpalette oben rechts → **Mit dem Finger zeichnen**.
+- **Finger:** Sobald einmal ein Stift benutzt wurde, verschiebt ein Finger die Seite. Umstellen unter **Ansicht** (oben rechts) → **Mit dem Finger zeichnen**.
 - **Zwei Finger** verschieben und zoomen.
 - **Klassenansicht** blendet private Objekte aus. Für den Beamer die Bildschirmsynchronisierung des iPads verwenden; ein eigenes Präsentationsfenster gibt es nur auf dem Mac.
 - Beim Verlassen der App wird gesichert, eine laufende Aufnahme endet dabei.

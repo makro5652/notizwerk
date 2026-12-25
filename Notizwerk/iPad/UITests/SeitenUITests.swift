@@ -71,7 +71,7 @@ final class SeitenUITests: XCTestCase {
 
     for _ in 0..<14 { newPage.tap() }
     sleep(1)
-    let middle = row("12, ")
+    let middle = row("15, ")  // Has to be in view, the list ends at page 16.
     XCTAssertTrue(middle.waitForExistence(timeout: 5))
     let before = middle.frame.minY
     drag(middle, 0, 250)

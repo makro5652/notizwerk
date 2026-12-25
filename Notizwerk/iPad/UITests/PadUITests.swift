@@ -73,10 +73,7 @@ final class PadUITests: XCTestCase {
       sleep(1)
     }
     func button(_ name: String) -> XCUIElement {
-      // The color well repeats its title in the label.
-      name == "Stiftfarbe"
-        ? app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-        : app.buttons[name].firstMatch
+      app.buttons[name].firstMatch
     }
     var canvas: XCUIElement { app.otherElements["Zeichenfläche"].firstMatch }
     func at(_ x: Double, _ y: Double) -> XCUICoordinate {
@@ -121,17 +118,11 @@ final class PadUITests: XCTestCase {
       ("Angeheftete Seiten", "19 Tabs"), ("Stiftfarbe", "20 Farbe"),
     ] {
       button(name).tap()
-      sleep(name == "Stiftfarbe" ? 4 : 1)
+      sleep(1)
       same(name)
       XCTAssertEqual(app.keyboards.count, 0, name + " ohne Tastatur")
       shot(picture)
-      if name == "Stiftfarbe" {
-        // The system color panel has its own close button.
-        if button("close").exists { button("close").tap() } else { close() }
-        sleep(1)
-      } else {
-        close()
-      }
+      close()
     }
     button("Mehr").tap()
     button("Kurzhilfe").tap()
@@ -228,5 +219,45 @@ final class PadUITests: XCTestCase {
     sleep(1)
     shot("46 Dunkel hoch mit Seiten")
     XCUIDevice.shared.orientation = .landscapeLeft
+  }
+  func testColorsAndBackup() {
+    continueAfterFailure = false
+    XCUIDevice.shared.orientation = .landscapeLeft
+    let app = XCUIApplication()
+    app.launchArguments = ["-Test"]
+    app.launch()
+    let canvas = app.otherElements["Zeichenfläche"].firstMatch
+    XCTAssertTrue(canvas.waitForExistence(timeout: 20))
+    func at(_ x: Double, _ y: Double) -> XCUICoordinate {
+      canvas.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+    }
+    let pen = app.buttons["Stiftfarbe"].firstMatch
+    pen.tap()
+    app.buttons["Pantone Warm Red C"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["Pantone Warm Red C"].firstMatch.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(pen.value as? String, "Pantone Warm Red C")
+    app.buttons["Stift"].firstMatch.tap()
+    if app.staticTexts["Stifteinstellungen"].exists { at(0.6, 0.9).tap() }
+    at(0.3, 0.3).press(forDuration: 0.05, thenDragTo: at(0.5, 0.35))
+    // Only the marked word changes its color.
+    app.buttons["Text"].firstMatch.tap()
+    at(0.35, 0.45).tap()
+    app.typeText("Alpha Beta Gamma")
+    sleep(1)
+    app.textViews.firstMatch.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: 75, dy: 16)).doubleTap()
+    sleep(1)
+    shot("50 Markiert")
+    app.buttons["Schriftfarbe"].firstMatch.tap()
+    sleep(1)
+    shot("51 Textfarbe")
+    app.buttons["Pantone 286 C"].firstMatch.tap()
+    sleep(1)
+    shot("52 Text gefärbt")
+    app.buttons["Fertig"].firstMatch.tap()
+    app.buttons["Mehr"].firstMatch.tap()
+    app.buttons["Alle Notizbücher sichern …"].firstMatch.tap()
+    sleep(4)
+    shot("53 Sicherung speichern")
   }
 }

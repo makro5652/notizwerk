@@ -757,7 +757,7 @@ struct Desk: View {
   #else
     var penPressure: String { "Apple Pencil · Stiftdruck" }
     var helpText: String {
-      "Stift · schreiben und zeichnen, Druck verändert die Breite.\nDoppeltipp am Stift · Radierer und zurück.\nEin Finger · Seite verschieben, sobald ein Stift benutzt wurde.\n(Umschalten: Farbpalette oben rechts · Mit dem Finger zeichnen)\nZwei Finger · verschieben und zoomen.\n\nAuswahl · Ecken skalieren, Seiten strecken, Kreis dreht.\nDoppeltipp auf Text, Audio oder Link öffnet ihn.\nDruckrahmen bestimmen den PDF-Ausschnitt.\nPrivate Objekte fehlen in Klassenansicht und PDF.\n\nMit Tastatur: B Stift, M Marker, E Radierer, T Text, V Auswahl, H Hand"
+      "Stift · schreiben und zeichnen, Druck verändert die Breite.\nDoppeltipp am Stift · Radierer und zurück.\nEin Finger · Seite verschieben, sobald ein Stift benutzt wurde.\n(Umschalten: Ansicht oder Farbpalette oben rechts · Mit dem Finger zeichnen)\nZwei Finger · verschieben und zoomen.\n\nAuswahl · Ecken skalieren, Seiten strecken, Kreis dreht.\nDoppeltipp auf Text, Audio oder Link öffnet ihn.\nDruckrahmen bestimmen den PDF-Ausschnitt.\nPrivate Objekte fehlen in Klassenansicht und PDF.\n\nMit Tastatur: B Stift, M Marker, E Radierer, T Text, V Auswahl, H Hand"
     }
   #endif
   var penSettings: some View {
