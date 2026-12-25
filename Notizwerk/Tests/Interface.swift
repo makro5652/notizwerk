@@ -76,9 +76,101 @@ import SwiftUI
     try await picture("Schuelersuche", CGSize(width: 720, height: 520), PupilView(m: m, school: s, all: crowd, search: "müller kind5", grade: "7b").padding().background(.white))
     try await picture("Verteilen", CGSize(width: 520, height: 560), DistributeView(m: m, school: s, source: UUID(uuidString: ids[1])!) {}.background(.white))
   }
+  // Crop mode, stickers and the check of recognised handwriting, wide and narrow, light and dark.
+  @MainActor static func drawingTools(_ out: URL) async throws {
+    let m = Board(
+      root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+    m.page = Sheet(name: "Werkzeuge", paper: .free, grid: .dots)
+    try m.load(cwd.appendingPathComponent("../Testmaterial/Farbprobe.png"), at: CGPoint(x: 300, y: 250))
+    m.page.items[0].box = CGRect(x: 140, y: 100, width: 320, height: 320)
+    var strokes = [Item]()
+    for (i, line) in [[(0.0, 0.0), (0, 50)], [(30, 0), (30, 50)], [(0, 25), (30, 25)], [(48, 0), (48, 50)]].enumerated() {
+      var t = Item(kind: .pen, ink: Ink(color: "C01020", width: 3), points: line.map { CGPoint(x: 520 + $0.0, y: 140 + $0.1) })
+      t.ink.enabled = false
+      t.finish()
+      t.layer = i == 0 ? "Notizen" : t.layer
+      strokes.append(t)
+    }
+    m.page.items += strokes
+    for (i, name) in ["Versuchsaufbau Destillation", "Haken", "Merke!", "Rückfrage", "Bunsenbrenner"].enumerated() {
+      let items = i == 0 ? [m.page.items[0]] : i == 1 ? strokes : [Item(kind: .text, box: CGRect(x: 0, y: 0, width: 90, height: 60), ink: Ink(color: "163E59", width: 40), value: ["!", "?", "B"][i - 2])]
+      precondition(m.saveSticker(name, items))
+    }
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860), styleMask: [.borderless],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    func shot(_ view: NSView, _ name: String) async throws {
+      view.layoutSubtreeIfNeeded()
+      try await Task.sleep(nanoseconds: 1_000_000_000)
+      view.displayIfNeeded()
+      let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+      view.cacheDisplay(in: view.bounds, to: rep)
+      try rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent(name + ".png"))
+    }
+    let t = Transcript(page: m.page.id, strokes: strokes, text: "Hallo zusammen,\ndie Lösung ist blau.")
+    for (mode, dark) in [("hell", false), ("dunkel", true)] {
+      window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      for (width, size) in [("breit", CGSize(width: 600, height: 560)), ("schmal", CGSize(width: 360, height: 620))] {
+        for (name, content) in [("Sticker", AnyView(StickerPanel(m: m))), ("Handschrift", AnyView(TranscriptPanel(m: m, transcript: t)))] {
+          let host = NSHostingView(rootView: content.tint(teal).environment(\.colorScheme, dark ? .dark : .light).background(Color(nsColor: .windowBackgroundColor)))
+          host.frame = CGRect(origin: .zero, size: size)
+          window.setContentSize(size)
+          window.contentView = host
+          try await shot(host, "\(name)-\(width)-\(mode)")
+        }
+      }
+    }
+    for (name, design, dark) in [("Zuschnitt", "Aqua Modern", false), ("Zuschnitt-Kompakt", "Kompakt", true)] {
+      UserDefaults.standard.set(design, forKey: "NWDesign")
+      window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      let view = NSHostingView(rootView: Desk(m: m).tint(teal).environment(\.colorScheme, dark ? .dark : .light))
+      window.setContentSize(NSSize(width: 1280, height: 860))
+      window.contentView = view
+      m.showSide = false
+      try await Task.sleep(nanoseconds: 700_000_000)
+      m.fit()
+      let image = m.page.items[0]
+      m.tool = .select
+      m.selection = [image.id]
+      try await shot(view, name + "-vorher")
+      m.startCrop(image)
+      let canvas = m.canvas!
+      func event(_ type: NSEvent.EventType, _ p: CGPoint) -> NSEvent {
+        let q = CGPoint(x: p.x * m.scale + m.offset.x, y: p.y * m.scale + m.offset.y)
+        return NSEvent.mouseEvent(
+          with: type, location: canvas.convert(q, to: nil), modifierFlags: [], timestamp: 0,
+          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+      }
+      // Drag the lower right corner into the picture, then move the chosen part.
+      for (from, to) in [(CGPoint(x: 460, y: 420), CGPoint(x: 370, y: 330)), (CGPoint(x: 250, y: 200), CGPoint(x: 280, y: 215))] {
+        canvas.mouseDown(with: event(.leftMouseDown, from))
+        canvas.mouseDragged(with: event(.leftMouseDragged, to))
+        canvas.mouseUp(with: event(.leftMouseUp, to))
+      }
+      let unit = m.cropDraft!.unit
+      precondition(abs(unit.width - 230.0 / 320) < 0.01 && abs(unit.minX - 30.0 / 320) < 0.01 && abs(unit.minY - 15.0 / 320) < 0.01, "\(unit)")
+      precondition(m.page.items[0] == image && m.selection == [image.id])
+      try await shot(view, name + "-Griffe")
+      window.setContentSize(NSSize(width: 960, height: 620))
+      try await shot(view, name + "-Griffe-schmal")
+      m.finishCrop()
+      precondition(m.page.items[0].crop == unit && abs(m.page.items[0].box.minX - 170) < 1.5)
+      try await shot(view, name + "-fertig-schmal")
+      m.selection = Set(strokes.map(\.id))
+      try await shot(view, name + "-Striche-schmal")
+      m.undo()
+      precondition(m.page.items[0] == image)
+      window.contentView = nil
+    }
+    UserDefaults.standard.set("Aqua Modern", forKey: "NWDesign")
+    print("Zuschnittgriffe, Sticker und Handschrift-Prüfung abgebildet")
+  }
   @MainActor static func run() async throws {
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    try await drawingTools(out)
     let m = Board(
       root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
     UserDefaults.standard.set("Aqua Modern", forKey: "NWDesign")

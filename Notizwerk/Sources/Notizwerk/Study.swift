@@ -77,34 +77,12 @@ extension Board {
       return
     }
     let b = scan.reduce(CGRect.null) { $0.union($1.bounds) }.insetBy(dx: -10, dy: -10)
-    let z = min(3, 3000 / max(b.width, b.height))
-    guard
-      let bitmap = CGContext(
-        data: nil, width: max(1, Int(b.width * z)), height: max(1, Int(b.height * z)),
-        bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-    else { return }
-    bitmap.translateBy(x: 0, y: b.height * z)
-    bitmap.scaleBy(x: z, y: -z)
-    bitmap.translateBy(x: -b.minX, y: -b.minY)
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(cgContext: bitmap, flipped: true)
-    pdf.paper(.plain, b, z)
-    for t in scan { pdf.draw(t) }
-    NSGraphicsContext.restoreGraphicsState()
-    guard let image = bitmap.makeImage() else { return }
+    guard let image = Self.picture(scan, pdf, b) else { return }
     let top = text.joined(separator: "\n")
     scanning = true
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-      let request = VNRecognizeTextRequest()
-      request.recognitionLevel = .accurate
-      request.recognitionLanguages = ["de-DE", "en-US"]
       do {
-        try VNImageRequestHandler(cgImage: image).perform([request])
-        let result =
-          top + "\n"
-          + (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(
-            separator: "\n")
+        let result = try top + "\n" + Board.read(image).joined(separator: "\n")
         DispatchQueue.main.async { [weak self] in
           guard let self else { return }
           self.scanning = false
@@ -120,6 +98,33 @@ extension Board {
         }
       }
     }
+  }
+  // The objects alone on white, large enough to be read.
+  static func picture(_ items: [Item], _ paint: Paint, _ b: CGRect) -> CGImage? {
+    let z = min(3, 3000 / max(b.width, b.height))
+    guard
+      let bitmap = CGContext(
+        data: nil, width: max(1, Int(b.width * z)), height: max(1, Int(b.height * z)),
+        bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return nil }
+    bitmap.translateBy(x: 0, y: b.height * z)
+    bitmap.scaleBy(x: z, y: -z)
+    bitmap.translateBy(x: -b.minX, y: -b.minY)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: bitmap, flipped: true)
+    paint.paper(.plain, b, z)
+    for t in items { paint.draw(t) }
+    NSGraphicsContext.restoreGraphicsState()
+    return bitmap.makeImage()
+  }
+  // Local recognition of printed and handwritten German and English. Takes a moment.
+  static func read(_ image: CGImage) throws -> [String] {
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    request.recognitionLanguages = ["de-DE", "en-US"]
+    try VNImageRequestHandler(cgImage: image).perform([request])
+    return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
   }
   func readAloud() {
     if speaker.isSpeaking {

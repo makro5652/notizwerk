@@ -117,6 +117,7 @@ struct Item: Identifiable, Codable, Equatable {
   var formula: Bool?
   var textWidth: Double?, marks: [Int: [Item]]?, pdfCount: Int?, rich: Data?, cells: CellGrid?
   var group: UUID?
+  var crop: CGRect?  // Shown part of a picture in unit coordinates. The file stays whole.
   var angle: Double?, sx: Double?, sy: Double?, layer: String?, second: Double?,
     recordingID: String?
   var bold: Bool?, italic: Bool?, underline: Bool?, face: String?, tiltWidths: [Double]?
@@ -247,9 +248,14 @@ final class Board: ObservableObject {
     }
   }
   @Published var warpSize = 44.0
-  @Published var tool = Tool.pen
+  @Published var tool = Tool.pen { didSet { if tool != .select && cropDraft != nil { cropDraft = nil } } }
   @Published var ink = PenPreset.defaults[0].ink
-  @Published var selection = Set<UUID>()
+  @Published var selection = Set<UUID>() {
+    didSet { if let c = cropDraft, selection != [c.id] { cropDraft = nil } }
+  }
+  @Published var cropDraft: CropDraft?
+  @Published var transcript: Transcript?
+  @Published var stickerPanel = false
   // Not published: moving the sheet must not rebuild the whole interface for every frame.
   let zoomLevel = ZoomLevel()
   var scale = 1.0 {

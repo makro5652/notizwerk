@@ -134,5 +134,6 @@ extension Board {
     for (name, ink) in other.presets where lib.presets[name] == nil { lib.presets[name] = ink }
     go(first)
     changed()
+    addStickers(from: url)
   }
 }

@@ -103,7 +103,8 @@ extension Board {
         guard status == "Gesichert" else {
           throw storageError("Speichern am bisherigen Ort ist fehlgeschlagen.")
         }
-        for src in [file, workspaceFile] {
+        let stickers = fm.fileExists(atPath: stickerFile.path) ? [stickerFile] : []
+        for src in [file, workspaceFile] + stickers {
           let dst = stage.appendingPathComponent(src.lastPathComponent)
           try fm.copyItem(at: src, to: dst)
           guard fm.contentsEqual(atPath: src.path, andPath: dst.path) else {
@@ -135,7 +136,7 @@ extension Board {
       {
         let name = prefix + file.lastPathComponent
         if done.contains(name) || name == "Bibliothek.json" || name == "Fenster.json"
-          || file.lastPathComponent.hasPrefix(".dat.nosync")
+          || name == "Sticker.json" || file.lastPathComponent.hasPrefix(".dat.nosync")
         {
           continue
         }

@@ -424,11 +424,19 @@ extension Board {
     future = []
     save()
     guard status == "Gesichert", let rest = try? JSONEncoder().encode(lib) else { return }
+    // Searched as bytes, so that even a damaged sticker file still protects its media.
+    var stickers = Data()
+    if FileManager.default.fileExists(atPath: stickerFile.path) {
+      guard let data = try? Data(contentsOf: stickerFile) else { return }
+      stickers = data
+    }
     func files(_ items: [Item]) -> [String] {
       items.flatMap { [$0.asset] + files(($0.marks ?? [:]).values.flatMap { $0 }) }
     }
     for name in Set(gone.flatMap { files($0.items) })
-    where !name.isEmpty && !name.contains("/") && rest.range(of: Data(name.utf8)) == nil {
+    where !name.isEmpty && !name.contains("/") && rest.range(of: Data(name.utf8)) == nil
+      && stickers.range(of: Data(name.utf8)) == nil
+    {
       try? FileManager.default.removeItem(at: assets.appendingPathComponent(name))
     }
   }

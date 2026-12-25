@@ -34,7 +34,7 @@ final class PadTiles {
   // Everything that decides which objects are visible. Comparing it is cheap.
   private struct Source: Equatable {
     var page: UUID, off: [String]?, forClass: Bool, editing: UUID?, lifted: Set<UUID>
-    var replay: Double?
+    var replay: Double?, cropping: UUID?
   }
 
   private unowned let canvas: Canvas
@@ -89,7 +89,7 @@ final class PadTiles {
     let now = Source(
       page: m.page.id, off: m.page.off, forClass: m.privacy, editing: m.editingID,
       lifted: canvas.moving.isEmpty ? [] : m.selection,
-      replay: m.replay ? m.player?.currentTime : nil)
+      replay: m.replay ? m.player?.currentTime : nil, cropping: m.cropping?.item.id)
     let old = scene
     let same = m.page.items.withUnsafeBufferPointer { a in
       raw.withUnsafeBufferPointer { b in a.baseAddress == b.baseAddress && a.count == b.count }

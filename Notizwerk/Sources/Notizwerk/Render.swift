@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import PDFKit
 
@@ -20,6 +21,32 @@ final class Paint {
     guard let i = NSImage(contentsOf: assets.appendingPathComponent(asset)) else { return nil }
     images.setObject(i, forKey: asset as NSString)
     return i
+  }
+  // Upright like on screen, whatever the camera noted in the file.
+  static func upright(_ url: URL) -> CGImage? {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+    return CGImageSourceCreateThumbnailAtIndex(
+      source, 0,
+      [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: 16384,
+      ] as CFDictionary)
+  }
+  // A cropped picture is cut before drawing, so exports do not carry what was removed.
+  func picture(_ t: Item) -> NSImage? {
+    guard let crop = t.crop else { return cached(t.asset) }
+    let key = "\(t.asset)|\(crop.minX),\(crop.minY),\(crop.width),\(crop.height)" as NSString
+    if let i = images.object(forKey: key) { return i }
+    guard let whole = Self.upright(assets.appendingPathComponent(t.asset)) else { return nil }
+    let (w, h) = (CGFloat(whole.width), CGFloat(whole.height))
+    let part = CGRect(
+      x: (crop.minX * w).rounded(), y: (crop.minY * h).rounded(),
+      width: max(1, (crop.width * w).rounded()), height: max(1, (crop.height * h).rounded()))
+    guard let cut = whole.cropping(to: part) else { return nil }
+    let image = NSImage(cgImage: cut, size: part.size)
+    images.setObject(image, forKey: key)
+    return image
   }
   func pdf(_ asset: String) -> PDFDocument? {
     if let i = pdfs.object(forKey: asset as NSString) { return i }
@@ -99,7 +126,7 @@ final class Paint {
         for mark in t.marks?[t.index] ?? [] { draw(mark) }
       }
       if t.kind == .image {
-        if let img = cached(t.asset) {
+        if let img = picture(t) {
           img.draw(
             in: b, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
             hints: nil)
