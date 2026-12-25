@@ -293,9 +293,21 @@ extension Board {
   }
   // Moves a page or node to the end of a container or in front of a sibling.
   @discardableResult
-  func move(_ id: UUID, to parent: UUID?, before sibling: UUID? = nil) -> Bool {
+  func move(_ id: UUID, to parent: UUID?, before sibling: UUID? = nil, confirmed: Bool = false) -> Bool {
     guard id != sibling, canMove(id, to: parent) else { return false }
     if moveCourse(id, to: parent, before: sibling) { return true }
+    // Leaving a synchronised notebook means disappearing from the other devices.
+    let o = outline
+    if !confirmed, let from = o.shelf(o.nodes[id] == nil ? lib.pages.first { $0.id == id }?.node : id),
+      from.id != id, lib.sync?[from.id.uuidString] != nil, case let to = o.shelf(parent), to?.id != from.id,
+      to.map({ lib.sync?[$0.id.uuidString] == nil }) != false
+    {
+      question = Question(
+        title: "„\(to?.title ?? "Oberste Ebene")“ wird nicht abgeglichen. „\(title(of: id) ?? "")“ bleibt dann nur auf diesem Gerät und wandert auf den anderen ins Archiv.",
+        button: "Trotzdem verschieben",
+        action: { [weak self] in self?.move(id, to: parent, before: sibling, confirmed: true) })
+      return true
+    }
     defer { if courseTag(parent) != nil { courseChanged?() } }
     rearrange {
       if let i = $0.nodes?.firstIndex(where: { $0.id == id }) {
@@ -361,9 +373,10 @@ extension Board {
       l.nodes?.removeAll { ids.contains($0.id) }
     }
     let shared = branch[0].course != nil
+    let synced = o.shelf(id).map { lib.sync?[$0.id.uuidString] != nil } == true
     notice =
       "„\(branch[0].title)“ ins Archiv verschoben"
-      + (shared ? ". Der Kurs auf dem Server bleibt unverändert" : "")
+      + (shared ? ". Der Kurs auf dem Server bleibt unverändert" : synced ? ", auch auf deinen anderen Geräten" : "")
     return true
   }
   // Top nodes of deleted branches.

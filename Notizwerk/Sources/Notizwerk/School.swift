@@ -55,12 +55,25 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
   var detail: JSON { details[cid] ?? [:] }
   var rounds = 0
   var waiting: String?
+  var device: String?  // This device in the list of the account.
   var signatures = [UUID: (Sheet, String)]()
   @Published var notice = ""
   @Published var busy = false
   var session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
   var teacher: Bool { user.text("role") != "student" }
   func call(_ op: String, _ args: JSON = [:]) async throws -> JSON {
+    do { return try await request(op, args) } catch let e as SchoolError
+      where e.status == 401 && !["login", "resume", "logout"].contains(op)
+    {
+      // Sessions end after twelve hours, the access of the device does not.
+      guard try await resume() else {
+        reset()
+        throw e
+      }
+      return try await request(op, args)
+    }
+  }
+  private func request(_ op: String, _ args: JSON) async throws -> JSON {
     guard let u = URL(string: server), let host = u.host, !host.isEmpty, u.user == nil,
       u.password == nil, u.query == nil, u.fragment == nil, u.path.isEmpty || u.path == "/",
       u.scheme == "https" || (u.scheme == "http" && ["localhost", "127.0.0.1"].contains(host))
@@ -78,7 +91,6 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
       throw SchoolError("Serverantwort ungültig.")
     }
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-    if status == 401 { reset() }
     if status == 404 && op != "login" {
       throw SchoolError(Self.oldServer)
     }

@@ -332,6 +332,7 @@ struct SchoolView: View {
   @State var password = ""
   @State var group: JSON?
   @State var titles: String?
+  @AppStorage("NWAngemeldetBleiben") var stay = true
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       HStack {
@@ -343,12 +344,16 @@ struct SchoolView: View {
           Button("Aktualisieren") { school.run { try await school.sync(m, all: true) } }
           Button("Abmelden") {
             school.run {
+              let device = school.device
               defer {
                 school.reset()
                 school.session.invalidateAndCancel()
                 school.session = URLSession(
                   configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
               }
+              DeviceKey.write(school.server, nil)
+              school.device = nil
+              if let device { _ = try? await school.call("unlinkDevice", ["id": device]) }
               _ = try await school.call("logout")
             }
           }
@@ -371,6 +376,8 @@ struct SchoolView: View {
       TextField("https://kurse.beispiel.de", text: $school.server)
       TextField("Benutzername", text: $login)
       SecureField("Passwort", text: $password)
+      Toggle("Auf diesem Gerät angemeldet bleiben", isOn: $stay)
+        .help("Nur auf eigenen Geräten einschalten. Der Zugang liegt im Schlüsselbund.")
       Button("Anmelden") {
         school.run {
           defer { password = "" }
@@ -384,6 +391,7 @@ struct SchoolView: View {
           }
           school.user = u
           UserDefaults.standard.set(school.server, forKey: "Kursserver")
+          await school.remember(stay)
           do { try await school.sync(m, all: true) } catch {
             if school.courses.isEmpty { school.reset() }
             throw error
@@ -391,7 +399,7 @@ struct SchoolView: View {
         }
       }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
       Text(
-        "Danach stehen deine Kurse in der Heftliste. Geladene Seiten bleiben auch ohne Verbindung auf diesem Gerät."
+        "Danach stehen deine Kurse in der Heftliste, und du kannst eigene Hefte abgleichen. Geladene Seiten bleiben auch ohne Verbindung auf diesem Gerät."
       ).foregroundStyle(.secondary)
     }.textFieldStyle(.roundedBorder).controlSize(.large).padding(32).frame(width: 454)
       .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))

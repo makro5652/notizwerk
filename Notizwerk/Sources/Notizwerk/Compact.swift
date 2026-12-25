@@ -230,6 +230,12 @@ extension Desk {
         } label: {
           Label("Kurse", systemImage: "person.2")
         }
+        Button {
+          m.finishInline()
+          syncing = true
+        } label: {
+          Label("Abgleich …", systemImage: "arrow.triangle.2.circlepath")
+        }
       }
       Menu {
         exportItems

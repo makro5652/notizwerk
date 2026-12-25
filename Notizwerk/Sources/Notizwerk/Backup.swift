@@ -483,6 +483,7 @@ extension Board {
       var incoming = staged.library
       if !renamed.isEmpty { incoming.renameMedia(renamed) }
       var next = Library.restored(incoming, over: lib)
+      next.sync = nil  // An old state must not pass for the current one of the server.
       next.adopt()
       let data = try JSONEncoder().encode(next)
       try disk.sync { try data.write(to: file, options: .atomic) }

@@ -202,6 +202,7 @@ struct Library: Codable, Equatable {
   var colors: [String: String]?, cards: [Card]?
   var trash: [Sheet]?, versions: [Sheet]?, templates: [Sheet]?
   var nodes: [Node]?, trashNodes: [Node]?
+  var sync: [String: BookSync]?  // Notebooks that are kept in step with the server.
   var pages = [Sheet(name: "Meine erste Tafel")], presets = [String: Ink]()
 }
 struct Editor: Identifiable {
@@ -454,6 +455,7 @@ final class Board: ObservableObject {
     notice = nil
     annotationID = nil
     let id = page.id
+    let sync = lib.sync
     if redo {
       guard let l = future.popLast() else { return }
       past.append(lib)
@@ -465,6 +467,7 @@ final class Board: ObservableObject {
       current = 0
       lib = l
     }
+    lib.sync = sync  // Undo is a new change, not a return to an old server state.
     if let now = redo ? past.last : future.last, now.nodes?.contains(where: { $0.course != nil }) == true {
       var l = lib
       l.keepCourses(from: now)

@@ -127,6 +127,8 @@ struct ZoomButton: View {
 struct Desk: View {
   @ObservedObject var m: Board
   @StateObject var school = School()
+  @StateObject var sync = BookSyncer()
+  @State var syncing = false
   @State var courses = false
   @State var sending: UUID?
   @State var jump = false
@@ -260,7 +262,28 @@ struct Desk: View {
             .padding(.top, 70).allowsHitTesting(false)
         }
       }
-      .onAppear { school.attach(m) }
+      .onAppear {
+        school.attach(m)
+        sync.attach(m, school)
+      }
+      .task {
+        var wait = 0
+        while !Task.isCancelled {
+          if school.user.isEmpty && !school.busy && !school.server.isEmpty && !courses {
+            // Offline at the start: try again every half minute.
+            if wait <= 0 {
+              _ = try? await school.resume()
+              wait = 30
+            }
+            wait -= 1
+          }
+          sync.tick()
+          do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+        }
+      }
+      .sheet(isPresented: $syncing) {
+        SyncPanel(m: m, school: school, sync: sync, show: $syncing) { courses = true }
+      }
       .sheet(isPresented: Binding(get: { sending != nil }, set: { if !$0 { sending = nil } })) {
         if let sending {
           DistributeView(m: m, school: school, source: sending) { self.sending = nil }

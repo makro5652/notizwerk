@@ -180,6 +180,8 @@ extension Desk {
       HStack {
         Button("Neuer Ordner …") { create(.folder, in: nil) }
         Spacer()
+        Button("Abgleich …") { syncing = true }
+        Spacer()
         Button("Archiv …") { archive = true }
       }.buttonStyle(.plain).foregroundStyle(teal)
     }.padding(14).background(teal.opacity(0.04))
@@ -192,8 +194,12 @@ extension Desk {
         BookBadge(name: n.title, hex: m.bookHex(n.tag))
         VStack(alignment: .leading, spacing: 2) {
           Text(n.title).fontWeight(.medium).lineLimit(2)
-          Text(place.isEmpty ? pages : place + " · " + pages).font(.caption).foregroundStyle(
-            .secondary)
+          HStack(spacing: 4) {
+            if sync.isOn(n.id) {
+              Image(systemName: "arrow.triangle.2.circlepath").accessibilityLabel("Wird abgeglichen")
+            }
+            Text(place.isEmpty ? pages : place + " · " + pages)
+          }.font(.caption).foregroundStyle(.secondary)
         }
         Spacer(minLength: 0)
       }.contentShape(Rectangle()).onTapGesture { switchBook(n.tag) }

@@ -13,6 +13,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bad, now, requireValue, str } from "./checks.mjs";
 import { notebook } from "./notebook.mjs";
+import { books } from "./sync.mjs";
 const derive = promisify(scrypt);
 const here = fileURLToPath(new URL(".", import.meta.url));
 const uid = () => randomUUID();
@@ -51,6 +52,7 @@ export async function app({
   password,
   origin,
   local = false,
+  quota,
 }) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(resolve(directory, "kurse.sqlite"));
@@ -76,6 +78,7 @@ export async function app({
     }
   }
   const course = notebook({ db, get, all, run, atomic, directory });
+  const sync = books({ db, get, all, run, atomic, directory, quota });
   if (!get("select id from users limit 1")) {
     requireValue(
       password && !password.includes("CHANGE_ME"),
@@ -144,6 +147,16 @@ export async function app({
     ]);
     return { user: publicUser(u) };
   }
+  function signedIn(req) {
+    const key = token(req, "nw");
+    const me = get(
+      "select u.* from users u join sessions t on t.user=u.id where t.key=? and expires>? and disabled=0",
+      key,
+      now(),
+    );
+    requireValue(me, "Bitte erneut anmelden.", 401);
+    return { me, key };
+  }
   async function route(a, req, res) {
     const op = a.op;
     requireValue(
@@ -191,13 +204,12 @@ export async function app({
       if (known) run("delete from devices where key=?", device);
       return session(user, res);
     }
-    const key = token(req, "nw");
-    const me = get(
-      "select u.* from users u join sessions t on t.user=u.id where t.key=? and expires>? and disabled=0",
-      key,
-      now(),
-    );
-    requireValue(me, "Bitte erneut anmelden.", 401);
+    if (op === "resume") {
+      const user = sync.tokens.use(a.token);
+      requireValue(user, "Bitte erneut anmelden.", 401);
+      return session(user, res);
+    }
+    const { me, key } = signedIn(req);
     if (op === "logout") {
       run("delete from sessions where key=?", key);
       res.setHeader(
@@ -229,6 +241,7 @@ export async function app({
       );
       run("delete from sessions where user=?", me.id);
       run("delete from devices where user=?", me.id);
+      sync.tokens.drop(me.id);
       return session({ ...me, reset: 0 }, res);
     }
     requireValue(!me.reset, "Zuerst Startpasswort ändern.");
@@ -282,6 +295,7 @@ export async function app({
         );
       run("delete from sessions where user=?", a.user);
       run("delete from devices where user=?", a.user);
+      sync.tokens.drop(a.user);
       return {};
     }
     if (op === "courses")
@@ -303,6 +317,8 @@ export async function app({
       });
       return { id };
     }
+    const own = sync.ops(me);
+    if (typeof op === "string" && Object.hasOwn(own, op)) return own[op](a);
     const { ops, manage, prepareBook } = course(me);
     if (op === "member") {
       const c = get("select * from courses where id=?", a.course);
@@ -390,14 +406,16 @@ export async function app({
         res.writeHead(200, { "Content-Type": mime + "; charset=utf-8" });
         return res.end(data);
       }
+      const url = new URL(req.url, "http://server");
+      const blob = url.pathname === "/blob" && ["GET", "POST"].includes(req.method);
       requireValue(
-        req.method === "POST" && req.url === "/api",
+        blob || (req.method === "POST" && req.url === "/api"),
         "Unbekannter Pfad.",
         404,
       );
       requireValue(
         req.headers["x-notizwerk"] === "1" &&
-          req.headers["content-type"]?.split(";")[0] === "application/json",
+          (blob || req.headers["content-type"]?.split(";")[0] === "application/json"),
       );
       if (local)
         requireValue(
@@ -408,6 +426,12 @@ export async function app({
           req.headers.origin ===
             (local ? "http://" + req.headers.host : origin),
         );
+      if (blob) {
+        const { me } = signedIn(req);
+        requireValue(!me.reset, "Zuerst Startpasswort ändern.");
+        if (req.method === "POST") return reply(200, await sync.upload(me, req, url));
+        return await sync.download(me.id, url.searchParams.get("hash"), res);
+      }
       const chunks = [];
       let length = 0;
       for await (const chunk of req) {
@@ -422,6 +446,8 @@ export async function app({
       const data = JSON.parse(Buffer.concat(chunks).toString());
       reply(200, await route(data, req, res));
     } catch (e) {
+      // The connection broke or a file ended early. There is no answer to give any more.
+      if (res.headersSent) return res.destroy();
       if (e.status) return reply(e.status, { error: e.message });
       if (e.code === "ERR_SQLITE_ERROR" && e.message.includes("UNIQUE"))
         return reply(409, { error: "Dieser Eintrag existiert bereits." });
@@ -453,6 +479,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     password: env.ADMIN_PASSWORD,
     origin,
     local,
+    quota: Number(env.SYNC_QUOTA_MB) || undefined,
   });
   srv.listen(Number(env.PORT || 8080), local ? "127.0.0.1" : "0.0.0.0", () =>
     console.log(
