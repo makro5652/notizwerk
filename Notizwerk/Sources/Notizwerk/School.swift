@@ -53,6 +53,11 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
   @Published var details = [String: JSON]()
   @Published var cid = ""
   var detail: JSON { details[cid] ?? [:] }
+  // Derived from details, see CourseTasks.swift.
+  @Published var overview = [String: Overview]()
+  @Published var news = Set<UUID>()
+  var unseen = Set<UUID>()  // Opened, not yet reported.
+  @Published var modern: Bool?  // False for a server before 0.19.
   var rounds = 0
   var waiting: String?
   var device: String?  // This device in the list of the account.
@@ -112,5 +117,9 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
     details = [:]
     cid = ""
     syncStatus = ""
+    overview = [:]
+    news = []
+    unseen = []
+    modern = nil
   }
 }

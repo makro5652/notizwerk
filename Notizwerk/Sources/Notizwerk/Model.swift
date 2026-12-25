@@ -200,6 +200,7 @@ struct Library: Codable, Equatable {
   var autoDrafts: [String: String]?
   var courseBooks: [String: String]?, sharedPages: [String: PageShare]?
   var colors: [String: String]?, cards: [Card]?
+  var handouts: [String: String]?  // Templates made from private content, per account and course.
   var trash: [Sheet]?, versions: [Sheet]?, templates: [Sheet]?
   var nodes: [Node]?, trashNodes: [Node]?
   var sync: [String: BookSync]?  // Notebooks that are kept in step with the server.

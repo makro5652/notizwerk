@@ -4,35 +4,39 @@ import SwiftUI
 struct CourseBar: View {
   @ObservedObject var m: Board
   @ObservedObject var school: School
-  let code: (UUID) -> Void
-  let distribute: (UUID) -> Void
+  @State var withdrawing = false
   @State var answering = false
   @State var feedback = ""
   @State var copies = false
   @State var submitting = false
   var body: some View {
     if let c = m.page.course {
-      let online = c.tag.account == school.account && !school.user.isEmpty
+      let online = c.tag.account == school.account && !school.user.isEmpty && school.active(c.tag.course)
+      let work = c.tag.area == "student" && online ? school.work(m.page.id) : nil
       VStack(alignment: .leading, spacing: 6) {
+        if c.tag.staff && c.tag.area == "student" && online { flow }
         HStack(spacing: 12) {
           Label(caption(c), systemImage: symbol(c)).font(.callout.weight(.medium)).lineLimit(1)
           if c.stale {
             Label("Korrektur bezieht sich auf älteren Stand", systemImage: "clock.badge.exclamationmark")
               .font(.caption).foregroundStyle(.orange)
           }
+          if let work, work.due != nil, !c.tag.staff { work.label.font(.callout).lineLimit(1) }
+          if let work, c.tag.staff, work.due != nil {
+            Text("Fällig " + ShortDate.text(work.due!) + (work.late ? " · verspätet" : ""))
+              .font(.caption).foregroundStyle(work.late || work.overdue() ? Color.red : Color.secondary).lineLimit(1)
+          }
           Spacer(minLength: 0)
-          if !online {
+          if !school.user.isEmpty && c.tag.account == school.account && !school.active(c.tag.course) {
+            Text("Kurs archiviert · wird nicht abgeglichen").font(.caption).foregroundStyle(.secondary)
+          } else if !online {
             Text("Nicht verbunden").font(.caption).foregroundStyle(.secondary)
           } else if c.loaded == nil && !c.original {
             ProgressView().controlSize(.small)
             Text("Wird geladen …").font(.caption)
           }
           if c.tag.staff && c.tag.area != "student" {
-            if online {
-              CopiesButton(m: m, school: school, source: m.page.id)
-              Button("Mit Code zeigen …") { code(m.page.id) }
-              Button("Verteilen …") { distribute(m.page.id) }
-            }
+            if online { CopiesButton(m: m, school: school, source: m.page.id) }
           } else if c.tag.area == "student" {
             if !c.answers.joined().isEmpty || (!c.tag.staff && c.editable) {
               Button("Antwort") { answering.toggle() }.popover(isPresented: $answering) { answers(c) }
@@ -42,6 +46,16 @@ struct CourseBar: View {
                 feedback = c.feedback
                 copies = true
               }.buttonStyle(.borderedProminent).popover(isPresented: $copies) { review }
+            }
+            if !c.tag.staff && c.state == "submitted" && online && school.modern == true {
+              Button("Abgabe zurückziehen …") { withdrawing = true }
+                .confirmationDialog(
+                  "Abgabe zurückziehen? Du kannst danach weiterarbeiten und musst neu abgeben.",
+                  isPresented: $withdrawing, titleVisibility: .visible
+                ) {
+                  Button("Zurückziehen") { school.withdraw(m) }
+                  Button("Abbrechen", role: .cancel) {}
+                }
             }
             if !c.tag.staff && c.editable && online {
               Button("Abgeben …") { submitting = true }.buttonStyle(.borderedProminent)
@@ -65,6 +79,27 @@ struct CourseBar: View {
         }
       }.padding(.horizontal, 16).padding(.vertical, 8).background(teal.opacity(0.09))
     }
+  }
+  // Through all submissions of the same task.
+  @ViewBuilder var flow: some View {
+    let list = school.submissions(m.page.id)
+    if let i = list.firstIndex(where: { $0.id == m.page.id }) {
+      HStack(spacing: 12) {
+        Button { go(list[i - 1].id) } label: { Label("Vorige Abgabe", systemImage: "chevron.left") }
+          .disabled(i == 0)
+        Text("\(i + 1) von \(list.count)").monospacedDigit().font(.callout.bold())
+        Button { go(list[i + 1].id) } label: {
+          HStack { Text("Nächste Abgabe"); Image(systemName: "chevron.right") }
+        }.disabled(i == list.count - 1)
+        Spacer(minLength: 0)
+      }
+    }
+  }
+  // The strokes of this page stay in the library and go out with the sync that follows.
+  func go(_ id: UUID) {
+    m.finishInline()
+    guard m.open(id) else { return }
+    school.act { try await school.sync(m) }
   }
   func caption(_ c: CoursePage) -> String {
     switch c.tag.area {
@@ -113,6 +148,23 @@ struct CourseBar: View {
       Text("Rückmeldung").font(.headline)
       TextField("Text für die Schülerin oder den Schüler", text: $feedback, axis: .vertical)
         .lineLimit(4...10).textFieldStyle(.roundedBorder)
+      Menu("Textbausteine") {
+        ForEach(school.snippets, id: \.self) { s in
+          Button(String(s.prefix(60))) { feedback += (feedback.isEmpty ? "" : " ") + s }
+        }
+        if !school.snippets.isEmpty { Divider() }
+        let text = feedback.trimmingCharacters(in: .whitespacesAndNewlines)
+        Button("Diesen Text als Baustein speichern") {
+          school.snippets = school.snippets.filter { $0 != text } + [text]
+        }.disabled(text.isEmpty)
+        if !school.snippets.isEmpty {
+          Menu("Baustein löschen") {
+            ForEach(school.snippets, id: \.self) { s in
+              Button(String(s.prefix(60)), role: .destructive) { school.snippets.removeAll { $0 == s } }
+            }
+          }
+        }
+      }.fixedSize()
       HStack {
         Button("Überarbeiten lassen") { close("returned") }
         Button("Korrektur abschließen") { close("reviewed") }.buttonStyle(.borderedProminent)
@@ -121,7 +173,11 @@ struct CourseBar: View {
   }
   func close(_ state: String) {
     copies = false
-    school.review(m, state, feedback)
+    let id = m.page.id
+    school.review(m, state, feedback) {
+      // On to the next one that waits.
+      if m.page.id == id, let next = school.nextWaiting(after: id) { go(next) }
+    }
   }
 }
 
@@ -199,16 +255,27 @@ struct CodeView: View {
   @ObservedObject var school: School
   let source: UUID
   let done: () -> Void
+  var embedded = false
+  @State var working = false
   @State var active: (code: String, until: Date)?
   @State var code = ""
   @State var minutes = 45
   @State var until = Date.now.addingTimeInterval(86400)
   @State var problem = ""
   static let spans = [(45, "45 Minuten"), (90, "90 Minuten"), (1440, "1 Tag"), (10080, "1 Woche"), (40320, "4 Wochen")]
-  var id: String { source.uuidString.lowercased() }
+  var isPrivate: Bool {
+    m.courseTag(source) == nil && m.lib.pages.first { $0.id == source }?.course == nil
+  }
+  // What the code belongs to. Private content has none before its first code or distribution.
+  var target: UUID? { isPrivate ? school.handout(m, source) : source }
+  var sent: UUID? {
+    target.flatMap { id in
+      m.lib.pages.first { $0.id == id }?.course != nil || m.isCourseNode(id) ? id : nil
+    }
+  }
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      Text("„\(m.title(of: source) ?? "Seite")“ mit Code zeigen").font(.title2.bold())
+      if !embedded { Text("„\(m.title(of: source) ?? "Seite")“ mit Code zeigen").font(.title2.bold()) }
       if let active {
         let address = school.server + "/code"
         HStack(alignment: .top, spacing: 18) {
@@ -220,10 +287,11 @@ struct CodeView: View {
             Text(active.code).font(.system(size: active.code.count > 12 ? 18 : 30, weight: .semibold, design: .monospaced))
               .fixedSize(horizontal: false, vertical: true)
             Text("Eingeben unter " + address).font(.callout).textSelection(.enabled)
-            Text("Gilt bis " + active.until.formatted(date: .abbreviated, time: .shortened)).font(.callout)
+            Text("Gilt bis " + ShortDate.text(active.until.timeIntervalSince1970)).font(.callout)
             Button("Code beenden", role: .destructive) {
               act {
-                _ = try await school.call("endCode", ["id": id])
+                guard let id = target else { return }
+                _ = try await school.call("endCode", ["id": id.uuidString.lowercased()])
                 self.active = nil
               }
             }
@@ -250,8 +318,12 @@ struct CodeView: View {
         Button("Fertig", role: .cancel) { done() }.keyboardShortcut(.cancelAction)
         Button(active == nil ? "Code erstellen" : "Ändern") {
           act {
+            // A running code keeps its template, otherwise one is made or reused.
+            let shown = active == nil ? nil : target
+            let id: UUID
+            if let shown { id = shown } else { id = try await school.template(m, source) }
             var args: JSON = [
-              "id": id,
+              "id": id.uuidString.lowercased(),
               "expires": Int((minutes == 0 ? until : .now.addingTimeInterval(Double(minutes) * 60)).timeIntervalSince1970),
             ]
             if !code.isEmpty { args["code"] = code }
@@ -259,15 +331,22 @@ struct CodeView: View {
           }
         }.buttonStyle(.borderedProminent)
       }
-    }.padding(24).frame(width: 520).disabled(school.busy)
-      .task { act { show(try await school.call("code", ["id": id])) } }
+    }.padding(24).frame(width: 520).disabled(school.busy || working)
+      .task {
+        guard let id = sent else { return }
+        act { show(try await school.call("code", ["id": id.uuidString.lowercased()])) }
+      }
   }
   func show(_ d: JSON) {
     active = (d["expires"] as? Double).map { (d.text("code"), Date(timeIntervalSince1970: $0)) }
     if let active { code = active.code }
   }
+  // One step at a time, and never next to a running sync.
   func act(_ step: @escaping @MainActor () async throws -> Void) {
-    Task {
+    guard !working else { return }
+    working = true
+    school.act {
+      defer { working = false }
       problem = ""
       do { try await step() } catch { problem = error.localizedDescription }
     }
@@ -279,6 +358,9 @@ struct DistributeView: View {
   @ObservedObject var school: School
   let source: UUID
   let done: () -> Void
+  var embedded = false
+  @State var dated = false
+  @State var due = ShortDate.suggestion()
   @State var everyone = false
   @State var groups = Set<String>()
   @State var people = Set<String>()
@@ -297,7 +379,7 @@ struct DistributeView: View {
     }
     let standards = school.detail["standards"] as? [String] ?? []
     VStack(alignment: .leading, spacing: 14) {
-      Text("„\(m.title(of: source) ?? "Seite")“ verteilen").font(.title2.bold())
+      if !embedded { Text("„\(m.title(of: source) ?? "Seite")“ verteilen").font(.title2.bold()) }
       if let plan {
         let count = plan["count"] as? Int ?? 0
         let names = plan.rows("recipients").map { $0.text("name") }
@@ -305,6 +387,7 @@ struct DistributeView: View {
           .font(.headline)
         ScrollView { Text(names.joined(separator: ", ")).frame(maxWidth: .infinity, alignment: .leading) }
           .frame(maxHeight: 160)
+        if dated && school.modern == true { Text("Frist: " + ShortDate.text(due.timeIntervalSince1970)) }
         Text("Vorhandene Kopien bleiben unverändert.").foregroundStyle(.secondary)
         if let blocked = plan["blocked"] as? [String], !blocked.isEmpty {
           Label(
@@ -313,7 +396,7 @@ struct DistributeView: View {
           ).foregroundStyle(.orange)
         }
       } else {
-        if school.courses.count > 1 && isPrivate {
+        if school.courses.count > 1 && isPrivate && !embedded {
           Picker("Kurs", selection: $school.cid) {
             ForEach(school.courses.map { $0.text("id") }, id: \.self) { id in
               Text(school.courses.first { $0.text("id") == id }?.text("title") ?? "").tag(id)
@@ -344,8 +427,16 @@ struct DistributeView: View {
         } else {
           Text("Die Gliederung wird oben im Schülerheft mit angelegt.").foregroundStyle(.secondary)
         }
+        if school.modern == true {
+          HStack {
+            Toggle("Frist", isOn: $dated).fixedSize()
+            if dated { DatePicker("Frist", selection: $due, in: Date.now...).labelsHidden() }
+          }
+        } else if school.modern == false {
+          Text("Der Kursserver ist zu alt für Fristen. Verteilen geht ohne Frist.").foregroundStyle(.secondary)
+        }
         Toggle("Als neue Fassung verteilen, auch wenn schon eine Kopie da ist", isOn: $fresh)
-        if isPrivate {
+        if isPrivate && !embedded {
           Text("Eine Vorlage wird in „Vorbereitung“ abgelegt. Alle Lehrkräfte des Kurses sehen sie.")
             .foregroundStyle(.secondary)
         }
@@ -384,6 +475,7 @@ struct DistributeView: View {
       "users": Array(people), "fresh": fresh,
     ]
     if isPage { args["section"] = section }
+    if dated && school.modern == true { args["due"] = Int(due.timeIntervalSince1970) }
     return args
   }
   func prepare() {
@@ -420,6 +512,7 @@ struct PupilView: View {
   @State var newGrade = ""
   @State var made: JSON?
   @State var twin = false
+  @State var secret: JSON?
   @FocusState var typing: Bool
   static let most = 50
   var members: Set<String> { Set(school.detail.rows("members").map { $0.text("id") }) }
@@ -448,6 +541,15 @@ struct PupilView: View {
         }
       }
       if creating { account }
+      if let secret {
+        VStack(alignment: .leading, spacing: 6) {
+          Text("Neues Startpasswort für \(secret.text("name"))").fontWeight(.medium)
+          Text("Benutzername: \(secret.text("login"))\nStartpasswort: \(secret.text("password"))")
+            .font(.body.monospaced()).textSelection(.enabled)
+          Text("Es erscheint nur jetzt. Es wird beim ersten Anmelden im Browser geändert.").foregroundStyle(.secondary)
+          Button("Fertig") { self.secret = nil }
+        }.padding(14).background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+      }
       if searching && open.count > 1 {
         HStack {
           Text("\(hits.count) Treffer").foregroundStyle(.secondary)
@@ -473,6 +575,7 @@ struct PupilView: View {
             }
             Spacer()
             if members.contains(id) {
+              if school.modern == true && !off { Button("Neues Passwort …") { reset(id, u.text("name")) } }
               Button("Entfernen") { member([id], false) }
             } else if !off {
               Button("Hinzufügen") { member([id], true) }
@@ -521,6 +624,15 @@ struct PupilView: View {
       .onChange(of: name) { _, _ in twin = false }
       .onChange(of: newGrade) { _, _ in twin = false }
   }
+  func reset(_ id: String, _ name: String) {
+    let course = school.cid
+    m.question = Question(
+      title: "Neues Startpasswort für \(name)? Das alte gilt dann nicht mehr, und das Konto wird überall abgemeldet.",
+      button: "Passwort zurücksetzen"
+    ) {
+      school.run { secret = try await school.call("resetPupil", ["course": course, "user": id]) }
+    }
+  }
   func load() async throws {
     all = try await school.call("users").rows("users").filter { $0.text("role") == "student" }
   }
@@ -554,6 +666,8 @@ struct SchoolView: View {
   @State var password = ""
   @State var group: JSON?
   @State var titles: String?
+  @State var sheet: CourseSheet?
+  @State var before: UUID?
   @AppStorage("NWAngemeldetBleiben") var stay = true
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -589,6 +703,17 @@ struct SchoolView: View {
       Divider()
       if school.user.isEmpty { entrance } else { courses }
     }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).disabled(school.busy)
+      .sheet(item: $sheet) { s in
+        if s == .tasks {
+          TasksView(m: m, school: school) {
+            sheet = nil
+            // A page that was opened from the list must be visible.
+            if m.page.id != before { show = false }
+          }.onAppear { before = m.page.id }
+        } else {
+          RaffleView(school: school) { sheet = nil }
+        }
+      }
   }
   var entrance: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -639,12 +764,15 @@ struct SchoolView: View {
         VStack(alignment: .leading, spacing: 10) {
           Text("Kurse").font(.headline)
           ForEach(school.courses.map { $0.text("id") }, id: \.self) { id in
-            Button(school.courses.first { $0.text("id") == id }?.text("title") ?? "") {
-              school.cid = id
-              group = nil
-              titles = nil
-              school.run { try await school.refresh() }
-            }.foregroundStyle(school.cid == id ? Color.accentColor : Color.primary)
+            HStack {
+              Button(school.courses.first { $0.text("id") == id }?.text("title") ?? "") {
+                school.cid = id
+                group = nil
+                titles = nil
+                school.run { try await school.refresh() }
+              }.foregroundStyle(school.cid == id ? Color.accentColor : Color.primary)
+              CountBadge(count: school.overview[id]?.badge ?? 0)
+            }
           }
           if school.teacher {
             Divider()
@@ -657,6 +785,7 @@ struct SchoolView: View {
                 try await school.refresh(all: true)
               }
             }.disabled(courseName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if school.modern == true { ArchivedCourses(m: m, school: school) }
           }
           if let url = URL(string: school.server) {
             Divider()
@@ -677,7 +806,26 @@ struct SchoolView: View {
             } label: {
               Label("Kursnotizbuch öffnen", systemImage: "book")
             }.buttonStyle(.borderedProminent).controlSize(.large)
-            if school.teacher { manage }
+            HStack {
+              Button {
+                sheet = .tasks
+              } label: {
+                HStack {
+                  Label(school.teacher ? "Aufgaben" : "Meine Aufgaben", systemImage: "checklist")
+                  CountBadge(count: school.overview[school.cid]?.badge ?? 0)
+                }
+              }
+              if school.teacher {
+                Button { sheet = .raffle } label: { Label("Zufallswahl", systemImage: "dice") }
+              }
+            }.controlSize(.large)
+            if school.teacher {
+              ActiveCodes(m: m, school: school)
+              Divider()
+              manage
+              Divider()
+              CourseSettings(m: m, school: school).id(school.cid)
+            }
           }.frame(maxWidth: .infinity, alignment: .leading)
         }
       }
