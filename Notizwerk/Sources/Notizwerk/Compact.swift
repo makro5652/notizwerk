@@ -106,16 +106,12 @@ extension Desk {
   var compactTop: some View {
     HStack(spacing: 4) {
       if !m.privacy {
-        icon("sidebar.left", "Seiten ein- oder ausklappen") {
+        named("sidebar.left", "Spalte", "Seiten ein- oder ausklappen") {
           m.studio = false
           togglePages()
         }.keyboardShortcut("s", modifiers: [.control, .command])
-        icon("books.vertical", "Alle Hefte") {
-          m.studio = false
-          showBooks()
-        }.keyboardShortcut("o", modifiers: [.command, .shift])
-        compactTitle
-        icon("magnifyingglass", "Suche") {
+        placePicker
+        named("magnifyingglass", "Suche", "Suche") {
           m.finishInline()
           jump = true
         }.keyboardShortcut("k", modifiers: [.command, .shift])
@@ -124,34 +120,17 @@ extension Desk {
         Button("Ansicht beenden") { togglePrivacy() }.frame(minHeight: 44)
       }
       courseButtons
-      icon("square.grid.2x2", "Übersicht") {
+      named("square.grid.2x2", "Übersicht", "Übersicht") {
         m.finishInline()
         pop = .overview
       }.popover(isPresented: popped(.overview)) { compactOverview }
-      icon("rectangle.inset.filled", "Ansicht") { pop = .view }
+      named("rectangle.inset.filled", "Ansicht", "Ansicht") { pop = .view }
         .popover(isPresented: popped(.view)) { fitted { compactView } }
       compactMore
     }.padding(.horizontal, 6).frame(height: 44)
       // A tall status bar has room below its text. Without this an 11 inch iPad stays under 88 %.
       .padding(.top, -min(8, max(0, topInset - 24)))
       .background(compactBar.ignoresSafeArea(edges: .top))
-  }
-
-  var compactTitle: some View {
-    HStack(spacing: 0) {
-      Button {
-        rename()
-      } label: {
-        (Text(narrow ? "" : m.outline.path(m.page.node) + "  ›  ").foregroundColor(.secondary)
-          + Text(m.page.name).bold())
-          .lineLimit(1).truncationMode(.head).frame(maxWidth: .infinity, minHeight: 44)
-          .contentShape(Rectangle())
-      }.buttonStyle(.plain).help(m.page.name + " · umbenennen")
-        .accessibilityLabel("Seitenname " + m.page.name)
-      icon("chevron.down", "Angeheftete Seiten") { pop = .tabs }
-        .popover(isPresented: popped(.tabs)) { compactTabs }
-    }.frame(height: 36).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-      .padding(.horizontal, 4).frame(maxWidth: .infinity)
   }
 
   var compactTabs: some View {
@@ -324,8 +303,7 @@ extension Desk {
       }.disabled(
         m.lib.pages.count < 2 || m.page.course.map { !$0.tag.writable || $0.tag.fixed } ?? false)
     } label: {
-      Image(systemName: "ellipsis.circle").font(.system(size: 17, weight: .medium))
-        .frame(width: 44, height: 44).contentShape(Rectangle())
+      namedLabel("ellipsis.circle", "Mehr")
     }.menuOrder(.fixed).menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
       .help("Mehr").accessibilityLabel("Mehr")
       .popover(isPresented: $help) { fitted { Text(helpText).padding(20).frame(width: 380) } }

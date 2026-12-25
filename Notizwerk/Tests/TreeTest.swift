@@ -40,6 +40,14 @@ import PDFKit
     precondition(m.page.node == acids && m.page.section == "Säuren")
     m.undo()
     precondition(m.lib.pages.count == 4)
+    let id = { (n: Int) in UUID(uuidString: "00000000-0000-0000-0000-00000000000\(n)")! }
+    var places = Library(pages: [Sheet(name: "Lose")])
+    places.nodes = [
+      Node(id: id(1), kind: .folder, title: "Ordner"), Node(id: id(2), parent: id(1), kind: .book, title: "Heft"),
+      Node(id: id(3), parent: id(2), kind: .book, title: "Innen"), Node(id: id(4), kind: .folder, title: "Mit Seite"),
+    ]
+    places.pages[0].node = id(4)
+    precondition(Outline(places).shelves.map(\.title) == ["Heft", "Mit Seite"])
     print("Umstellung ohne Verlust OK")
 
     // Renaming keeps colors, cards and course bindings. The old name is free again.

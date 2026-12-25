@@ -1,4 +1,4 @@
-# Notizwerk 0.19.1 · Mac-Unterrichtspilot
+# Notizwerk 0.19.2 · Mac-Unterrichtspilot
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
 
@@ -99,6 +99,7 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 ## Heftwechsel und Vollbild
 
 - **Hefte** oder **⇧⌘O** öffnet die durchsuchbare Übersicht. Die Stecknadel hält häufig verwendete Hefte oben. Darunter stehen die zuletzt genutzten Hefte. Ein Klick führt zur zuletzt geöffneten Seite des jeweiligen Hefts.
+- In **Kompakt** wählst du oben von links nach rechts **Notizbuch**, **Abschnitt** und **Seite**. Ordner öffnen sich als Untermenü. Dort legst du auch Neues an und benennst die Seite um.
 - **Liste** ersetzt die großen Vorschauen durch eine kompakte Ansicht. **Vorschau** schaltet zurück. Ein Klick auf das aktive Heft oder **⌃⌘S** klappt die Seitenspalte ein und aus. Die Suche und der Stern neben der Suche berücksichtigen alle Hefte.
 - Über die diagonalen Pfeile oben links, **Ansicht → Vollbild** oder die grüne Fenstertaste öffnest du das native Vollbild ohne Heft- und Seitenspalte. Beim Verlassen wird der vorherige Zustand wiederhergestellt. Der zusätzliche Fokusmodus mit ⇧⌘F reduziert die Werkzeugleiste.
 

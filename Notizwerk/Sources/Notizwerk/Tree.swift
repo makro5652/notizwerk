@@ -59,6 +59,12 @@ struct Outline {
     let path = chain(id)
     return path.first { $0.kind == .book } ?? path.first
   }
+  // Outermost books, and top folders with pages of their own, in the order of the book list.
+  var shelves: [Node] {
+    (children[nil] ?? []).flatMap { branch($0.id) }.filter { n in
+      shelf(n.id)?.id == n.id && (n.kind == .book || pages[n.id]?.isEmpty == false)
+    }
+  }
   func branch(_ id: UUID) -> [Node] {
     guard let n = nodes[id] else { return [] }
     return [n] + (children[id] ?? []).flatMap { branch($0.id) }

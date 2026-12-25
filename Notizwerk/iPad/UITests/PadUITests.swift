@@ -115,7 +115,7 @@ final class PadUITests: XCTestCase {
     for (name, picture) in [
       ("Formen", "14 Formen"), ("Einfügen", "15 Einfügen"), ("Mehr", "16 Mehr"),
       ("Ansicht", "17 Ansicht"), ("Übersicht", "18 Übersicht"),
-      ("Angeheftete Seiten", "19 Tabs"), ("Stiftfarbe", "20 Farbe"),
+      ("Seite", "19 Seitenmenü"), ("Notizbuch", "19 Notizbuchmenü"), ("Stiftfarbe", "20 Farbe"),
     ] {
       button(name).tap()
       sleep(1)
@@ -163,11 +163,12 @@ final class PadUITests: XCTestCase {
     same("Seitenspalte schwebt")
     shot("27 Seitenspalte")
     button("Seiten ein- oder ausklappen").tap()
-    button("Alle Hefte").tap()
+    button("Notizbuch").tap()
+    button("Alle Notizbücher anzeigen …").tap()
     sleep(1)
     same("Alle Hefte")
     shot("28 Alle Hefte")
-    button("Alle Hefte").tap()
+    button("Zurück zur Seite").tap()
     button("Suche").tap()
     sleep(1)
     shot("29 Suche")
@@ -188,7 +189,7 @@ final class PadUITests: XCTestCase {
     button("Ansicht").tap()
     button("Klassenansicht").tap()
     sleep(1)
-    XCTAssertFalse(button("Alle Hefte").exists)
+    XCTAssertFalse(button("Notizbuch").exists)
     shot("33 Klassenansicht")
     button("Ansicht beenden").tap()
     button("Ansicht").tap()
