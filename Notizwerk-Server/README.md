@@ -33,7 +33,7 @@ In der App unter **Abgleich** hat jedes Heft einen eigenen Schalter, voreingeste
 
 **Im Browser anzeigen** ist je Heft ein zweiter Schalter. Die App lädt dann von jeder Seite ein PDF hoch, ohne private und ausgeblendete Objekte. Nach der Anmeldung stehen diese Hefte unter **Meine Notizbücher**. Lehrkräfte können ein Heft zusätzlich mit einem eigenen Passwort freigeben. Wer Adresse und Passwort hat, liest genau dieses Heft zwölf Stunden lang ohne Konto. Ein neues Passwort oder das Ende der Freigabe beendet alle Zugriffe sofort. Ein gesperrtes Konto gibt nichts mehr frei. Namen und Leistungen von Lernenden gehören nicht in freigegebene Hefte.
 
-Je Konto stehen 5 GB zur Verfügung. `SYNC_QUOTA_MB` in .env ändert das. Die Medien liegen im Volume unter `medien`, der freie Platz des Servers muss für alle Konten reichen.
+Je Konto stehen 5 GB zur Verfügung. `SYNC_QUOTA_MB` in .env ändert das. Bei Installationen vor 0.17 zusätzlich in compose.yaml unter environment die Zeile `SYNC_QUOTA_MB: ${SYNC_QUOTA_MB:-}` ergänzen. Die Medien liegen im Volume unter `medien`, der freie Platz des Servers muss für alle Konten reichen.
 
 ## Hostinger-VPS mit Docker Compose
 

@@ -51,7 +51,7 @@ read -rsp "Passwort wiederholen › " repeat
 printf '\n'
 [[ "$secret" == "$repeat" && ${#secret} -ge 12 && ${#secret} -le 128 && $secret != *CHANGE_ME* ]] || fail "Passwörter prüfen."
 unset repeat
-release=https://github.com/makro5652/notizwerk/releases/download/server-29496d01cb55
+release=https://github.com/makro5652/notizwerk/releases/download/server-6ea557be915f
 mkdir -p /opt
 tmp=$(mktemp -d /opt/.notizwerk.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -61,9 +61,9 @@ for f in Caddyfile compose.yaml notizwerk-amd64.tar.gz; do
   curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$release/$f" -o "$f"
 done
 sha256sum -c - <<'CHECK'
-a479c810f6cde170b274e6f70ec15169427cf62389806f4a1ad5ee4756fdb00f  notizwerk-amd64.tar.gz
+1bfdce3ce8fb9cc94a37dc9d0af8ac9044d74f75cd722c810734d70dd433c6c1  notizwerk-amd64.tar.gz
 828867bde5d67c00b22b381333bfff87cf28b32ce83a81d6021a28c32ab939cd  Caddyfile
-6e21b430278c88ed5821a86126b10eb1ced6ca25dc83942c6b6cf76a4dfa5333  compose.yaml
+ca81fcc754678452ee56a9a0ac9190e53e35b7e6c14eb69d29e0daee6cf5d0ca  compose.yaml
 CHECK
 unset COMPOSE_PROJECT_NAME COMPOSE_FILE ADMIN_PASSWORD ADMIN_LOGIN NOTIZWERK_TAG DOMAIN
 printf 'DOMAIN=%s\nADMIN_LOGIN=admin\n' "$domain" > .env
