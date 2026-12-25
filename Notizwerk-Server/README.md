@@ -1,27 +1,31 @@
-# Notizwerk · Kursserver 0.6
+# Notizwerk · Kursserver 0.15
 
 Pilot mit lokalen Konten und einer SQLite-Datenbank. Für einen Test mit erfundenen Namen und Arbeitsblättern vorgesehen. Die Mac-App funktioniert auch ohne Server.
 
 ## Test auf dem Mac
 
 1. Im Serverordner **Lokal-testen.command** öffnen. Erfordert Node.js ab 24 und npm. Fehlt PDF.js, lädt der erste Start die im Lockfile festgelegte Abhängigkeit. Beim ersten Start ein eigenes Passwort mit mindestens zwölf Zeichen für **admin** eingeben. Das Terminal zeigt die Eingabe nicht an.
-2. Nach „Notizwerk bereit“ [den lokalen Kursserver öffnen](http://127.0.0.1:18746). Im Mac-Editor unter **Kurse** dieselbe Adresse eintragen. Der Testdienst ist nur auf diesem Mac erreichbar. Mit Ctrl+C beenden. Die Testdaten bleiben im Unterordner `data`. Den Ordner weder weitergeben noch auf den Server hochladen.
+2. Nach „Notizwerk bereit“ [den lokalen Kursserver öffnen](http://127.0.0.1:18746). In der App unter **Kurse** dieselbe Adresse eintragen. Der Testdienst ist nur auf diesem Mac erreichbar. Mit Ctrl+C beenden. Die Testdaten bleiben im Unterordner `data`. Den Ordner weder weitergeben noch auf den Server hochladen.
 3. Für den Schülerzugang ein privates Browserfenster verwenden. Zwei normale Tabs desselben Browserprofils teilen eine Sitzung.
 
 ## Eine Stunde einrichten
 
 1. **Nutzer** öffnet die Administration. Konten für Lehrkräfte und Lernende mit individuellem Startpasswort anlegen. Beim ersten Anmelden muss das Passwort im Browser geändert werden. Sperren und Zurücksetzen beenden die Sitzungen des Kontos.
 2. Als Lehrkraft einen Kurs anlegen und unter **Klasse verwalten** Lernende hinzufügen. Die Administration kann auch weitere Lehrkräfte zuweisen. Ein Kurs ist das Kursnotizbuch. Eine wiederverwendbare, kursübergreifende Klassenliste ist noch offen.
-3. **Abschnitt** anlegen. Unter **Arbeitsblatt erstellen** einen Auftrag schreiben und optional ein Bild oder ein PDF wählen. Das PDF wird im Browser seitenweise in Bilder umgewandelt. Ohne Datei entsteht ein leeres A4-Blatt. Alternativ im Mac-Editor eine Seite mit Rechtsklick einem Abschnitt zuweisen und unter **Kurse** eine Seite oder den gesamten lokalen Abschnitt als mehrseitiges Paket bereitstellen.
-4. **Ansehen** prüft die Vorlage. **Verteilen** erzeugt pro Person eine unabhängige Kopie. Unter **Empfänger** einzelne Personen wählen oder mit leerer Auswahl die ganze Klasse adressieren. **Gesamten Abschnitt verteilen** erfasst alle derzeitigen Materialien. Nach einem Neuzugang erneut verteilen. Bestehende Kopien werden übersprungen. Eine geänderte Vorlage als neues Material veröffentlichen.
-5. Lernende öffnen das Blatt, schreiben mit dem Stift, platzieren Text oder geben darunter eine Antwort ein. Ein Entwurf wird nach einer Schreibpause online gesichert. Der Radierer entfernt ganze Browserstriche und Text an der angetippten Stelle. **Drucken** betrifft das aktuelle Blatt. **Abgeben** sperrt die Arbeit bis zur Rückgabe.
-6. Lehrkräfte sehen nach **Aktualisieren** auch bereits gespeicherte Entwürfe. Abgegebene Arbeiten mit Feedback zur Überarbeitung zurückgeben oder abschließend korrigieren. Beim Entfernen aus einem Kurs entfällt der Serverzugriff auf die Arbeit. Nach erneutem Hinzufügen ist die Arbeit wieder da. Heruntergeladene Kopien bleiben lokal.
+3. In der **Inhaltsbibliothek** liegt, was alle im Kurs lesen dürfen. In **Vorbereitung** liegt, was nur Lehrkräfte sehen. In beiden lassen sich Ordner beliebig verschachteln. Eine Seite entsteht aus einem Bild, einem PDF oder als leeres A4-Blatt.
+4. **Verteilen** erzeugt pro Person eine unabhängige Kopie im Schülerheft, für alle, für Gruppen oder für einzelne Personen. Vor dem Absenden erscheint die Namensliste. Nach einem Neuzugang erneut verteilen, bestehende Kopien werden übersprungen.
+5. Lernende schreiben mit dem Stift, platzieren Text oder geben darunter eine Antwort ein. Nach einer Schreibpause wird gespeichert. In ihrem Heft können sie eigene Abschnitte und Seiten anlegen. **Abgeben** sperrt die Seite bis zur Rückgabe.
+6. Lehrkräfte sehen bei jeder Vorlage, wer abgegeben hat, und korrigieren auf einer eigenen Ebene. Gelöschtes aus Bibliothek und Vorbereitung liegt im Kurspapierkorb. Beim Entfernen aus einem Kurs entfällt der Zugriff auf das Heft. Nach erneutem Hinzufügen ist es wieder da.
+
+## Umstellung von früheren Versionen
+
+Beim ersten Start mit 0.15 legt der Server neben der Datenbank eine Sicherung `kurse-vor-0.15-….sqlite` an und stellt dann alles in einem Schritt um. Schlägt etwas fehl, bleibt der alte Stand unverändert und der Server startet nicht. Freigegebene Materialien stehen danach in der Inhaltsbibliothek, nicht freigegebene in der Vorbereitung, Arbeiten in den Schülerheften. Apps vor 0.15 werden zur Aktualisierung aufgefordert.
 
 ## Synchronisation
 
-Der Browser braucht eine Verbindung. Auf dem Mac unter **Kurse → Lokale Kopie laden** alle Blätter einer Arbeit laden. Die Kopie bleibt offline editierbar. Nach dem Wiederverbinden auf einer zugehörigen Seite **Kurse → Entwurf synchronisieren** oder **Abgeben** wählen. Die Antwort unter **Kurse** gehört zum jeweiligen Blatt. Rückmeldung und Serverstand kommen mit einer neuen Kopie. Keine automatische Zusammenführung. Bei einem Konflikt den alten Stand behalten und Änderungen in die neue Kopie übernehmen. Im Browser sichert „Kopie sichern“ eine JSON-Datei für manuelle Wiederherstellung. Ein automatischer Reimport fehlt.
+Der Browser braucht eine Verbindung. Die Apps gleichen Kurse automatisch ab, solange man angemeldet ist, und zeigen geladene Seiten auch offline. Bei gleichzeitigen Änderungen gilt der Stand des Servers, die App behält den eigenen als private Kopie.
 
-Mac-Seiten werden als sichtbare Druckbilder übertragen. Ausgeblendete und private Objekte fehlen. Browserstriche und Text kommen als Objekte auf den Mac. Nach einem Mac-Upload sind sie im Browser Teil des Hintergrunds. A4-Format der geladenen Blätter beibehalten, keine Druckrahmen ergänzen. Außerhalb des Blatts liegende Inhalte, abspielbares Audio und Dateianhänge werden nicht als solche übertragen. Persönliche Hefte werden nicht vollständig synchronisiert. Höchstens 40 Seiten pro Paket, 32 MiB je Anfrage, maximal 6,5 Millionen Zeichen pro Bild einschließlich Base64. Große PDFs aufteilen.
+Seiten aus der App werden als sichtbare Druckbilder übertragen. Ausgeblendete und private Objekte fehlen, ebenso abspielbares Audio und Dateianhänge. Private Hefte bleiben auf dem Gerät. Höchstens 40 Blätter pro Seite, 32 MiB je Anfrage, maximal 6,5 Millionen Zeichen pro Bild einschließlich Base64. Große PDFs aufteilen.
 
 ## Hostinger-VPS mit Docker Compose
 

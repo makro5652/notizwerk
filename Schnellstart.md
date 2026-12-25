@@ -11,7 +11,7 @@ In **Zeichnen → Pinsel** oder über **⇧B** bei aktiver Leinwand öffnest du 
 - **Spiegeln** erzeugt bei jedem Pinselzug zwei oder vier eigenständig bearbeitbare Striche. Die Achsen liegen bei A4 in der Blattmitte und auf der endlosen Leinwand in der sichtbaren Mitte. Beim direkten Annotieren von Medien ist die Spiegelung aus.
 - **⇧** während des Ziehens richtet auch Pinsel und Textmarker auf eine Gerade im 45°-Raster aus. Die mittlere Maustaste halten und ziehen, um die Ansicht zu verschieben. Das Mausrad zoomt um den Zeiger. Auf dem Trackpad mit zwei Fingern verschieben und zum Zoomen zwei Finger spreizen oder zusammenziehen. Das Papierformat bleibt unverändert.
 
-Die neuen Werkzeuge sind in der nativen Mac-App verfügbar. Der Kursserver zeigt die geteilten Seiten als Druckbilder. Das Server-Update 0.10 bleibt unverändert.
+Die neuen Werkzeuge sind in der nativen Mac-App verfügbar. Der Kursserver zeigt Kursseiten als Druckbilder.
 
 ## Zeichnen und Formeln am Mac
 
@@ -41,13 +41,28 @@ Die Eingabe unterstützt einen Teil der StarMath-Schreibweise. Geschweifte Klamm
 
 ## Kursnotizbuch
 
-1. **Kurse** öffnen und am aktualisierten Server anmelden. Für jeden zugewiesenen Kurs entsteht automatisch ein eigenes lokales Heft. Unter **Kurs mit Heft anlegen** kannst du neue Kurse erstellen. Im Browser unter **Klasse verwalten** die Personen zuweisen.
-2. **Kursheft öffnen** und eine Seite erstellen. Über **Material & Schülerhefte** den Zielabschnitt auswählen. **Fortlaufend teilen** veröffentlicht sichtbare Druckseiten für alle Kursmitglieder und aktualisiert sie bei Änderungen. Weitere lokale Seiten bleiben privat. Vor dem Löschen einer geteilten Seite die Freigabe im Kurs beenden.
-3. **Seite bereitstellen** erstellt eine feste Vorlage. **Zum Lesen teilen** gibt sie zum Nachlesen frei. **Verteilen** erzeugt unabhängige Arbeitskopien. Bereits verteilte Kopien bleiben auch nach Ende der Lesefreigabe erhalten.
-4. Links **Schülerhefte** aufklappen und einen Namen wählen. **Ansehen** zeigt den gespeicherten Stand ohne lokale Kopie. Lernende können eigene Seiten anlegen. Diese Seiten und Entwürfe sind für die zugehörigen Lehrkräfte sichtbar.
-5. Am Mac bleibt die Anmeldung auf die Sitzung beschränkt. Solange du angemeldet bist, prüft die App ungefähr alle zwölf Sekunden auf Änderungen. Bei lokal geladenen Arbeitskopien lässt sich die automatische Übertragung zusätzlich einschalten. Bei Versionskonflikten zuerst die lokale Arbeit sichern und den aktuellen Stand laden.
+Ab Version 0.15 brauchen App und Kursserver denselben Stand. Zuerst den [Server aktualisieren](README.md#bestehenden-kursserver-aktualisieren), dann die Apps. Ein älterer Server verändert nichts in der Bibliothek, die App zeigt nur einen Hinweis.
 
-Geteilte Seiten sind Lesefassungen. Die Originalobjekte und privaten Seiten bleiben auf dem Mac. Der Server sichert keine vollständige lokale Bibliothek.
+Jeder Kurs steht nach der Anmeldung unter **Kurse** als eigenes Heft in der Heftliste. Der Aufbau ist auf Mac, iPad und im Browser gleich.
+
+| Bereich | Lernende | Lehrkräfte |
+|---|---|---|
+| Inhaltsbibliothek | lesen | lesen und bearbeiten |
+| Vorbereitung | sehen nichts davon | lesen und bearbeiten |
+| Schülerhefte | nur das eigene Heft, dort schreiben | alle Hefte lesen und korrigieren |
+
+1. **Vorbereiten** · Seiten, Abschnitte und Ordner unter **Vorbereitung** anlegen. Sie werden automatisch übertragen, sichtbar sind sie nur für Lehrkräfte des Kurses.
+2. **Veröffentlichen** · In die **Inhaltsbibliothek** verschieben. Die App fragt vorher nach. Zurückverschieben nimmt die Freigabe zurück.
+3. **Verteilen** · Rechtsklick auf Seite, Abschnitt, Ordner oder Heft und **Verteilen …** wählen. Empfänger sind alle, Gruppen oder einzelne Personen. Vor dem Absenden erscheint die Namensliste. Jede Person erhält eine eigene Kopie. Wer schon eine hat, bekommt nur mit **Als neue Fassung** eine weitere. Beim Verteilen aus einem privaten Heft entsteht zuerst eine Vorlage in **Vorbereitung**.
+4. **Gruppen** und die **Standardabschnitte** der Schülerhefte unter **Kurs verwalten** festlegen. Lernende sehen die Gruppen nicht.
+5. **Korrigieren** · Eine Seite im Schülerheft öffnen und darauf schreiben. Die Korrektur liegt auf einer eigenen Ebene, die Arbeit darunter bleibt unverändert. Hat die Person danach weitergeschrieben, erscheint ein Hinweis auf den älteren Stand. Abgegebene Seiten mit **Rückmeldung …** zurückgeben oder abschließen.
+6. **Links** · Verweise auf Seiten, Abschnitte und Ordner funktionieren auch in Kursseiten und im Browser. Beim Verteilen nennt die App Links, deren Ziel Lernende nicht öffnen können.
+
+Solange du angemeldet bist, gleicht die App ungefähr alle zwölf Sekunden ab. Geladene Seiten bleiben ohne Verbindung lesbar. Wurde eine Seite an zwei Orten geändert, gilt der Stand des Servers. Der eigene bleibt als private Kopie **… · eigener Stand** erhalten.
+
+Bearbeitbare Objekte liegen nur auf dem Gerät, auf dem eine Seite entstanden ist. Andere Geräte zeigen sie als Bild. Mit **Kopie anlegen** entsteht dort eine eigene Fassung zum Weiterschreiben.
+
+Bisherige Kurshefte aus 0.14 werden beim ersten Abgleich übernommen. Geteilte Seiten stehen danach in der Inhaltsbibliothek. Nicht geteilte Seiten bleiben in einem Heft mit dem Zusatz **(privat)** auf dem Gerät.
 
 ## Design wechseln
 
@@ -73,7 +88,7 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 
 **Speicherort** · Mit ⌘, die Einstellungen öffnen. „Speicherordner wählen“ legt im gewählten Ziel einen neuen Unterordner **Notizwerk-Bibliothek** an. Notizwerk kopiert Hefte, Medien und gespeicherte Stände im Hintergrund und prüft die Kopien. Bis zum Abschluss bleibt der vorige Speicherort aktiv. Warten, bis „Kopie geprüft“ erscheint. Bestehende Bibliotheken werden nicht überschrieben. Die alte Kopie bleibt stehen. Beim Einsatz eines externen Laufwerks dieses vor dem Start verbinden. Die bisherigen Daten unter Application Support/Tafelwerk werden bei der Umbenennung weiterverwendet.
 
-**Kursnotizbücher** · Die [Serveranleitung](Notizwerk-Server/README.md) beschreibt den lokalen Test und Docker. Nach dem Start des Servers zuerst im Browser Konten und Kurs einrichten. Am Mac oben **Kurse** wählen und die gleiche Adresse eintragen. Ein Rechtsklick auf eine Seite ordnet sie einem lokalen Abschnitt zu. Gleich benannte Abschnitte desselben Hefts lassen sich zusammen als Paket bereitstellen. Vor dem Verteilen die Druckansicht prüfen. Lernende holen eine lokale Kopie und senden sie später über **Kurse** zurück. Beim Herunterladen entsteht immer eine zusätzliche Kopie. Die Anzeige in der Seitenleiste hilft beim Wiederfinden.
+**Kursnotizbücher** · Die [Serveranleitung](Notizwerk-Server/README.md) beschreibt den lokalen Test und Docker. Nach dem Start des Servers zuerst im Browser Konten und Kurs einrichten. In der App oben **Kurse** wählen und die gleiche Adresse eintragen. Der Ablauf steht unter [Kursnotizbuch](#kursnotizbuch).
 
 **Unterricht** · Seitenvorschau und Favoriten erleichtern den Wechsel. Notizwerk merkt sich beim Speichern auch Tabs, Ausschnitt und Zoom. Mehrfachauswahl mit ⌘G gruppieren, mit ⇧⌘G lösen. Das Menü Chemie fügt unter anderem Benzolringe und Gleichgewichtspfeile ein. Unter Export zeigt die PDF-Vorschau die Druckblätter der aktuellen Seite. Im Präsentationsbetrieb blendet „Abdunkeln“ den Inhalt im separaten Klassenfenster aus. Der Fokusmodus behält eine kompakte Werkzeugleiste.
 
@@ -145,7 +160,7 @@ Für die Werkzeugtasten zuerst auf die Zeichenfläche klicken. Bei schmalem Fens
 
 Notizwerk speichert standardmäßig unter ~/Library/Application Support/Tafelwerk. Beim ersten Öffnen einer bestehenden Bibliothek mit dieser Version wird der bisherige Datenstand einmal als Stand-vor-0.6.json im selben Ordner kopiert. Die Bibliothek liegt in Bibliothek.json, die Originaldateien im Unterordner Medien. ⌘S speichert sofort. Warte vor dem Beenden auf „Gesichert“. Über Export → Bibliothek sichern einen separaten Ordner wählen. „Sicherung als Kopie laden“ fügt die aktiven Seiten und Lernkarten hinzu. Historische Versionen, Vorlagen und Papierkorb des Backups werden bei diesem Import nicht zusammengeführt. Bewahre die komplette Sicherung auf. Medien können auch nach Entfernen einer Seite im lokalen Ordner verbleiben.
 
-Die vorliegende Version ist für einen begleiteten Pilotversuch gedacht. Für wichtige Stunden Originalunterlagen und ein zusätzliches PDF bereithalten. Keine produktive Synchronisation, keine automatische Freigabe, keine verschlüsselte Bibliothek und kein garantierter Schutz vor Bildschirmspiegelung. Die App ist lokal signiert und nicht für die öffentliche Verteilung notarisiert.
+Die vorliegende Version ist für einen begleiteten Pilotversuch gedacht. Für wichtige Stunden Originalunterlagen und ein zusätzliches PDF bereithalten. Außerhalb der Kurse keine Synchronisation, keine verschlüsselte Bibliothek und kein garantierter Schutz vor Bildschirmspiegelung. Die App ist lokal signiert und nicht für die öffentliche Verteilung notarisiert.
 
 ### Was geprüft ist
 

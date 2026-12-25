@@ -94,6 +94,13 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
         account: account, course: c, section: "x", remote: link.text("id"), rev: 1, signature: "alt")
     ]
     mac.adopt()
+    let untouched = mac.lib
+    let early = School()
+    early.server = setup.server
+    early.user = setup.user
+    early.courses = [["id": c, "title": "Chemie"]]
+    early.mirror(mac, ["course": ["id": c], "sections": [JSON](), "live": [JSON]()])
+    check(mac.lib == untouched, "Alter Server ändert nichts")
     let teacher = try await connect(mac, "admin", first)
     let board1 = find(mac, "Tafelbild")!
     check(board1.id.uuidString.lowercased() == link.text("id") && board1.course?.original == true, "Kennung")
@@ -267,6 +274,11 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     check(library.lib.pages.count == mac.lib.pages.count, "Neustart")
     library.open(work.id)
     check(library.page.items.count == mac.lib.pages.first { $0.id == work.id }!.items.count, "Schülerseite offline lesbar")
+    // A backup with course pages can be read again and becomes private.
+    let other = board()
+    try other.merge(dirs[0])
+    check(other.lib.pages.allSatisfy { $0.course == nil } && other.lib.nodes!.allSatisfy { $0.course == nil }, "Sicherung ist privat")
+    check(other.lib.pages.count == library.lib.pages.count + 1, "Sicherung vollständig")
     print("Kursnotizbuch, Rechte, Korrektur, Konflikte und Verteilen OK")
 
     let suite = UUID().uuidString

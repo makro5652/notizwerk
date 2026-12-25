@@ -286,6 +286,7 @@ export async function app({
     }
     if (op === "courses")
       return {
+        api: 2,
         courses: all(
           "select id,title,owner from courses where ?=1 or owner=? or id in (select course from members where user=?) order by title",
           Number(admin),

@@ -80,7 +80,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
     if status == 401 { reset() }
     if status == 404 && op != "login" {
-      throw SchoolError("Der Kursserver ist zu alt für diese App. Bitte den Server aktualisieren.")
+      throw SchoolError(Self.oldServer)
     }
     if let e = obj["error"] as? String { throw SchoolError(e, status: status) }
     return obj

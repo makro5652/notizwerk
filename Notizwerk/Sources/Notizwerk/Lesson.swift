@@ -101,7 +101,7 @@ extension Board {
       for j in other.pages[i].items.indices {
         other.pages[i].items[j].id = UUID()
         let name = other.pages[i].items[j].asset
-        if name.isEmpty { continue }
+        if name.isEmpty || name == Board.linkMark { continue }
         guard !name.contains("/"), !name.hasPrefix("."),
           UUID(uuidString: (name as NSString).deletingPathExtension) != nil
         else { throw CocoaError(.fileReadCorruptFile) }

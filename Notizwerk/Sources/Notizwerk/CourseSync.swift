@@ -12,6 +12,8 @@ extension School {
     guard !user.isEmpty, let t = board.courseTag(board.page.node), t.account == account else { return nil }
     return t.course
   }
+  static let oldServer =
+    "Der Kursserver ist zu alt für diese App. Bitte zuerst den Server auf 0.15 aktualisieren."
   static func stable(_ name: String) -> UUID {
     let b = Array(SHA256.hash(data: Data(name.utf8)))
     return b.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
@@ -109,7 +111,7 @@ extension School {
   }
   func mirror(_ board: Board, _ d: JSON) {
     let id = (d["course"] as? JSON)?.text("id") ?? ""
-    guard !id.isEmpty, !board.damaged, !board.copying, !board.editingInline, board.canvas?.draft == nil,
+    guard !id.isEmpty, d["nodes"] != nil, !board.damaged, !board.copying, !board.editingInline, board.canvas?.draft == nil,
       board.canvas?.moving.isEmpty != false, let name = book(board, id), let top = board.bookNode(name)
     else { return }
     var l = board.lib
@@ -388,8 +390,7 @@ extension School {
     else { throw SchoolError("Bild konnte nicht gelesen werden.") }
     // The same picture is stored once, however often it is loaded.
     let name =
-      "kurs-" + SHA256.hash(data: bytes).prefix(16).map { String(format: "%02x", $0) }.joined()
-      + (src.hasPrefix("data:image/png") ? ".png" : ".jpg")
+      Self.stable(src).uuidString + (src.hasPrefix("data:image/png") ? ".png" : ".jpg")
     let file = board.assets.appendingPathComponent(name)
     if !FileManager.default.fileExists(atPath: file.path) { try bytes.write(to: file, options: .atomic) }
     let z = min(b.width / img.size.width, b.height / img.size.height)
@@ -592,7 +593,10 @@ extension School {
     if let problem { throw problem }
   }
   func refresh(all: Bool = false) async throws {
-    courses = try await call("courses").rows("courses")
+    let answer = try await call("courses")
+    // Servers before 0.15 describe courses differently. Leave the library alone.
+    guard answer["api"] as? Int == 2 else { throw SchoolError(Self.oldServer) }
+    courses = answer.rows("courses")
     if !courses.contains(where: { $0.text("id") == cid }) { cid = courses.first?.text("id") ?? "" }
     if let board { ensureBooks(board) }
     rounds += 1

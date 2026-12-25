@@ -17,6 +17,62 @@ import SwiftUI
     }
     app.run()
   }
+  // A course notebook as the server describes it, for both views and their dialogs.
+  @MainActor static func courseViews(
+    _ m: Board, _ window: NSWindow, _ out: URL, _ capture: (String) async throws -> Void
+  ) async throws {
+    let s = School()
+    s.server = "https://kurse.example"
+    s.user = ["id": "l", "name": "Frau Beispiel", "role": "teacher"]
+    s.courses = [["id": "k", "title": "Chemie 9b"]]
+    s.cid = "k"
+    let ids = (0..<8).map { _ in UUID().uuidString.lowercased() }
+    func row(_ i: Int, _ kind: String, _ title: String, _ area: String, _ parent: Int?, _ more: JSON = [:]) -> JSON {
+      (["id": ids[i], "kind": kind, "title": title, "area": area, "parent": parent.map { ids[$0] } ?? "", "rev": 1, "version": 1] as JSON)
+        .merging(more) { $1 }
+    }
+    let state: (String) -> JSON = { ["owner": "a", "state": $0, "source": ids[1], "fixed": true] }
+    let detail: JSON = [
+      "course": ["id": "k", "title": "Chemie 9b"], "standards": ["Mitschrift", "Hausaufgaben"],
+      "members": [["id": "a", "name": "Anna Muster", "role": "student"], ["id": "b", "name": "Ben Muster", "role": "student"]],
+      "groups": [["id": "g", "title": "Gruppe A", "members": ["a"]]],
+      "nodes": [
+        row(0, "section", "Alkane", "library", nil), row(1, "page", "Ethan", "library", 0, ["mine": true]),
+        row(2, "folder", "Nächste Woche", "prep", nil), row(3, "page", "Alkene", "prep", 2),
+        row(4, "section", "Hausaufgaben", "student", nil, ["owner": "a", "fixed": true]),
+        row(5, "page", "Ethan", "student", 4, state("submitted")),
+      ],
+    ]
+    s.details = ["k": detail]
+    s.ensureBooks(m)
+    s.mirror(m, detail)
+    let page = UUID(uuidString: ids[5])!
+    let i = m.lib.pages.firstIndex { $0.id == page }!
+    m.lib.pages[i].course!.loaded = 1
+    m.lib.pages[i].course!.answers = ["C2H6"]
+    m.lib.pages[i].course!.bodies = ["Zeichne die Strukturformel von Ethan."]
+    m.collapsed = []
+    m.open(page)
+    m.showSide = true
+    m.tool = .pen
+    window.setContentSize(NSSize(width: 1280, height: 860))
+    try await capture("Kursnotizbuch")
+    window.setContentSize(NSSize(width: 960, height: 620))
+    try await capture("Kursnotizbuch-schmal")
+    func picture<V: View>(_ name: String, _ size: CGSize, _ v: V) async throws {
+      let host = NSHostingView(rootView: v.tint(teal).environment(\.colorScheme, .light))
+      host.frame = CGRect(origin: .zero, size: size)
+      let w = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+      w.isReleasedWhenClosed = false
+      w.contentView = host
+      try await Task.sleep(nanoseconds: 400_000_000)
+      let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+      host.cacheDisplay(in: host.bounds, to: rep)
+      try rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent(name + ".png"))
+    }
+    try await picture("Kursverwaltung", CGSize(width: 1000, height: 760), SchoolView(m: m, school: s, show: .constant(true)).background(.white))
+    try await picture("Verteilen", CGSize(width: 520, height: 560), DistributeView(m: m, school: s, source: UUID(uuidString: ids[1])!) {}.background(.white))
+  }
   @MainActor static func run() async throws {
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -104,6 +160,8 @@ import SwiftUI
     try await capture("Baum-schmal")
     m.pick = .move(lab)
     try await capture("Verschieben-schmal")
+    m.pick = nil
+    try await courseViews(m, window, out, capture)
     m.pick = nil
     precondition(m.deleteNode(book))
     let archive = NSHostingView(rootView: ArchiveView(m: m, show: .constant(true)))

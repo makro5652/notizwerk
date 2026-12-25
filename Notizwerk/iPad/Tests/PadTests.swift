@@ -247,7 +247,7 @@ import XCTest
     let doc = try m.document([m.page])
     XCTAssertEqual(doc.pageCount, 1)
     XCTAssertTrue(doc.page(at: 0)?.string?.contains("Säure und Base") == true)
-    XCTAssertEqual(try m.snapshots([m.page]).count, 1)
+    XCTAssertEqual(try m.coursePictures(m.page, paper: true).count, 1)
     let thumb = try XCTUnwrap(Paint(m.assets).miniature(m.page))
     XCTAssertEqual(thumb.cgImage?.width, 230)
     m.save()

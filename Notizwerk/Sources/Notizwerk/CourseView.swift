@@ -252,6 +252,7 @@ struct DistributeView: View {
         }.frame(height: 230)
         if isPage {
           HStack {
+            Text("Zielabschnitt")
             TextField("Zielabschnitt", text: $section).textFieldStyle(.roundedBorder)
             Menu("Auswählen") { ForEach(standards, id: \.self) { s in Button(s) { section = s } } }.fixedSize()
           }

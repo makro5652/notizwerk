@@ -37,7 +37,7 @@
 ## Tasks
 
 - [x] 1. Server: `notebook.mjs` (Tabellen, Umstellung, Rechte, Baum, Gruppen, Verteilen, Korrektur). Test: `test.mjs`, `migration.test.mjs`.
-- [ ] 2. Browser: Baum, Seiten, Gruppen, Verteilen, Korrektur, Adressen `/#Kennung`.
-- [ ] 3. App: Kursbaum in der Seitenleiste, automatische Übertragung, Schülerseiten, Umstellung der Kurshefte. Test: `Course.swift`.
-- [ ] 4. App: Verteilen, Gruppen, Korrekturebene, Kurslinks. Test: `Course.swift`, `Interface.swift`, PadTests.
+- [x] 2. Browser: Baum, Seiten, Gruppen, Verteilen, Korrektur, Adressen `/#Kennung`.
+- [x] 3. App: Kursbaum in der Seitenleiste, automatische Übertragung, Schülerseiten, Umstellung der Kurshefte. Test: `Course.swift`.
+- [x] 4. App: Verteilen, Gruppen, Korrekturebene, Kurslinks. Test: `Course.swift`, `Interface.swift`, PadTests.
 - [ ] 5. Release: Serverversion, `update.sh`, Anleitungen.
