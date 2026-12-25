@@ -24,7 +24,6 @@ final class PadUITests: XCTestCase {
       Int((canvas.value as? String ?? "").components(separatedBy: " ")[0]) ?? -1
     }
     XCTAssertEqual(count(), 0)
-    app.buttons["Zeichnen"].firstMatch.tap()
     app.buttons["Stift"].firstMatch.tap()
     at(0.4, 0.4).press(forDuration: 0.05, thenDragTo: at(0.6, 0.5))
     XCTAssertEqual(count(), 1)
@@ -59,5 +58,175 @@ final class PadUITests: XCTestCase {
     app.buttons["Seiten ein- oder ausklappen"].tap()
     sleep(1)
     shot("7 Hochformat mit Seiten")
+  }
+  // Kompakt: the sheet gets the screen and keeps its size whatever opens on top of it.
+  func testKompaktAreaPopoversAndEdges() {
+    continueAfterFailure = false
+    XCUIDevice.shared.orientation = .landscapeLeft
+    var app = XCUIApplication()
+    func launch(_ extra: [String] = []) {
+      app.terminate()
+      app = XCUIApplication()
+      app.launchArguments = ["-Test", "-NWKompaktStart", "NO"] + extra
+      app.launch()
+      XCTAssertTrue(app.otherElements["Zeichenfläche"].firstMatch.waitForExistence(timeout: 20))
+      sleep(1)
+    }
+    func button(_ name: String) -> XCUIElement {
+      // The color well repeats its title in the label.
+      name == "Stiftfarbe"
+        ? app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        : app.buttons[name].firstMatch
+    }
+    var canvas: XCUIElement { app.otherElements["Zeichenfläche"].firstMatch }
+    func at(_ x: Double, _ y: Double) -> XCUICoordinate {
+      canvas.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+    }
+    func close() {
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)).tap()
+      sleep(1)
+    }
+    launch()
+    button("Ansicht").tap()
+    button("Werkzeuge links").tap()
+    close()
+    let screen = app.windows.firstMatch.frame
+    let full = canvas.frame
+    let share = full.width * full.height / (screen.width * screen.height)
+    let text = String(
+      format: "Zeichenfläche %.0f × %.0f von %.0f × %.0f = %.1f %%", full.width, full.height,
+      screen.width, screen.height, share * 100)
+    print("FLÄCHE " + text)
+    let note = XCTAttachment(string: text)
+    note.name = "Fläche"
+    note.lifetime = .keepAlways
+    add(note)
+    XCTAssertGreaterThanOrEqual(share, 0.88, text)
+    func same(_ state: String) { XCTAssertEqual(canvas.frame, full, state) }
+    shot("10 Kompakt")
+
+    at(0.3, 0.3).press(forDuration: 0.05, thenDragTo: at(0.5, 0.4))
+    for (tool, picture) in [("Stift", "11 Stift"), ("Radierer", "12 Radierer"), ("Text", "13 Text")] {
+      if !button(tool).isSelected { button(tool).tap() }
+      button(tool).tap()
+      sleep(1)
+      same(tool)
+      shot(picture)
+      close()
+      if tool == "Text" { button("Stift").tap() }
+    }
+    for (name, picture) in [
+      ("Formen", "14 Formen"), ("Einfügen", "15 Einfügen"), ("Mehr", "16 Mehr"),
+      ("Ansicht", "17 Ansicht"), ("Übersicht", "18 Übersicht"),
+      ("Angeheftete Seiten", "19 Tabs"), ("Stiftfarbe", "20 Farbe"),
+    ] {
+      button(name).tap()
+      sleep(name == "Stiftfarbe" ? 4 : 1)
+      same(name)
+      XCTAssertEqual(app.keyboards.count, 0, name + " ohne Tastatur")
+      shot(picture)
+      if name == "Stiftfarbe" {
+        // The system color panel has its own close button.
+        if button("close").exists { button("close").tap() } else { close() }
+        sleep(1)
+      } else {
+        close()
+      }
+    }
+    button("Mehr").tap()
+    button("Kurzhilfe").tap()
+    sleep(1)
+    shot("21 Kurzhilfe")
+    close()
+    button("Ansicht").tap()
+    button("Unterrichtstimer").tap()
+    sleep(2)
+    shot("22 Timer")
+    button("Start").tap()
+    sleep(2)
+    same("Timer läuft")
+    shot("23 Timer läuft")
+
+    button("Auswahl").tap()
+    at(0.4, 0.35).tap()
+    sleep(1)
+    same("Auswahlleiste")
+    shot("24 Auswahl")
+
+    button("Text").tap()
+    at(0.3, 0.6).tap()
+    app.typeText("Unten auf dem Blatt")
+    sleep(1)
+    same("Tastatur und Textleiste")
+    shot("25 Textleiste und Tastatur")
+    button("Fertig").tap()
+    button("Einfügen").tap()
+    button("Tabelle").tap()
+    sleep(1)
+    same("Tabelle")
+    shot("26 Tabelle")
+    button("Fertig").tap()
+
+    button("Seiten ein- oder ausklappen").tap()
+    sleep(1)
+    same("Seitenspalte schwebt")
+    shot("27 Seitenspalte")
+    button("Seiten ein- oder ausklappen").tap()
+    button("Alle Hefte").tap()
+    sleep(1)
+    same("Alle Hefte")
+    shot("28 Alle Hefte")
+    button("Alle Hefte").tap()
+    button("Suche").tap()
+    sleep(1)
+    shot("29 Suche")
+    button("Esc").tap()
+    button("Mehr").tap()
+    close()
+    sleep(1)
+
+    for (edge, picture) in [("rechts", "30 rechts"), ("oben", "31 oben"), ("unten", "32 unten")] {
+      button("Ansicht").tap()
+      button("Werkzeuge " + edge).tap()
+      close()
+      shot(picture)
+    }
+    button("Ansicht").tap()
+    button("Werkzeuge links").tap()
+    close()
+    button("Ansicht").tap()
+    button("Klassenansicht").tap()
+    sleep(1)
+    XCTAssertFalse(button("Alle Hefte").exists)
+    shot("33 Klassenansicht")
+    button("Ansicht beenden").tap()
+    button("Ansicht").tap()
+    button("Fokus").tap()
+    sleep(1)
+    shot("34 Fokus")
+    button("Fokus beenden").tap()
+
+    launch(["-AquaTheme", "Dunkel"])
+    shot("40 Dunkel")
+    for (name, picture) in [
+      ("Ansicht", "41 Dunkel Ansicht"), ("Übersicht", "42 Dunkel Übersicht"),
+      ("Einfügen", "43 Dunkel Einfügen"),
+    ] {
+      button(name).tap()
+      sleep(1)
+      shot(picture)
+      close()
+    }
+    button("Stift").tap()
+    sleep(1)
+    shot("44 Dunkel Stift")
+    close()
+    XCUIDevice.shared.orientation = .portrait
+    sleep(2)
+    shot("45 Dunkel hoch")
+    button("Seiten ein- oder ausklappen").tap()
+    sleep(1)
+    shot("46 Dunkel hoch mit Seiten")
+    XCUIDevice.shared.orientation = .landscapeLeft
   }
 }

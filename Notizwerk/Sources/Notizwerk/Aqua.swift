@@ -42,7 +42,9 @@ struct AquaChrome: View {
 
   @Environment(\.colorScheme) var scheme
   var body: some View {
-    if design == "Revu" {
+    if design == "Kompakt" {
+      compactBar
+    } else if design == "Revu" {
       Color(nsColor: NSColor(hex: "2D2D30"))
     } else if design == "Aqua Modern" {
       Color(nsColor: NSColor(hex: scheme == .dark ? "182F39" : "F8FCFC"))
@@ -66,7 +68,7 @@ struct Gel: View {
       Color(nsColor: NSColor(hex: "155982")).overlay(alignment: .bottom) {
         Color.cyan.frame(height: 2)
       }
-    } else if design == "Aqua Modern" {
+    } else if design == "Aqua Modern" || design == "Kompakt" {
       RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: NSColor(hex: "007984")))
     } else {
       let shape = RoundedRectangle(cornerRadius: radius)

@@ -143,7 +143,21 @@ struct Desk: View {
   @State var query = ""
   @State var settings = false
   @State var help = false
-  var body: some View {
+  // State of the "Kompakt" layout.
+  @State var pop: CompactPop?
+  @State var compactAnchor = Tool.pen
+  @State var timerAsked = false
+  @State var topInset = CGFloat.zero
+  @AppStorage("NWToolEdge") var toolEdge = "links"
+  @AppStorage("NWSidePinned") var sidePinned = false
+  @AppStorage("AquaTheme") var appearance = "Aqua"
+  #if !os(macOS)
+    @AppStorage(PadInput.key) var fingerDraws = true
+  #endif
+  @ViewBuilder var layout: some View {
+    if design == "Kompakt" { compactLayout } else { classicLayout }
+  }
+  var classicLayout: some View {
     VStack(spacing: 0) {
       if !m.focusMode {
         top.environment(\.narrow, narrow)
@@ -198,8 +212,15 @@ struct Desk: View {
           revuTools
         }
       }
-    }.background(Color(nsColor: .windowBackgroundColor))
-      .onChange(of: design) { _, _ in m.canvas?.needsDisplay = true }
+    }
+  }
+  var body: some View {
+    layout.background(Color(nsColor: .windowBackgroundColor))
+      .onChange(of: design) { _, _ in
+        m.finishInline()
+        pop = nil
+        m.canvas?.needsDisplay = true
+      }
       .modifier(WindowMode(board: m, fullScreen: $fullScreen))
       .onGeometryChange(for: Bool.self) {
         $0.size.width < 950
@@ -411,32 +432,12 @@ struct Desk: View {
         AquaLabel(name: "Einfügen", art: "plus")
       }.fixedSize()
       Button {
-        m.finishInline()
-        m.selection = []
-        m.incoming = []
-        m.editor = nil
-        m.privacy.toggle()
-        m.stop()
+        togglePrivacy()
       } label: {
         AquaLabel(name: m.privacy ? "Ansicht beenden" : "Klassenansicht", art: "view")
       }.fixedSize()
       Menu {
-        Button("PDF-Vorschau") {
-          m.finishInline()
-          do { preview = try m.document([m.page]) } catch { m.error = error.localizedDescription }
-        }
-        Button("Seite als PDF … (\(m.printRects(m.page).count) Blatt)") { m.export([m.page]) }
-        Button("Abgeflachtes PDF …") { m.export([m.page], flat: true) }
-        Button("Seite ohne Raster …") { m.export([m.page], grid: false) }
-        Button("Heft als abgeflachtes PDF …") {
-          m.export(
-            m.treePages(m.page.book).map { m.lib.pages[$0] }, flat: true,
-            name: m.bookTitle(m.page.book))
-        }
-        Button("Ganzes Heft als PDF …") {
-          m.export(
-            m.treePages(m.page.book).map { m.lib.pages[$0] }, name: m.bookTitle(m.page.book))
-        }
+        exportItems
         Divider()
         Button("Alle Notizbücher sichern …") { m.backup() }
         Button("Sicherung laden …") { m.importBackup() }
@@ -445,6 +446,32 @@ struct Desk: View {
       }.fixedSize().controlSize(.large)
     }.padding(.horizontal, 16).frame(height: design == "Revu" ? 45 : 60)
       .background { if design == "Revu" { Color.black } else { AquaChrome() } }
+  }
+  func togglePrivacy() {
+    m.finishInline()
+    m.selection = []
+    m.incoming = []
+    m.editor = nil
+    m.privacy.toggle()
+    m.stop()
+  }
+  @ViewBuilder var exportItems: some View {
+    Button("PDF-Vorschau") {
+      m.finishInline()
+      do { preview = try m.document([m.page]) } catch { m.error = error.localizedDescription }
+    }
+    Button("Seite als PDF … (\(m.printRects(m.page).count) Blatt)") { m.export([m.page]) }
+    Button("Abgeflachtes PDF …") { m.export([m.page], flat: true) }
+    Button("Seite ohne Raster …") { m.export([m.page], grid: false) }
+    Button("Heft als abgeflachtes PDF …") {
+      m.export(
+        m.treePages(m.page.book).map { m.lib.pages[$0] }, flat: true,
+        name: m.bookTitle(m.page.book))
+    }
+    Button("Ganzes Heft als PDF …") {
+      m.export(
+        m.treePages(m.page.book).map { m.lib.pages[$0] }, name: m.bookTitle(m.page.book))
+    }
   }
   // The on-screen keyboard leaves little room for the sheet.
   var showBottom: Bool {

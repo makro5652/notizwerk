@@ -198,6 +198,8 @@ extension Canvas {
   override func touchesMoved(_ t: Set<UITouch>, with e: UIEvent?) { input.moved(t, e) }
   override func touchesEnded(_ t: Set<UITouch>, with e: UIEvent?) { input.ended(t, e) }
   override func touchesCancelled(_ t: Set<UITouch>, with e: UIEvent?) { input.cancelled(t) }
+  // The canvas takes no text. Without this a menu opened over it can bring up the keyboard.
+  override var inputView: UIView? { UIView() }
   override func copy(_ sender: Any?) { copySelection() }
   override func cut(_ sender: Any?) {
     copySelection()

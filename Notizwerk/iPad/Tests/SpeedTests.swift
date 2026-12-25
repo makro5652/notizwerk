@@ -100,6 +100,7 @@ import XCTest
     let erase = frame("Radieren", 10) { i in
       canvas.erase(canvas.world(CGPoint(x: 100 + i * 40, y: 200)))
     }
+    canvas.cancelInput()  // Ends the gesture, so the erase further down is an undo step of its own.
     m.chooseTool(.text)
     m.write(at: CGPoint(x: 200, y: 300))
     try await Task.sleep(for: .seconds(1))

@@ -148,6 +148,40 @@ import SwiftUI
     m.tool = .pen
     try await capture("Zeichnen")
 
+    // The layout "Kompakt", light and dark, wide and at the smallest window.
+    let pages = m.lib.pages, side = m.showSide
+    for (name, dark) in [("Kompakt-hell", false), ("Kompakt-dunkel", true)] {
+      UserDefaults.standard.set("Kompakt", forKey: "NWDesign")
+      UserDefaults.standard.set(true, forKey: "NWKompaktStart")
+      window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      view.rootView = Desk(m: m).tint(teal).environment(\.colorScheme, dark ? .dark : .light)
+      m.showSide = false
+      try await capture(name)
+      window.setContentSize(NSSize(width: 960, height: 620))
+      try await capture(name + "-schmal")
+      m.showSide = true
+      m.tool = .select
+      m.selection = [m.page.items[1].id]
+      try await capture(name + "-Seiten-Auswahl-schmal")
+      for edge in ["oben", "unten", "rechts"] {
+        UserDefaults.standard.set(edge, forKey: "NWToolEdge")
+        try await capture(name + "-" + edge + "-schmal")
+      }
+      UserDefaults.standard.set("links", forKey: "NWToolEdge")
+      m.selection = []
+      m.showSide = false
+      m.privacy = true
+      try await capture(name + "-Klassenansicht-schmal")
+      m.privacy = false
+      m.tool = .pen
+      window.setContentSize(NSSize(width: 1280, height: 860))
+    }
+    UserDefaults.standard.set("Aqua Modern", forKey: "NWDesign")
+    window.appearance = nil
+    view.rootView = Desk(m: m).tint(teal).environment(\.colorScheme, .light)
+    m.showSide = side
+    precondition(m.lib.pages == pages)
+
     let start = m.page.id
     let book = m.newNode(.book, "Chemie 9b", in: m.newNode(.folder, "Schuljahr 26/27", in: nil))!
     let folder = m.newNode(.folder, "Säuren und Basen", in: book)!
