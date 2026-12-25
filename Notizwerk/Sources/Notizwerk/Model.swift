@@ -18,6 +18,9 @@ enum Grid: String, Codable, CaseIterable {
   case lines = "Linien"
 }
 enum Tool: String, Codable, CaseIterable {
+  case pipette = "Pipette"
+  case bucket = "Fläche füllen"
+  case warp = "Verformen"
   case select = "Auswahl"
   case hand = "Hand"
   case pen = "Stift"
@@ -54,6 +57,9 @@ enum Tool: String, Codable, CaseIterable {
   case file = "Datei"
   var icon: String {
     switch self {
+    case .pipette: return "eyedropper"
+    case .bucket: return "drop.fill"
+    case .warp: return "hand.draw"
     case .lasso: return "lasso"
     case .space: return "arrow.up.and.down"
     case .felt: return "paintbrush.pointed"
@@ -84,6 +90,8 @@ enum Tool: String, Codable, CaseIterable {
 }
 struct Ink: Codable, Equatable {
   var color = "194B98", end = "00A991", gradient = false, width = 2.5, smooth = 25.0, enabled = true
+  var tip: BrushTip?
+  var opacity: Double?, spacing: Double?, texture: Double?, taper: Double?
   var nib: String?, presetTool: Tool?, pressure: Bool?
 }
 extension NSColor {
@@ -103,6 +111,7 @@ extension NSColor {
 struct Item: Identifiable, Codable, Equatable {
   var id = UUID(), kind: Tool = .pen, box: CGRect = .zero, ink = Ink(), points = [CGPoint](),
     value = "", asset = "", index = 1, locked = false, hidden = false
+  var fill: String?
   var formula: Bool?
   var textWidth: Double?, marks: [Int: [Item]]?, pdfCount: Int?, rich: Data?, cells: CellGrid?
   var group: UUID?
@@ -122,7 +131,7 @@ struct Item: Identifiable, Codable, Equatable {
       minY = min(q.y, minY)
       maxY = max(q.y, maxY)
     }
-    let pad = ink.width / 2
+    let pad = ink.width * (ink.tip == nil ? 0.5 : 0.85)
     box = CGRect(
       x: minX - pad, y: minY - pad, width: maxX - minX + 2 * pad, height: maxY - minY + 2 * pad)
     points = points.map { CGPoint(x: $0.x - box.minX, y: $0.y - box.minY) }
@@ -143,6 +152,7 @@ struct Item: Identifiable, Codable, Equatable {
     let p = point.applying(transform.inverted())
     let tolerance = radius / max(0.01, min(abs(sx ?? 1), abs(sy ?? 1)))
     guard box.insetBy(dx: -tolerance, dy: -tolerance).contains(p) else { return false }
+    if fill != nil, closedPath?.contains(p) == true { return true }
     if kind == .rect || kind == .frame {
       return !box.insetBy(dx: tolerance + ink.width, dy: tolerance + ink.width).contains(p)
     }
@@ -202,6 +212,25 @@ final class Board: ObservableObject {
   @Published var recentBooks = [String]()
   var lastPages = [String: UUID]()
   @Published var current = 0
+  @Published var symmetry = "Aus"
+  var lastBrush: Ink?
+  var writingPen: Ink?
+  @Published var studio = false {
+    didSet {
+      if !studio && oldValue {
+        if ink.tip != nil { lastBrush = ink }
+        if let previous = writingPen {
+          ink = previous
+          pressure = previous.pressure ?? true
+        }
+        if [.pen, .warp, .bucket, .pipette].contains(tool) {
+          tool = writingPen?.presetTool ?? .pen
+        }
+        writingPen = nil
+      }
+    }
+  }
+  @Published var warpSize = 44.0
   @Published var tool = Tool.pen
   @Published var ink = PenPreset.defaults[0].ink
   @Published var selection = Set<UUID>()

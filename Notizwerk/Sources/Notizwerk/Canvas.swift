@@ -15,6 +15,14 @@ struct Surface: NSViewRepresentable {
   }
 }
 final class Canvas: NSView {
+  var middleDrag: CGPoint?
+  var warpStart: CGPoint?
+  var needsWarpCheckpoint = true
+  var symmetryCenter: CGPoint {
+    m.page.paper == .free
+      ? world(bounds.center) : CGRect(origin: .zero, size: m.page.paper.size).center
+  }
+  var mirrorMode: String { m.studio && m.annotated == nil ? m.symmetry : "Aus" }
   let m: Board
   var paint: Paint
   var hull: SelectionBox?, grip = Grip.move, shift = false
@@ -132,13 +140,34 @@ final class Canvas: NSView {
       c.closePath()
       c.strokePath()
     }
+    if !forClass && mirrorMode != "Aus" {
+      let axis = symmetryCenter
+      c.saveGState()
+      c.setStrokeColor(NSColor.systemTeal.withAlphaComponent(0.75).cgColor)
+      c.setLineWidth(1 / z)
+      c.setLineDash(phase: 0, lengths: [6 / z, 4 / z])
+      if mirrorMode != "Oben/unten" {
+        c.move(to: .init(x: axis.x, y: view.minY))
+        c.addLine(to: .init(x: axis.x, y: view.maxY))
+      }
+      if mirrorMode != "Links/rechts" {
+        c.move(to: .init(x: view.minX, y: axis.y))
+        c.addLine(to: .init(x: view.maxX, y: axis.y))
+      }
+      c.strokePath()
+      c.restoreGState()
+    }
     if var t = draft, !forClass || !((s.off ?? []).contains(m.layer)) {
+      if shift && t.isStroke { t.straighten(from: start, to: world(last)) }
       if m.tool.sides == nil && (t.isStroke || t.kind == .arrow || t.kind == .line) { t.finish() }
-      paint.draw(t)
+      for item in t.reflected(mirrorMode, around: symmetryCenter) { paint.draw(item) }
     }
     if !forClass, shift {
       var angle: CGFloat?
       if let t = draft, t.kind == .line || t.kind == .arrow, let q = t.points.last, q != start {
+        angle = atan2(q.y - start.y, q.x - start.x)
+      } else if draft?.isStroke == true, world(last) != start {
+        let q = AngleGuide.endpoint(from: start, to: world(last))
         angle = atan2(q.y - start.y, q.x - start.x)
       } else if grip == .rotate, let first = moving.first, let hull {
         angle = (target(first, world(last)).angle ?? 0) - (first.angle ?? 0) + hull.rotation
@@ -232,6 +261,23 @@ final class Canvas: NSView {
       return
     }
     switch m.tool {
+    case .pipette:
+      let rect = CGRect(x: floor(last.x), y: floor(last.y), width: 1, height: 1)
+      if let sample = bitmapImageRepForCachingDisplay(in: rect) {
+        cacheDisplay(in: rect, to: sample)
+        if let color = sample.colorAt(x: 0, y: 0) {
+          m.ink.color = color.hex
+          m.chooseTool(.pen)
+        }
+      }
+      return
+    case .bucket:
+      m.fillShape(at: p, clear: e.modifierFlags.contains(.option))
+      return
+    case .warp:
+      warpStart = p
+      needsWarpCheckpoint = true
+      return
     case .lasso: lasso = [p]
     case .space: gap = p
     case .select:
@@ -339,6 +385,12 @@ final class Canvas: NSView {
       last = pos
       return
     }
+    if let a = warpStart {
+      m.pushInk(from: a, to: p, checkpointNeeded: &needsWarpCheckpoint)
+      warpStart = p
+      needsDisplay = true
+      return
+    }
     if !lasso.isEmpty { lasso.append(p) }
     if gap != nil { gap = p }
     if !moving.isEmpty { last = pos }
@@ -350,6 +402,7 @@ final class Canvas: NSView {
       if let n = m.tool.sides {
         draft = Polygons.outline(n, start, p, m.ink)
       } else if draft!.isStroke {
+        last = pos
         draft!.points.append(p)
         draft?.tiltWidths?.append(inputStrength(e))
       } else if [.line, .arrow].contains(draft!.kind) {
@@ -375,6 +428,7 @@ final class Canvas: NSView {
   override func mouseUp(with e: NSEvent) {
     shift = e.modifierFlags.contains(.shift)
     defer {
+      warpStart = nil
       hull = nil
       grip = .move
       gap = nil
@@ -431,8 +485,9 @@ final class Canvas: NSView {
         t.points.append(p)
         let strength = t.tiltWidths?.last ?? 1
         t.tiltWidths?.append(strength)
+        if shift { t.straighten(from: start, to: p) }
         t.finish()
-        if m.autoShapes && m.annotated == nil { t.recognizeShape() }
+        if !shift && t.ink.tip == nil && m.autoShapes && m.annotated == nil { t.recognizeShape() }
       } else {
         t.box = dragRect(p)
         if min(t.box.width, t.box.height) < 1 { return }
@@ -448,8 +503,8 @@ final class Canvas: NSView {
         }
         return
       }
-      let placed = m.newItem(t)
-      m.edit { $0.items.append(placed) }
+      let placed = t.reflected(mirrorMode, around: symmetryCenter).map { m.newItem($0) }
+      m.edit { $0.items.append(contentsOf: placed) }
     } else if let b = marquee, !b.isEmpty {
       m.selection = Set(
         m.page.items.filter {
@@ -464,14 +519,57 @@ final class Canvas: NSView {
       }
     }
   }
-  override func scrollWheel(with e: NSEvent) {
-    if e.modifierFlags.contains(.command) {
-      m.zoom(exp(e.scrollingDeltaY * 0.015), at: local(e))
-    } else {
-      let f: CGFloat = e.hasPreciseScrollingDeltas ? 1 : 20
-      m.offset = CGPoint(
-        x: m.offset.x + e.scrollingDeltaX * f, y: m.offset.y + e.scrollingDeltaY * f)
+  override func otherMouseDown(with e: NSEvent) {
+    guard e.buttonNumber == 2 else {
+      super.otherMouseDown(with: e)
+      return
     }
+    m.finishInline()
+    window?.makeFirstResponder(self)
+    middleDrag = local(e)
+    NSCursor.closedHand.set()
+  }
+  override func otherMouseDragged(with e: NSEvent) {
+    guard e.buttonNumber == 2, let old = middleDrag else {
+      super.otherMouseDragged(with: e)
+      return
+    }
+    let point = local(e)
+    m.offset = CGPoint(x: m.offset.x + point.x - old.x, y: m.offset.y + point.y - old.y)
+    middleDrag = point
+    needsDisplay = true
+  }
+  override func otherMouseUp(with e: NSEvent) {
+    guard e.buttonNumber == 2 else {
+      super.otherMouseUp(with: e)
+      return
+    }
+    middleDrag = nil
+    window?.invalidateCursorRects(for: self)
+    resetPointer()
+  }
+  func resetPointer() {
+    if space || m.tool == .hand {
+      NSCursor.openHand.set()
+    } else if m.tool == .select {
+      NSCursor.arrow.set()
+    } else if m.tool == .text {
+      NSCursor.iBeam.set()
+    } else {
+      NSCursor.crosshair.set()
+    }
+  }
+  override func scrollWheel(with e: NSEvent) {
+    let precise = e.hasPreciseScrollingDeltas
+    let gesture = e.phase != [] || e.momentumPhase != []
+    if e.modifierFlags.contains(.command) || !precise || (!gesture && e.scrollingDeltaX == 0) {
+      let direction: CGFloat = !gesture && e.isDirectionInvertedFromDevice ? -1 : 1
+      let delta = e.scrollingDeltaY * direction * (precise ? 0.012 : 0.12)
+      m.zoom(exp(min(0.65, max(-0.65, delta))), at: local(e))
+    } else {
+      m.offset = CGPoint(x: m.offset.x + e.scrollingDeltaX, y: m.offset.y + e.scrollingDeltaY)
+    }
+    needsDisplay = true
   }
   override func magnify(with e: NSEvent) { m.zoom(max(0.1, 1 + e.magnification), at: local(e)) }
   override func keyDown(with e: NSEvent) {
@@ -487,12 +585,20 @@ final class Canvas: NSView {
       }
       return
     }
+    if e.modifierFlags.contains(.shift) && e.charactersIgnoringModifiers?.lowercased() == "b" {
+      m.toggleStudio()
+      return
+    }
     switch e.keyCode {
     case 49:
       space = true
       window?.invalidateCursorRects(for: self)
     case 51, 117: if !m.selection.isEmpty { m.delete() }
     case 53:
+      if m.studio {
+        m.studio = false
+        return
+      }
       if m.annotated != nil {
         m.endMarks()
         return

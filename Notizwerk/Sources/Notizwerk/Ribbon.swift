@@ -8,6 +8,7 @@ extension Desk {
         ForEach(["Start", "Einfügen", "Zeichnen", "Ansicht"], id: \.self) { s in
           Button {
             m.finishInline()
+            if s != "Zeichnen" { m.studio = false }
             m.ribbon = s
           } label: {
             AquaLabel(
@@ -73,7 +74,9 @@ extension Desk {
         ScrollView(.horizontal, showsIndicators: false) { GridTools(s: grid).fixedSize() }.frame(
           height: 105)
       } else {
-        if m.ribbon == "Zeichnen" {
+        if m.studio && m.ribbon == "Zeichnen" {
+          studioToolbar
+        } else if m.ribbon == "Zeichnen" {
           tools
         } else {
           ScrollView(.horizontal, showsIndicators: false) {
@@ -99,11 +102,41 @@ extension Desk {
           selectionBar
         } else if m.tool == .erase {
           eraserBar
-        } else if m.ribbon == "Zeichnen" || m.ribbon == "Start" {
+        } else if !m.studio && (m.ribbon == "Zeichnen" || m.ribbon == "Start") {
           options
         }
       }
     }.background(Color(nsColor: .controlBackgroundColor).opacity(0.65))
+  }
+  var studioToolbar: some View {
+    HStack(spacing: 6) {
+      ForEach([Tool.select, .lasso, .hand], id: \.self) { t in
+        Button {
+          m.chooseTool(t)
+        } label: {
+          Image(systemName: t.icon).font(.system(size: 17)).frame(width: 44, height: 44)
+            .background(
+              m.tool == t ? teal.opacity(0.15) : Color.clear, in: RoundedRectangle(cornerRadius: 8)
+            )
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).help(t.rawValue).accessibilityLabel(t.rawValue)
+      }
+      Divider().frame(height: 22)
+      Menu("Formen") {
+        ForEach(
+          [Tool.line, .arrow, .rect, .oval, .triangle, .square, .pentagon, .hexagon], id: \.self
+        ) { t in
+          Button {
+            m.chooseTool(t)
+          } label: {
+            Label(t.rawValue, systemImage: t.icon)
+          }
+        }
+      }.fixedSize()
+      Spacer()
+      Text("⇧ ziehen · gerade Linie").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+      Button("Pinselstudio schließen") { m.studio = false }.keyboardShortcut(.cancelAction)
+    }.padding(.horizontal, 12).frame(height: 52)
   }
   var layersMenu: some View {
     Menu {
@@ -359,7 +392,7 @@ extension Desk {
             }
           }
         }
-        icon("trash", "Entfernen") { m.delete() }
+        icon("trash", "Löschen") { m.delete() }.foregroundStyle(.red)
         Text("Ecke · Größe   Seite · Strecken   Kreis · Drehen").font(.caption).foregroundStyle(
           .secondary)
       }.fixedSize().padding(.horizontal, 14).frame(height: 42)

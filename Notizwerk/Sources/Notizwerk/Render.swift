@@ -3,9 +3,11 @@ import PDFKit
 
 final class Paint {
   let images = NSCache<NSString, NSImage>(), pdfs = NSCache<NSString, PDFDocument>()
+  let brushes = NSCache<NSUUID, BrushGeometry>()
   let assets: URL
   init(_ url: URL) {
     assets = url
+    brushes.totalCostLimit = 32 * 1024 * 1024
     images.countLimit = 28
     pdfs.countLimit = 6
   }
@@ -105,6 +107,11 @@ final class Paint {
       }
       return
     }
+    if let fill = t.fill, let path = t.closedPath {
+      c.addPath(path)
+      c.setFillColor(NSColor(hex: fill).cgColor)
+      c.fillPath()
+    }
     switch t.kind {
     case .pdf: drawPDF(t, b, c)
     case .audio, .link, .file:
@@ -136,6 +143,19 @@ final class Paint {
       c.stroke(b, width: 1)
     default:
       c.translateBy(x: b.minX, y: b.minY)
+      if t.kind == .pen, t.ink.tip != nil {
+        let id = t.id as NSUUID
+        if let cached = brushes.object(forKey: id), cached.style == t.ink,
+          cached.points == t.points, cached.widths == t.tiltWidths
+        {
+          cached.draw(c, b.size)
+        } else {
+          let brush = BrushGeometry(t)
+          brushes.setObject(brush, forKey: id, cost: brush.cost)
+          brush.draw(c, b.size)
+        }
+        return
+      }
       c.setLineCap(.round)
       c.setLineJoin(.round)
       c.setLineWidth(t.ink.width)

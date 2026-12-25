@@ -1,6 +1,17 @@
-# Notizwerk 0.11 · Mac-Unterrichtspilot
+# Notizwerk 0.12 · Mac-Unterrichtspilot
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
+
+## Malen mit dem Pinselstudio
+
+In **Zeichnen → Pinsel** oder über **⇧B** bei aktiver Leinwand öffnest du das [Pinselstudio](Vorschau/Pinselstudio.png). Über **Tafel → Pinselstudio** erreichst du es auch mit **⇧⌘B**. Die Heftnavigation weicht vorübergehend der Pinselbibliothek. Schließe das Studio mit Escape, um zum vorherigen Stift zurückzukehren.
+
+- Unter **Malen** und **Muster** gibt es [16 Stricharten](Vorschau/Pinsel.png). Wähle eine Vorschau und passe Größe und Deckkraft an. **Einstellungen** enthält je nach Pinsel Abstand, Verjüngung, Glättung, Stiftdruck, Körnung und Verlauf. Unter einem eindeutigen Namen gespeicherte Pinsel erscheinen unter **Eigene**.
+- **Pipette** übernimmt eine Farbe von der sichtbaren Leinwand. **Fläche füllen** färbt ein geschlossenes Zeichenobjekt. Mit ⌥ und Klick lässt sich dessen Füllung entfernen. **Verformen** verschiebt Strichpunkte auf der aktiven Ebene. Es mischt keine Bildpixel. **⌘Z** nimmt den letzten Arbeitsschritt zurück.
+- **Spiegeln** erzeugt bei jedem Pinselzug zwei oder vier eigenständig bearbeitbare Striche. Die Achsen liegen bei A4 in der Blattmitte und auf der endlosen Leinwand in der sichtbaren Mitte. Beim direkten Annotieren von Medien ist die Spiegelung aus.
+- **⇧** während des Ziehens richtet auch Pinsel und Textmarker auf eine Gerade im 45°-Raster aus. Die mittlere Maustaste halten und ziehen, um die Ansicht zu verschieben. Das Mausrad zoomt um den Zeiger. Auf dem Trackpad mit zwei Fingern verschieben und zum Zoomen zwei Finger spreizen oder zusammenziehen. Das Papierformat bleibt unverändert.
+
+Die neuen Werkzeuge sind in der nativen Mac-App verfügbar. Der Kursserver zeigt die geteilten Seiten als Druckbilder. Das Server-Update 0.10 bleibt unverändert.
 
 ## Zeichnen und Formeln am Mac
 

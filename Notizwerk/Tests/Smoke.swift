@@ -8,6 +8,51 @@ import PDFKit
     let tmp = cwd.appendingPathComponent("../../work/" + UUID().uuidString)
     let folder = cwd.appendingPathComponent("../Testmaterial")
     let m = Board(root: tmp)
+    let art = Board(root: tmp.appendingPathComponent("studio"))
+    let anchor = CGPoint(x: 51, y: 103)
+    let before = Canvas(art).world(anchor)
+    art.zoom(1.5, at: anchor)
+    let after = Canvas(art).world(anchor)
+    precondition(hypot(before.x - after.x, before.y - after.y) < 0.001)
+    for (i, tip) in BrushTip.allCases.enumerated() {
+      let y = CGFloat(i) * 37 + 30
+      var stroke = Item(
+        kind: .pen, ink: tip.style,
+        points: [.init(x: 10, y: y), .init(x: 140, y: y + 13), .init(x: 245, y: y)])
+      stroke.tiltWidths = [0.4, 1.2, 0.7]
+      stroke.straighten(from: CGPoint(x: 10, y: y), to: CGPoint(x: 245, y: y + 9))
+      precondition(
+        stroke.points.count == 2 && stroke.points.last?.y == y && stroke.tiltWidths?.count == 2)
+      stroke.finish()
+      let pieces = stroke.fragments(at: CGPoint(x: 120, y: y), radius: 8)
+      precondition(pieces.count == 2 && pieces.allSatisfy { $0.ink.tip == tip })
+      let geometry = BrushGeometry(stroke)
+      precondition(geometry.layers.contains { !$0.isEmpty })
+      let mirrored = stroke.reflected("Vierfach", around: anchor)
+      precondition(Set(mirrored.map(\.id)).count == 4)
+      art.page.items.append(stroke)
+    }
+    art.page.items.append(Item(kind: .rect, box: CGRect(x: 300, y: 40, width: 100, height: 100)))
+    art.fillShape(at: CGPoint(x: 330, y: 80), clear: false)
+    precondition(art.page.items.last?.fill == art.ink.color)
+    art.undo()
+    precondition(art.page.items.last?.fill == nil)
+    var startPush = true
+    let firstStroke = art.page.items[0]
+    art.pushInk(from: .init(x: 10, y: 30), to: .init(x: 12, y: 44), checkpointNeeded: &startPush)
+    precondition(!startPush && art.page.items[0] != firstStroke)
+    art.undo()
+    precondition(art.page.items[0] == firstStroke)
+    art.page.paper = .portrait
+    art.save()
+    let artReloaded = Board(root: art.root)
+    precondition(artReloaded.lib == art.lib)
+    let samplePDF = tmp.appendingPathComponent("Studio.pdf")
+    try artReloaded.exportPDF(samplePDF, [artReloaded.page])
+    precondition(PDFDocument(url: samplePDF)?.pageCount == 1)
+    print(
+      "16 Pinsel, Shift, Winkel, Teilradierer, Spiegelungen, Füllung, Verformen, Zoom, Speichern und PDF OK"
+    )
     let math = Board(root: tmp.appendingPathComponent("math"))
     for preset in PenPreset.defaults {
       math.usePen(preset.ink)

@@ -76,6 +76,8 @@ let teal = Color(
             m.selection.isEmpty)
           Button("Bild einfügen …") { m.choose(.image) }.keyboardShortcut(
             "i", modifiers: [.command, .shift])
+          Button("Pinselstudio") { m.toggleStudio() }.keyboardShortcut(
+            "b", modifiers: [.command, .shift])
           Button("Formel einfügen …") { m.formula() }.keyboardShortcut(
             "m", modifiers: [.control, .command]
           ).disabled(m.equation != nil)
@@ -142,11 +144,11 @@ struct Desk: View {
         Divider()
       }
       HStack(spacing: 0) {
-        if !m.privacy && !m.focusMode && !fullScreen {
+        if !m.privacy && !m.focusMode && !fullScreen && !m.studio {
           bookRail
           if choosingBook {
             bookDirectory.frame(width: 256)
-          } else if m.showSide {
+          } else if m.showSide && !m.studio {
             side.frame(width: previews ? 270 : 222)
           }
           Divider()
@@ -174,6 +176,10 @@ struct Desk: View {
           Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
           Divider()
           bottom
+        }
+        if m.studio && !m.focusMode {
+          Divider()
+          BrushStudio(m: m)
         }
         if verticalTools {
           Divider()
@@ -272,19 +278,32 @@ struct Desk: View {
         } else {
           Image(systemName: name).font(.system(size: 15, weight: .medium))
         }
-      }.frame(width: 25, height: 26)
-        .contentShape(Rectangle())
+      }.frame(
+        width: name.hasPrefix("arrow.uturn") ? 44 : 25,
+        height: name.hasPrefix("arrow.uturn") ? 44 : 26
+      )
+      .contentShape(Rectangle())
     }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
   }
   var top: some View {
     HStack(spacing: 10) {
-      if !fullScreen && !m.privacy {
+      if !fullScreen && !m.privacy && !m.studio {
         icon("sidebar.left", "Seiten ein- oder ausklappen") { togglePages() }.keyboardShortcut(
           "s", modifiers: [.control, .command])
       }
       screenButton
-      Mark()
-      Text("Notizwerk").font(.system(size: 17, weight: .bold, design: .rounded))
+      if !m.privacy && !fullScreen {
+        Button {
+          m.studio = false
+          choosingBook = false
+          showBooks()
+        } label: {
+          Mark().frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help("Alle Hefte").accessibilityLabel("Alle Hefte")
+      } else {
+        Mark()
+      }
       Divider().frame(height: 20)
       if !m.privacy {
         Button {
@@ -304,14 +323,17 @@ struct Desk: View {
         } label: {
           HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
-            Text("Suche")
-            Text("⇧⌘K").font(.caption.bold()).foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+              Text("Suche  ⇧⌘K").fixedSize()
+              EmptyView()
+            }
           }
           .padding(.horizontal, 12).frame(height: 31).background(
             Color(nsColor: .textBackgroundColor), in: Capsule()
           ).overlay(Capsule().stroke(.secondary.opacity(0.42)))
         }.buttonStyle(.plain).keyboardShortcut("k", modifiers: [.command, .shift]).help(
-          "Seiten und Befehle finden")
+          "Seiten und Befehle finden"
+        ).accessibilityLabel("Suche")
         Button {
           m.finishInline()
           courses = true
@@ -322,11 +344,6 @@ struct Desk: View {
       icon("arrow.uturn.backward", "Rückgängig") { m.performUndo(false) }.disabled(m.past.isEmpty)
       icon("arrow.uturn.forward", "Wiederholen") { m.performUndo(true) }.disabled(m.future.isEmpty)
       Menu {
-        Button("Probestunde laden") {
-          query = ""
-          m.example()
-        }
-        Divider()
         Button("Bild …") { m.choose(.image) }
         Button("Audio …") { m.choose(.audio) }
         Button("Tabelle") { m.table() }
@@ -453,7 +470,7 @@ struct Desk: View {
       .hexagon, .space, .laser, .frame,
     ]
   }
-  var verticalTools: Bool { design == "Revu" && !fullScreen && !m.focusMode }
+  var verticalTools: Bool { design == "Revu" && !fullScreen && !m.focusMode && !m.studio }
   var revuTools: some View {
     ScrollView(.vertical, showsIndicators: false) {
       VStack(spacing: 1) {
@@ -462,7 +479,7 @@ struct Desk: View {
           toolButton(t)
         }
       }.padding(.vertical, 5)
-    }.frame(width: 42).background(AquaChrome())
+    }.frame(width: 46).background(AquaChrome())
   }
   func toolButton(_ t: Tool) -> some View {
     Button {
@@ -475,7 +492,7 @@ struct Desk: View {
           Image(systemName: t.icon).font(.system(size: 16, weight: .medium))
         }
       }.frame(
-        width: 30, height: 33
+        width: 44, height: 44
       ).foregroundStyle(t == m.tool ? Color.white : Color.primary).background(
         t == m.tool
           ? (design == "Revu"
@@ -487,7 +504,7 @@ struct Desk: View {
   }
   var tools: some View {
     GeometryReader { proxy in
-      let count = max(1, min(toolOrder.count, Int((proxy.size.width - 560) / 34)))
+      let count = max(1, min(toolOrder.count, Int((proxy.size.width - 424) / 48)))
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 4) {
           if !verticalTools {
@@ -517,9 +534,15 @@ struct Desk: View {
             }
           }.fixedSize()
           chemistry
-          icon("photo", "Bild importieren") { m.choose(.image) }
-          icon("waveform", "Audio importieren") { m.choose(.audio) }
-          icon("doc.badge.plus", "PDF importieren") { m.choose(.pdf) }
+          Menu {
+            Button("Bild …") { m.choose(.image) }
+            Button("Audio …") { m.choose(.audio) }
+            Button("PDF …") { m.choose(.pdf) }
+          } label: {
+            Image(systemName: "square.and.arrow.down").frame(width: 44, height: 44)
+          }
+          .menuStyle(.borderlessButton).fixedSize().help("Importieren").accessibilityLabel(
+            "Importieren")
           Spacer()
           Menu(m.page.paper.rawValue) {
             ForEach(Paper.allCases, id: \.self) { p in
@@ -550,12 +573,13 @@ struct Desk: View {
           VStack(spacing: 2) {
             Image(systemName: pen.symbol).font(.system(size: 16, weight: .medium)).frame(height: 19)
             Capsule().fill(Color(nsColor: NSColor(hex: pen.ink.color))).frame(width: 20, height: 4)
-          }.frame(width: 29, height: 33).background(
+          }.frame(width: 44, height: 44).background(
             active ? teal.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 6)
           )
           .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? teal : Color.clear))
           .contentShape(Rectangle())
-        }.buttonStyle(.plain).help(pen.name).accessibilityLabel(pen.name)
+        }.buttonStyle(.plain).help(pen.name).accessibilityLabel(pen.name).accessibilityAddTraits(
+          active ? .isSelected : [])
       }
     }
   }
@@ -564,10 +588,17 @@ struct Desk: View {
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 7) {
           if m.tool != .text {
+            Button {
+              m.toggleStudio()
+            } label: {
+              Label("Pinsel", systemImage: "paintbrush.pointed.fill").frame(
+                minWidth: 80, minHeight: 44
+              ).contentShape(Rectangle())
+            }.buttonStyle(.plain).help("Pinselstudio · ⇧B")
             presetStrip
             Divider().frame(height: 20)
           }
-          if proxy.size.width > 895 || m.tool == .text {
+          if proxy.size.width > 1120 || m.tool == .text {
             ForEach(
               ["202B3C", "194B98", "00877A", "D33548", "E88F14", "814BB7", "FFE044"], id: \.self
             ) {
@@ -583,21 +614,29 @@ struct Desk: View {
               }.buttonStyle(.plain).accessibilityLabel("Farbe " + hex)
             }
           }
-          ColorPicker("", selection: color(\.color), supportsOpacity: false).labelsHidden()
+          ColorPicker("Stiftfarbe", selection: color(\.color), supportsOpacity: false)
+            .labelsHidden()
           Divider().frame(height: 18)
           if m.tool == .text {
             Slider(value: $m.fontSize, in: 10...80).frame(width: 110)
             Text("\(Int(m.fontSize)) pt")
           } else {
-            Slider(value: $m.ink.width, in: 0.5...16).frame(width: 94)
-            Text(String(format: "%.1f pt", m.ink.width)).monospacedDigit()
+            if proxy.size.width > 820 {
+              Slider(value: $m.ink.width, in: 0.5...96).frame(width: 94).accessibilityLabel(
+                "Strichbreite")
+            }
+            if proxy.size.width > 720 {
+              Text(String(format: "%.1f pt", m.ink.width)).monospacedDigit()
+            }
           }
           Button {
             settings.toggle()
           } label: {
-            Label("Stift", systemImage: "slider.horizontal.3")
-          }.popover(isPresented: $settings) { penSettings }
-          Menu("Favoriten") {
+            Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44).contentShape(
+              Rectangle())
+          }.buttonStyle(.plain).help("Stifteinstellungen").accessibilityLabel("Stifteinstellungen")
+            .popover(isPresented: $settings) { penSettings }
+          Menu {
             Button("Aktuellen Stift speichern …") {
               m.prompt("Stiftname") { s in
                 m.checkpoint()
@@ -612,11 +651,15 @@ struct Desk: View {
                 }
               }
             }
-          }.fixedSize()
+          } label: {
+            Image(systemName: "star").frame(width: 44, height: 44)
+          }
+          .menuStyle(.borderlessButton).fixedSize().help("Favoriten").accessibilityLabel(
+            "Favoriten")
           Spacer()
-        }.fixedSize().padding(.horizontal, 12).frame(height: 42)
+        }.fixedSize().padding(.horizontal, 12).frame(height: 50)
       }
-    }.frame(height: 42)
+    }.frame(height: 50)
   }
   func color(_ key: WritableKeyPath<Ink, String>) -> Binding<Color> {
     Binding(
@@ -626,6 +669,7 @@ struct Desk: View {
   var penSettings: some View {
     VStack(alignment: .leading, spacing: 14) {
       Text("Stifteinstellungen").font(.headline)
+      Slider(value: $m.ink.width, in: 0.5...96).accessibilityLabel("Strichbreite")
       HStack {
         ForEach([0.25, 0.35, 0.5, 0.7, 1.0], id: \.self) { width in
           Button(String(format: "%g", width)) { m.ink.width = width * 72 / 25.4 }
@@ -696,15 +740,25 @@ struct Desk: View {
         icon("stop.fill", "Audio beenden") { m.stop() }
       }
       Spacer()
-      LessonClock()
-      if m.player == nil { Text(m.status).foregroundStyle(.secondary) }
+      if !m.studio { LessonClock() }
+      if m.player == nil {
+        if m.status == "Sichere …" {
+          ProgressView().controlSize(.small).accessibilityLabel("Wird gespeichert")
+        } else if m.status == "Gesichert" {
+          Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(
+            true)
+        } else if m.status.contains("fehler") || m.status.contains("gesperrt") {
+          Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
+        Text(m.status).lineLimit(1).help(m.status)
+      }
       icon("minus", "Verkleinern") { m.zoom(0.8) }
       Button("\(Int(m.scale*100)) %") { m.zoom(1 / m.scale) }.buttonStyle(.plain).monospacedDigit()
       icon("plus", "Vergrößern") { m.zoom(1.25) }
       icon("arrow.up.left.and.arrow.down.right", "Alles zeigen") { m.fit() }
       icon("questionmark.circle", "Kurzhilfe") { help.toggle() }.popover(isPresented: $help) {
         Text(
-          "Auswahl · Kreis zum Drehen, ⇧ rastet alle 15° ein.\nEcken skalieren, Seiten strecken.\n\nB  Stift     M  Marker     E  Radierer     T  Text\nV  Auswahl     H  Hand     L  Laser\n\nLeertaste halten und ziehen zum Verschieben.\nTrackpad zum Zoomen oder ⌘ + Scrollen.\nMit Auswahl ziehen oder ⇧ für mehrere Objekte.\nDoppelklick auf Text, Audio oder Weblink.\nDruckrahmen bestimmen den PDF-Ausschnitt.\nPrivate Objekte fehlen in Klassenansicht und PDF."
+          "Auswahl · Kreis zum Drehen, ⇧ rastet alle 15° ein.\nEcken skalieren, Seiten strecken.\n\nB  Stift     M  Marker     E  Radierer     T  Text\nV  Auswahl     H  Hand     L  Laser\n\n⇧B  Pinselstudio · ⇧ ziehen für gerade Striche\nMittlere Maustaste oder Leertaste halten und ziehen.\nMausrad zum Zoomen am Zeiger.\nTrackpad · zwei Finger zum Verschieben, Spreizgeste zum Zoomen.\nMit Auswahl ziehen oder ⇧ für mehrere Objekte.\nDoppelklick auf Text, Audio oder Weblink.\nDruckrahmen bestimmen den PDF-Ausschnitt.\nPrivate Objekte fehlen in Klassenansicht und PDF."
         ).padding(20)
       }
     }.font(.callout).padding(.horizontal, 16).frame(height: 36).background(AquaChrome())
