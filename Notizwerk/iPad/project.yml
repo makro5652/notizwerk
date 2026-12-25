@@ -50,6 +50,12 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         ITSAppUsesNonExemptEncryption: false
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: de.tafelwerk.notizwerk.sicherung
+            UTTypeDescription: Notizwerk-Sicherung
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [notizwerk]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.tafelwerk.notizwerk.ipad

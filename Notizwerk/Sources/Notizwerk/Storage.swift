@@ -34,6 +34,10 @@ struct StorageSettings: View {
           if panel.runModal() == .OK, let parent = panel.url { m.relocate(to: parent) }
         }.buttonStyle(.borderedProminent).disabled(m.copying || m.damaged || m.recording)
       }
+      HStack {
+        Button("Alle Notizbücher sichern …") { m.backup() }
+        Button("Sicherung laden …") { m.importBackup() }
+      }.disabled(m.copying || m.damaged)
       if m.copying { ProgressView().progressViewStyle(.linear) }
       if !m.transferStatus.isEmpty { Text(m.transferStatus).textSelection(.enabled) }
       Text(

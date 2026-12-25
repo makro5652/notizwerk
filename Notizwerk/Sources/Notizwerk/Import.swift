@@ -143,10 +143,4 @@ extension Board {
           value: str))
     }
   }
-  func backup() {
-    save()
-    saveFolder("Notizwerk-" + UUID().uuidString.prefix(8), prompt: "Sicherung hier erstellen") {
-      [self] in try FileManager.default.copyItem(at: root, to: $0)
-    }
-  }
 }

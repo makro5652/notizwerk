@@ -39,8 +39,8 @@ let teal = Color(nsColor: .dynamic(light: "0069BC", dark: "78D6FF"))
           Button("Probestunde laden") { m.example() }
           Button("PDF importieren …") { m.choose(.pdf) }.keyboardShortcut("o")
           Button("PDF exportieren …") { m.export([m.page]) }.keyboardShortcut("e")
-          Button("Bibliothek sichern …") { m.backup() }
-          Button("Sicherung als Kopie laden …") { m.importBackup() }
+          Button("Alle Notizbücher sichern …") { m.backup() }
+          Button("Sicherung laden …") { m.importBackup() }
         }
       }
       CommandGroup(replacing: .undoRedo) {
@@ -232,6 +232,13 @@ struct Desk: View {
           }.padding().background(Color(nsColor: .windowBackgroundColor))
         }
       }
+      .overlay(alignment: .top) {
+        if m.copying {
+          ProgressView(m.transferStatus).padding(12)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.top, 70).allowsHitTesting(false)
+        }
+      }
       .onAppear { school.attach(m) }
       .sheet(isPresented: Binding(get: { sending != nil }, set: { if !$0 { sending = nil } })) {
         if let sending {
@@ -244,6 +251,9 @@ struct Desk: View {
         titleVisibility: .visible, presenting: m.question
       ) { q in
         Button(q.button) { q.action() }
+        if let second = q.second {
+          Button(second.title, role: .destructive) { second.action() }
+        }
         Button("Abbrechen", role: .cancel) {}
       }
       .onChange(of: m.page.id) { _, _ in
@@ -428,8 +438,8 @@ struct Desk: View {
             m.treePages(m.page.book).map { m.lib.pages[$0] }, name: m.bookTitle(m.page.book))
         }
         Divider()
-        Button("Bibliothek sichern …") { m.backup() }
-        Button("Sicherung als Kopie laden …") { m.importBackup() }
+        Button("Alle Notizbücher sichern …") { m.backup() }
+        Button("Sicherung laden …") { m.importBackup() }
       } label: {
         AquaLabel(name: "Export", art: "export")
       }.fixedSize().controlSize(.large)

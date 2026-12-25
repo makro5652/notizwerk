@@ -11,4 +11,10 @@
 <key>NSMicrophoneUsageDescription</key><string>Notizwerk nimmt nach deinem Start Audio für die aktuelle Unterrichtsseite auf.</string>
 <key>CFBundleDevelopmentRegion</key><string>de</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
+<key>UTExportedTypeDeclarations</key><array><dict>
+<key>UTTypeIdentifier</key><string>de.tafelwerk.notizwerk.sicherung</string>
+<key>UTTypeDescription</key><string>Notizwerk-Sicherung</string>
+<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>notizwerk</string></array></dict>
+</dict></array>
 </dict></plist>
