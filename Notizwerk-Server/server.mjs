@@ -393,6 +393,14 @@ export async function app({
     if (op === "courses") {
       const archived = a.archived === true;
       requireValue(staff || !archived);
+      // Work that waits: handed in for teachers, not yet handed in or returned for students.
+      const waiting = new Map(
+        all(
+          `select n.course,count(*) as n from leaves l join nodes n on n.id=l.node join members m on m.course=n.course and m.user=n.owner
+           where n.area='student' and n.deleted is null and ${staff ? "l.state='submitted'" : "n.owner=? and n.fixed=1 and l.state in ('open','returned')"} group by n.course`,
+          ...(staff ? [] : [me.id]),
+        ).map((x) => [x.course, x.n]),
+      );
       return {
         api: 2,
         courses: all(
@@ -401,7 +409,7 @@ export async function app({
           me.id,
           me.id,
           Number(archived),
-        ),
+        ).map((c) => ({ ...c, waiting: waiting.get(c.id) ?? 0 })),
       };
     }
     if (op === "createCourse") {

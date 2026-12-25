@@ -128,6 +128,8 @@ test("Aufgaben, Neues, Archiv, Lehrkräfte und Passwörter", async (t) => {
     s.sql("select 1 from nodes where id=? and source=?", n.id, source).length);
   const mine = (await copy(anna, sheet)).id, bens = (await copy(ben, sheet)).id, free = (await copy(anna, other)).id;
   assert.deepEqual([(await node(anna, course, mine)).due, (await node(anna, course, mine)).handed], [due, null]);
+  const waiting = async (c) => (await c("courses")).courses.find((x) => x.id === course).waiting;
+  assert.deepEqual([await waiting(teacher), await waiting(anna)], [0, 2], "Zwei offene Aufgaben, nichts abgegeben");
   assert.equal((await node(anna, course, free)).due, null);
   assert.ok(!("due" in (await node(anna, course, sheet))), "nur im Schülerheft");
   assert.ok((await nodes(anna, course)).every((n) => n.area !== "student" || n.owner === anna.id));
@@ -159,7 +161,9 @@ test("Aufgaben, Neues, Archiv, Lehrkräfte und Passwörter", async (t) => {
   assert.ok((await node(anna, course, mine)).handed >= now() - 2);
   for (const c of [ben, teacher, co, foreign, admin, outside]) await c("withdraw", { id: mine, rev: 2 }, 403);
   await anna("withdraw", { id: mine, rev: 1 }, 409);
+  const queue = [await waiting(teacher), await waiting(anna)];
   assert.deepEqual(await anna("withdraw", { id: mine, rev: 2 }), { rev: 3, state: "open" });
+  assert.deepEqual([await waiting(teacher), await waiting(anna)], [queue[0] - 1, queue[1] + 1]);
   assert.deepEqual([(await node(anna, course, mine)).handed, (await node(anna, course, mine)).state], [null, "open"]);
   await teacher("setDue", { id: mine, due: now() + 60 });
   s.sql("update tasks set due=due-3600 where node=?", mine);

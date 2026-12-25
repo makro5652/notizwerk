@@ -697,7 +697,8 @@ function treeHTML() {
   const listed = archived ? [...courses, { id: cid, title: course.course.title + " (Archiv)" }] : courses;
   return (
     `<h2>Kursnotizbücher</h2>` +
-    listed.map((c) => btn(c.title, "course", c.id, c.id === cid && !cur ? "active" : "")).join("") +
+    listed.map((c) =>
+      `<button data-do="course" data-id="${c.id}" class="${c.id === cid && !cur ? "active" : ""}">${line("course")}<span class="grow">${esc(c.title)}</span>${c.waiting ? `<span class="tag submitted">${c.waiting}<span class="sr"> ${staff ? "zu korrigieren" : "zu erledigen"}</span></span>` : ""}</button>`).join("") +
     (staff ? btn("Archiv", "archiveList") : "") +
     (cid
       ? "<hr>" +
