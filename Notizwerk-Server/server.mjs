@@ -11,25 +11,12 @@ import { promisify } from "node:util";
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { bad, now, requireValue, str } from "./checks.mjs";
+import { notebook } from "./notebook.mjs";
 const derive = promisify(scrypt);
 const here = fileURLToPath(new URL(".", import.meta.url));
-const uid = () => randomUUID(),
-  now = () => Math.floor(Date.now() / 1000);
+const uid = () => randomUUID();
 const digest = (x) => createHash("sha256").update(x).digest("hex");
-const bad = (message, status = 400) => {
-  throw Object.assign(new Error(message), { status });
-};
-const requireValue = (condition, message = "Kein Zugriff", status = 403) => {
-  if (!condition) bad(message, status);
-};
-function str(x, max = 150, blank = false) {
-  requireValue(
-    typeof x === "string" && x.length <= max && (blank || x.trim()),
-    "Eingabe fehlt oder ist zu lang.",
-    400,
-  );
-  return blank ? x : x.trim();
-}
 function loginName(x) {
   const n = str(x, 60).toLowerCase();
   requireValue(
@@ -58,68 +45,6 @@ async function valid(p, saved) {
   const actual = await hash(p, saved.split(":")[0]);
   return timingSafeEqual(Buffer.from(actual), Buffer.from(saved));
 }
-function pageList(pages) {
-  requireValue(
-    Array.isArray(pages) && pages.length > 0 && pages.length <= 40,
-    "Bitte 1 bis 40 Blätter wählen.",
-    400,
-  );
-  return pages.map((p) => {
-    const image = str(p.image ?? "", 6500000, true);
-    requireValue(
-      !image || /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(image),
-      "Ungültiges Bild.",
-      400,
-    );
-    return {
-      image,
-      title: str(p.title, 180),
-      body: str(p.body ?? "", 20000, true),
-      landscape: p.landscape === true,
-    };
-  });
-}
-function workList(list, count) {
-  requireValue(
-    Array.isArray(list) &&
-      list.length === count &&
-      JSON.stringify(list).length < 32000000,
-    "Die Abgabe ist zu groß oder unvollständig.",
-    400,
-  );
-  const num = (x, limit = 1) => {
-    requireValue(
-      Number.isFinite(x) && x >= 0 && x <= limit,
-      "Ungültige Koordinate",
-      400,
-    );
-    return x;
-  };
-  const color = (c) => {
-    requireValue(
-      typeof c === "string" && /^#[a-fA-F0-9]{6}$/.test(c),
-      "Ungültige Farbe",
-      400,
-    );
-    return c;
-  };
-  return list.map((p) => ({
-    snapshot: pageList([{ title: "Bild", image: p.snapshot ?? "" }])[0].image,
-    answer: str(p.answer ?? "", 50000, true),
-    strokes: (p.strokes ?? []).map((s) => ({
-      color: color(s.color),
-      width: num(s.width, 60),
-      points: s.points.map((a) => [num(a[0]), num(a[1])]),
-    })),
-    texts: (p.texts ?? []).map((t) => ({
-      x: num(t.x),
-      y: num(t.y),
-      text: str(t.text, 3000),
-      color: color(t.color),
-      size: num(t.size, 100),
-    })),
-  }));
-}
 export async function app({
   directory,
   admin,
@@ -135,16 +60,6 @@ export async function app({
  CREATE TABLE IF NOT EXISTS devices(key TEXT PRIMARY KEY,user TEXT REFERENCES users(id),expires INTEGER);
  CREATE TABLE IF NOT EXISTS courses(id TEXT PRIMARY KEY,title TEXT,owner TEXT REFERENCES users(id));
  CREATE TABLE IF NOT EXISTS members(course TEXT REFERENCES courses(id),user TEXT REFERENCES users(id),PRIMARY KEY(course,user));
- CREATE TABLE IF NOT EXISTS sections(id TEXT PRIMARY KEY,course TEXT REFERENCES courses(id),title TEXT,UNIQUE(course,title));
- CREATE TABLE IF NOT EXISTS materials(id TEXT PRIMARY KEY,section TEXT REFERENCES sections(id),title TEXT,pages TEXT,created INTEGER);
- CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,material TEXT REFERENCES materials(id),student TEXT REFERENCES users(id),state TEXT,rev INTEGER,updated INTEGER,content TEXT,feedback TEXT,UNIQUE(material,student));
- CREATE TABLE IF NOT EXISTS shared_materials(material TEXT PRIMARY KEY REFERENCES materials(id));
- CREATE TABLE IF NOT EXISTS notebook_notes(material TEXT PRIMARY KEY REFERENCES materials(id));
- CREATE TABLE IF NOT EXISTS live_pages(id TEXT PRIMARY KEY,section TEXT REFERENCES sections(id),author TEXT REFERENCES users(id),title TEXT,pages TEXT,rev INTEGER,updated INTEGER);
- CREATE INDEX IF NOT EXISTS live_section ON live_pages(section);
- INSERT INTO sections SELECT lower(hex(randomblob(16))),c.id,'Allgemein' FROM courses c WHERE NOT EXISTS (SELECT 1 FROM sections WHERE course=c.id);
- CREATE INDEX IF NOT EXISTS studentjobs ON jobs(student);
-
  `);
   const get = (q, ...v) => db.prepare(q).get(...v),
     all = (q, ...v) => db.prepare(q).all(...v),
@@ -160,6 +75,7 @@ export async function app({
       throw e;
     }
   }
+  const course = notebook({ db, get, all, run, atomic, directory });
   if (!get("select id from users limit 1")) {
     requireValue(
       password && !password.includes("CHANGE_ME"),
@@ -228,10 +144,13 @@ export async function app({
     ]);
     return { user: publicUser(u) };
   }
-  const jobsSQL =
-    "select j.id,j.material,j.student,j.state,j.rev,j.updated,exists(select 1 from notebook_notes where material=j.material) as note,u.name,u.login,m.title,s.course,m.section from jobs j join users u on u.id=j.student join materials m on m.id=j.material join sections s on s.id=m.section join members mm on mm.user=j.student and mm.course=s.course";
   async function route(a, req, res) {
     const op = a.op;
+    requireValue(
+      a.api === 2,
+      "Diese Notizwerk-Version passt nicht mehr zum Server. Bitte die App aktualisieren oder die Seite neu laden.",
+      426,
+    );
     if (op === "login") {
       const name = loginName(a.login),
         stamp = now();
@@ -315,17 +234,6 @@ export async function app({
     requireValue(!me.reset, "Zuerst Startpasswort ändern.");
     const admin = me.role === "admin",
       staff = me.role !== "student";
-    const manage = (course) =>
-      admin ||
-      (!!get(
-        "select id from courses where id=? and (owner=? or id in (select course from members where user=?))",
-        course,
-        me.id,
-        me.id,
-      ) &&
-        staff);
-    const member = (course, user) =>
-      get("select 1 from members where course=? and user=?", course, user);
     if (op === "users") {
       requireValue(staff);
       return {
@@ -390,21 +298,23 @@ export async function app({
       const id = uid();
       atomic(() => {
         run("insert into courses values(?,?,?)", id, str(a.title), me.id);
-        run("insert into sections values(?,?,?)", uid(), id, "Allgemein");
+        run("insert into standards values(?,'Allgemein',0)", id);
       });
       return { id };
     }
-    if (op === "course" || op === "member" || op === "section") {
+    const { ops, manage, prepareBook } = course(me);
+    if (op === "member") {
       const c = get("select * from courses where id=?", a.course);
-      requireValue(c && (manage(c.id) || member(c.id, me.id)));
-      if (op === "member") {
-        const target = get("select * from users where id=?", a.user);
-        requireValue(
+      const target = get("select * from users where id=?", a.user);
+      requireValue(
+        c &&
+          staff &&
           manage(c.id) &&
-            target &&
-            target.id !== c.owner &&
-            (target.role === "student" || (admin && target.role === "teacher")),
-        );
+          target &&
+          target.id !== c.owner &&
+          (target.role === "student" || (admin && target.role === "teacher")),
+      );
+      atomic(() => {
         run(
           a.add
             ? "insert or ignore into members values(?,?)"
@@ -412,278 +322,11 @@ export async function app({
           c.id,
           target.id,
         );
-        return {};
-      }
-      if (op === "section") {
-        requireValue(manage(c.id));
-        const id = uid();
-        run("insert into sections values(?,?,?)", id, c.id, str(a.title));
-        return { id };
-      }
-      const roster = staff
-        ? all(
-            "select u.id,u.name,u.login,u.role,u.disabled from users u join members m on m.user=u.id where course=? order by name",
-            c.id,
-          )
-        : [];
-      const sections = all(
-        "select id,title from sections where course=? order by rowid",
-        c.id,
-      );
-      const materials = all(
-        `select m.id,m.title,m.section,m.created,sm.material is not null as shared
-         from materials m join sections s on m.section=s.id left join shared_materials sm on sm.material=m.id
-         where s.course=? and (?=1 or sm.material is not null)
-         and m.id not in (select material from notebook_notes) order by m.rowid`,
-        c.id,
-        Number(staff),
-      );
-      const live = all(
-        "select p.id,p.title,p.section,p.rev,p.updated,p.author from live_pages p join sections s on s.id=p.section where s.course=? order by p.rowid",
-        c.id,
-      );
-      const jobs = all(
-        jobsSQL + " where s.course=? and (?=1 or j.student=?) order by j.rowid",
-        c.id,
-        Number(staff),
-        me.id,
-      );
-      return {
-        course: c,
-        sections,
-        live,
-        members: roster,
-        materials,
-        jobs,
-      };
-    }
-    if (
-      [
-        "publish",
-        "material",
-        "distribute",
-        "share",
-        "note",
-        "linkPage",
-        "readPage",
-        "unlinkPage",
-      ].includes(op)
-    ) {
-      const section = get("select * from sections where id=?", a.section);
-      requireValue(
-        section && (manage(section.course) || member(section.course, me.id)),
-      );
-      if (op === "note") {
-        requireValue(!staff);
-        const title = str(a.title),
-          material = uid(),
-          id = uid();
-        return atomic(() => {
-          run(
-            "insert into materials values(?,?,?,?,?)",
-            material,
-            section.id,
-            title,
-            JSON.stringify(pageList([{ title }])),
-            now(),
-          );
-          run("insert into notebook_notes values(?)", material);
-          run(
-            "insert into jobs values(?,?,?,'open',0,?,null,'')",
-            id,
-            material,
-            me.id,
-            now(),
-          );
-          return { id };
-        });
-      }
-      if (op === "readPage") {
-        const page = get(
-          "select * from live_pages where id=? and section=?",
-          a.id,
-          section.id,
-        );
-        requireValue(page);
-        return {
-          title: page.title,
-          pages: JSON.parse(page.pages),
-          rev: page.rev,
-        };
-      }
-      if (op === "material") {
-        const mat = get(
-          `select * from materials where id=? and section=?
-          and id not in (select material from notebook_notes)
-          and (?=1 or id in (select material from shared_materials))`,
-          a.material,
-          section.id,
-          Number(staff),
-        );
-        requireValue(mat);
-        return { title: mat.title, pages: JSON.parse(mat.pages) };
-      }
-      requireValue(staff && manage(section.course));
-      if (op === "linkPage" || op === "unlinkPage") {
-        if (op === "unlinkPage") {
-          requireValue(
-            run(
-              "delete from live_pages where id=? and section=?",
-              a.id,
-              section.id,
-            ).changes,
-          );
-          return {};
-        }
-        const title = str(a.title),
-          pages = JSON.stringify(pageList(a.pages));
-        if (!a.id) {
-          const id = uid();
-          run(
-            "insert into live_pages values(?,?,?,?,?,1,?)",
-            id,
-            section.id,
-            me.id,
-            title,
-            pages,
-            now(),
-          );
-          return { id, rev: 1 };
-        }
-        requireValue(
-          run(
-            "update live_pages set title=?,pages=?,rev=rev+1,updated=? where id=? and section=? and author=? and rev=?",
-            title,
-            pages,
-            now(),
-            a.id,
-            section.id,
-            me.id,
-            a.rev,
-          ).changes,
-          "Freigabe beendet oder neuerer Stand vorhanden.",
-          409,
-        );
-        return { id: a.id, rev: a.rev + 1 };
-      }
-      if (op === "share") {
-        requireValue(
-          typeof a.shared === "boolean" &&
-            get(
-              "select 1 from materials where id=? and section=? and id not in (select material from notebook_notes)",
-              a.material,
-              section.id,
-            ),
-        );
-        run(
-          a.shared
-            ? "insert or ignore into shared_materials values(?)"
-            : "delete from shared_materials where material=?",
-          a.material,
-        );
-        return {};
-      }
-      if (op === "publish") {
-        const id = uid(),
-          pages = pageList(a.pages);
-        run(
-          "insert into materials values(?,?,?,?,?)",
-          id,
-          section.id,
-          str(a.title),
-          JSON.stringify(pages),
-          now(),
-        );
-        return { id };
-      }
-      const materials = all(
-        "select id from materials where section=? and id not in (select material from notebook_notes) and (? is null or id=?)",
-        section.id,
-        a.material ?? null,
-        a.material ?? null,
-      );
-      const students = all(
-        "select u.id from users u join members m on m.user=u.id where m.course=? and u.role='student' and disabled=0",
-        section.course,
-      );
-      const targets = a.students ?? students.map((x) => x.id);
-      requireValue(
-        materials.length &&
-          Array.isArray(targets) &&
-          targets.length &&
-          targets.every((id) => students.some((s) => s.id === id)),
-        "Material oder Empfänger prüfen.",
-        400,
-      );
-      return atomic(() => {
-        let count = 0;
-        for (const m of materials)
-          for (const id of new Set(targets))
-            count += run(
-              "insert or ignore into jobs values(?,?,?,'open',0,?,null,'')",
-              uid(),
-              m.id,
-              id,
-              now(),
-            ).changes;
-        return { count };
+        if (a.add) prepareBook(c.id, target.id);
       });
+      return {};
     }
-    if (["job", "save", "review"].includes(op)) {
-      const job = get(jobsSQL + " where j.id=?", a.id);
-      requireValue(job && (staff ? manage(job.course) : job.student === me.id));
-      const detail = get(
-        "select content,feedback from jobs where id=?",
-        job.id,
-      );
-      if (op === "review") {
-        requireValue(staff);
-        requireValue(
-          ["returned", "reviewed"].includes(a.state) &&
-            job.state === "submitted",
-          "Nur eingereichte Arbeiten können zurückgegeben werden.",
-          409,
-        );
-        const result = run(
-          "update jobs set feedback=?,state=?,rev=rev+1,updated=? where id=? and rev=?",
-          str(a.feedback, 10000, true),
-          a.state,
-          now(),
-          job.id,
-          a.rev,
-        );
-        requireValue(result.changes, "Neuerer Stand vorhanden.", 409);
-        return { rev: job.rev + 1, state: a.state };
-      }
-      const pages = JSON.parse(
-        get("select pages from materials where id=?", job.material).pages,
-      );
-      if (op === "job")
-        return {
-          job,
-          pages,
-          feedback: detail.feedback,
-          content: detail.content
-            ? JSON.parse(detail.content)
-            : pages.map(() => ({ answer: "", strokes: [], texts: [] })),
-        };
-      requireValue(!staff && me.id === job.student);
-      requireValue(
-        ["open", "returned"].includes(job.state) && job.rev === a.rev,
-        "Arbeit wurde geändert. Lokalen Stand sichern und neu laden.",
-        409,
-      );
-      const state = a.submit ? "submitted" : job.state;
-      const content = workList(a.content, pages.length);
-      run(
-        "update jobs set content=?,state=?,rev=rev+1,updated=? where id=?",
-        JSON.stringify(content),
-        state,
-        now(),
-        job.id,
-      );
-      return { rev: job.rev + 1, state };
-    }
+    if (typeof op === "string" && Object.hasOwn(ops, op)) return ops[op](a);
     bad("Unbekannte Aktion.", 404);
   }
   const staticFiles = {
