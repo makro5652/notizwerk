@@ -189,7 +189,10 @@ struct TextBar: View {
       if m.textBlocks.count > 1 && m.writing == nil {
         FormatButton("arrow.triangle.merge", "Textblöcke zusammenführen") { m.mergeText() }
       }
-      FormatButton("speaker.wave.2", "Vorlesen") { m.readAloud() }
+      FormatButton("speaker.wave.2", "Vorlesen") {
+        m.readAloud()
+        m.writing?.focus()
+      }
       MoreMenu(m: m, session: session)
     }
   }
@@ -204,6 +207,8 @@ struct TextBar: View {
       .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.18)))
       .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
       .fixedSize()
+      // A click beside the buttons must not leave the keyboard with the bar.
+      .contentShape(Rectangle()).onTapGesture { m.writing?.focus() }
       .accessibilityElement(children: .contain).accessibilityLabel("Textleiste")
   }
 }

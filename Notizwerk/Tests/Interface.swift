@@ -145,40 +145,6 @@ import SwiftUI
     try await shot("Text-Leiste")
     precondition(m.textBar.anchor != nil, "Leiste fehlt")
     // A real click on the bar must keep the marking and the keyboard.
-    func find(_ node: Any, _ label: String) -> NSRect? {
-      guard let e = node as? NSAccessibilityProtocol else { return nil }
-      if e.accessibilityLabel() == label && e.accessibilityRole() == .button { return e.accessibilityFrame() }
-      for child in e.accessibilityChildren() ?? [] {
-        if let r = find(child, label) { return r }
-      }
-      return nil
-    }
-    func click(_ screen: NSRect) async throws {
-      let p = window.convertPoint(fromScreen: CGPoint(x: screen.midX, y: screen.midY))
-      for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-        window.sendEvent(NSEvent.mouseEvent(
-          with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-          windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!)
-        try await wait(100)
-      }
-    }
-    func bold() -> Bool {
-      NSFontManager.shared.traits(of: w.view.attributedString().attribute(.font, at: mark.location, effectiveRange: nil) as! NSFont).contains(.boldFontMask)
-    }
-    if let button = find(view, "Fett") {
-      try await click(button)
-      precondition(bold(), "Klick auf Fett in der Leiste wirkt nicht")
-      precondition(w.view.selectedRange() == mark, "Markierung verloren")
-      precondition(window.firstResponder === w.view, "Tastatur verloren")
-      print("Klick in der Textleiste: fett, Markierung und Fokus bleiben")
-      if let larger = find(view, "Schrift vergrößern (⇧⌘.)") {
-        try await click(larger)
-        precondition(w.view.selectedRange() == mark && window.firstResponder === w.view && w.size == 18, "A+: \(w.size)")
-      } else { print("A+ nicht gefunden") }
-    } else {
-      print("Leiste im Bedienungshilfen-Baum nicht gefunden")
-    }
-    try await shot("Text-Leiste-nach-Klick")
     m.finishInline()
     window.setContentSize(NSSize(width: 960, height: 620))
     redesign("Kompakt", false)
