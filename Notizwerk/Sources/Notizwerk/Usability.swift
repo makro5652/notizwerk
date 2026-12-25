@@ -144,15 +144,19 @@ extension Desk {
         var s = page
         s.id = UUID()
         s.assignment = nil
+        s.course = nil
+        for i in s.items.indices { s.items[i].locked = s.items[i].locked && s.items[i].kind != .pen }
         s.name += " Kopie"
         m.add(s)
       }
-      Button("Verschieben nach …") { m.pick = .move(page.id) }
+      if page.course?.tag.area != "student" { Button("Verteilen …") { distribute(page.id) } }
+      Button("Verschieben nach …") { m.pick = .move(page.id) }.disabled(
+        page.course.map { !$0.tag.writable || $0.tag.fixed } ?? false)
       Button("Link kopieren") { m.copyLink(page.id) }
       Button("Seite löschen", role: .destructive) {
         activate(page)
         m.removePage()
-      }.disabled(m.lib.pages.count < 2)
+      }.disabled(m.lib.pages.count < 2 || page.course.map { !$0.tag.writable || $0.tag.fixed } ?? false)
     }
   }
   func choose(_ s: Sheet) {

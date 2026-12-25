@@ -161,6 +161,11 @@ extension Board {
       return
     }
     let j = indices[p + amount]
+    if page.course != nil {
+      let next = amount < 0 ? j : p + 2 < indices.count ? indices[p + 2] : nil
+      if let node = page.node { move(page.id, to: node, before: next.map { lib.pages[$0].id }) }
+      return
+    }
     checkpoint()
     lib.pages.swapAt(current, j)
     current = j

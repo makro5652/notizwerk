@@ -333,6 +333,14 @@ final class Canvas: NSView {
         || CGRect(origin: .zero, size: m.page.paper.size).contains(p)
     else { return }
     if m.tool != .select { m.selection = [] }
+    if [.select, .hand].contains(m.tool), m.readOnly || e.clickCount == 2, let id = m.courseLink(at: p) {
+      m.follow(id)
+      return
+    }
+    if m.readOnly && ![.select, .lasso, .laser, .pipette, .hand].contains(m.tool) {
+      m.refuse()
+      return
+    }
     if m.page.off?.contains(m.layer) == true
       && [.text, .pen, .marker, .line, .arrow, .rect, .oval, .felt].contains(m.tool)
     {

@@ -225,6 +225,12 @@ test("Klassenbuch mit getrennten Konten und Neustart", async (t) => {
     await teacher(op, { id: note.id, title: "X", area: "prep" }, 403);
   await b("moveNode", { id: note.id, parent: null }, 403);
 
+  // Own pages may grow, distributed ones keep their sheets.
+  const two_ = { rev: 0, sheets: [{ title: "1" }, { title: "2" }], content: [{ answer: "a" }, { answer: "b" }] };
+  await a("save", { id: note.id, ...two_ });
+  assert.equal((await a("page", { id: note.id })).pages.length, 2);
+  await a("save", { id: mine.id, ...two_ }, 400);
+
   // Work, hand in, correct.
   const j = mine.id;
   const content = [{ answer: "Meine Lösung", strokes: [{ points: [[0, 0], [1, 1]], color: "#003366", width: 3 }] }];

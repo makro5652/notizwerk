@@ -64,6 +64,7 @@ extension Board {
   }
   func beginWord(_ source: Item) {
     finishInline()
+    if readOnly { return refuse() }
     let fresh = !page.items.contains { $0.id == source.id }
     var t = fresh ? newItem(source) : source
     if fresh && page.paper != .free {

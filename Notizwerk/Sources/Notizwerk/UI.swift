@@ -128,8 +128,7 @@ struct Desk: View {
   @ObservedObject var m: Board
   @StateObject var school = School()
   @State var courses = false
-  @State var selectedPupil = ""
-  @State var showPupils = false
+  @State var sending: UUID?
   @State var jump = false
   @State var archive = false
   @State var preview: PDFDocument?
@@ -180,6 +179,9 @@ struct Desk: View {
               Button("Abbrechen") { m.incoming.removeFirst() }
             }.padding(.horizontal, 16).padding(.vertical, 8).background(teal.opacity(0.1))
           }
+          if !m.privacy && !m.focusMode {
+            CourseBar(m: m, school: school) { distribute($0) }
+          }
           Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             .overlay(alignment: .bottom) { undoNotice }
           if showBottom {
@@ -215,7 +217,7 @@ struct Desk: View {
             hint: pick == .link ? "Linkziel suchen" : "Verschieben nach")
         }
         if courses {
-          SchoolView(m: m, school: school, show: $courses, pupil: selectedPupil).background(
+          SchoolView(m: m, school: school, show: $courses).background(
             Color(nsColor: .windowBackgroundColor))
         }
         if let preview {
@@ -230,14 +232,28 @@ struct Desk: View {
           }.padding().background(Color(nsColor: .windowBackgroundColor))
         }
       }
-      .onAppear { school.board = m }
+      .onAppear { school.attach(m) }
+      .sheet(isPresented: Binding(get: { sending != nil }, set: { if !$0 { sending = nil } })) {
+        if let sending {
+          DistributeView(m: m, school: school, source: sending) { self.sending = nil }
+        }
+      }
+      .confirmationDialog(
+        m.question?.title ?? "",
+        isPresented: Binding(get: { m.question != nil }, set: { if !$0 { m.question = nil } }),
+        titleVisibility: .visible, presenting: m.question
+      ) { q in
+        Button(q.button) { q.action() }
+        Button("Abbrechen", role: .cancel) {}
+      }
+      .onChange(of: m.page.id) { _, _ in
+        guard !school.user.isEmpty, school.outdated(m.page) else { return }
+        let id = m.page.id
+        school.act { try await school.load(m, id) }
+      }
       .onChange(of: courses) { _, open in
-        if !open { selectedPupil = "" }
         if open && !school.busy && !school.user.isEmpty {
-          if let id = school.courseID(m), school.cid != id {
-            school.cid = id
-            school.detail = [:]
-          }
+          if let id = school.courseID(m) { school.cid = id }
           school.run { try await school.sync(m) }
         }
       }
@@ -245,10 +261,7 @@ struct Desk: View {
         while !Task.isCancelled {
           do { try await Task.sleep(nanoseconds: 12_000_000_000) } catch { return }
           guard !school.busy, !school.user.isEmpty, !m.copying, !m.editingInline else { continue }
-          if !courses, let id = school.courseID(m), school.cid != id {
-            school.cid = id
-            school.detail = [:]
-          }
+          if !courses, sending == nil, let id = school.courseID(m), school.cid != id { school.cid = id }
           school.busy = true
           do {
             try await school.sync(m)
@@ -286,10 +299,9 @@ struct Desk: View {
       }
       .onChange(of: m.page.book) { _, _ in
         m.rememberBook()
-        if !courses && !school.busy, let id = school.courseID(m), school.cid != id {
+        if !courses, sending == nil, let id = school.courseID(m), school.cid != id {
           school.cid = id
-          school.detail = [:]
-          school.run { try await school.refresh() }
+          school.act { try await school.refresh() }
         }
       }
       .onChange(of: m.privacy) { _, v in if v { choosingBook = false } }
@@ -444,51 +456,19 @@ struct Desk: View {
     }
   }
   func rename() { m.prompt("Seite umbenennen", m.page.name) { m.renamePage($0) } }
-  var pupilList: some View {
-    let people = school.detail.rows("members").filter { $0.text("role") == "student" }
-    return DisclosureGroup("Schülerhefte · " + String(people.count), isExpanded: $showPupils) {
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 4) {
-          ForEach(people.indices, id: \.self) { i in
-            let person = people[i]
-            Button {
-              m.finishInline()
-              selectedPupil = person.text("id")
-              courses = true
-            } label: {
-              HStack {
-                Image(systemName: "person.crop.circle")
-                Text(person.text("name")).lineLimit(1)
-                Spacer()
-                Image(systemName: "chevron.right").font(.caption)
-              }.padding(4).contentShape(Rectangle())
-            }.buttonStyle(.plain).help(person.text("login"))
-          }
-        }
-      }.frame(height: min(132, CGFloat(people.count) * 28))
-    }.font(.callout)
-  }
   var side: some View {
     VStack(alignment: .leading, spacing: 12) {
       pageHeader
-      if school.courseID(m) != nil {
-        Button {
-          m.finishInline()
-          courses = true
-        } label: {
-          Label(
-            school.teacher ? "Material & Schülerhefte" : "Material & mein Heft",
-            systemImage: "person.2")
-        }.buttonStyle(.borderedProminent)
-        if school.teacher && school.courseID(m) == school.cid {
-          pupilList
-        }
-        if let link = m.lib.sharedPages?[m.page.id.uuidString], link.account == school.account {
-          Label("Mit dem Kurs geteilt", systemImage: "antenna.radiowaves.left.and.right").font(
-            .caption)
-        }
-        if !school.syncStatus.isEmpty {
-          Text(school.syncStatus).font(.caption).foregroundStyle(.secondary)
+      if m.courseTag(m.page.node) != nil {
+        HStack {
+          Button {
+            m.finishInline()
+            courses = true
+          } label: {
+            Label(school.user.isEmpty ? "Verbinden" : "Kurs verwalten", systemImage: "person.2")
+          }
+          Text(school.syncStatus).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            .help(school.syncStatus)
         }
       }
       libraryList

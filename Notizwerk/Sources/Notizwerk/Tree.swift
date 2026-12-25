@@ -21,6 +21,7 @@ struct Node: Identifiable, Codable, Equatable {
   // Fixed name of books from before 0.13. Colors, cards, pins and courses refer to the tag.
   var key: String?
   var deleted: Date?  // Set on the top node of an archived branch.
+  var course: CourseTag?
   var tag: String { key ?? id.uuidString }
 }
 enum Pick: Equatable {
@@ -154,6 +155,7 @@ extension Library {
       var n = old
       n.id = map[old.id]!
       n.key = nil
+      n.course = nil
       n.parent = old.parent.map { map[$0] ?? $0 }
       return n
     }
@@ -162,6 +164,7 @@ extension Library {
       s.id = map[old.id]!
       s.node = old.node.map { map[$0] ?? $0 }
       s.assignment = nil
+      s.course = nil
       for i in s.items.indices {
         if let id = NodeLink.target(s.items[i].value), let copy = map[id] {
           s.items[i].value = NodeLink.string(copy)
@@ -229,7 +232,18 @@ extension Board {
 
   @discardableResult
   func newNode(_ kind: NodeKind, _ title: String, in parent: UUID?) -> UUID? {
+    let parent = landing(parent)
     guard parent == nil || outline.nodes[parent!]?.kind.accepts(kind) == true else { return nil }
+    if mayWrite(parent), courseTag(parent) != nil {
+      guard courseCall != nil else {
+        error = "Zum Ändern der Kursgliederung bitte im Kurs anmelden."
+        return nil
+      }
+      let n = Node(parent: parent, kind: kind, title: title)
+      rearrange { $0.nodes = ($0.nodes ?? []) + [n] }
+      courseChanged?()
+      return n.id
+    }
     let n = Node(parent: parent, kind: kind, title: title)
     // Books and sections start with a page, folders stay empty.
     var s = Sheet()
@@ -241,6 +255,10 @@ extension Board {
     return n.id
   }
   func renameNode(_ id: UUID, _ title: String) {
+    if let t = lib.nodes?.first(where: { $0.id == id })?.course, t.area != nil {
+      if t.writable && !t.fixed && !t.heading { course("renameNode", id, ["title": title]) }
+      return
+    }
     rearrange {
       guard let i = $0.nodes?.firstIndex(where: { $0.id == id }) else { return }
       $0.nodes![i].title = title
@@ -249,6 +267,10 @@ extension Board {
   }
   func renamePage(_ title: String) {
     let id = page.id
+    if let c = page.course, !(c.original && c.tag.staff) {
+      if c.tag.writable && !c.tag.fixed { course("renameNode", id, ["title": title]) }
+      return
+    }
     rearrange {
       guard let i = $0.pages.firstIndex(where: { $0.id == id }) else { return }
       $0.pages[i].name = title
@@ -257,6 +279,7 @@ extension Board {
   }
 
   func canMove(_ id: UUID, to parent: UUID?) -> Bool {
+    if canMoveCourse(id, to: parent) == false { return false }
     let o = outline
     if let n = o.nodes[id] {
       guard let parent else { return n.kind != .section }
@@ -269,6 +292,8 @@ extension Board {
   @discardableResult
   func move(_ id: UUID, to parent: UUID?, before sibling: UUID? = nil) -> Bool {
     guard id != sibling, canMove(id, to: parent) else { return false }
+    if moveCourse(id, to: parent, before: sibling) { return true }
+    defer { if courseTag(parent) != nil { courseChanged?() } }
     rearrange {
       if let i = $0.nodes?.firstIndex(where: { $0.id == id }) {
         var n = $0.nodes!.remove(at: i)
@@ -289,6 +314,14 @@ extension Board {
       let i = list.firstIndex(where: { $0.id == id }), list.indices.contains(i + amount)
     else { return }
     let other = list[i + amount].id
+    if n.course?.area != nil {
+      if amount < 0 {
+        move(id, to: n.parent, before: other)
+      } else {
+        move(id, to: n.parent, before: list.indices.contains(i + 2) ? list[i + 2].id : nil)
+      }
+      return
+    }
     rearrange {
       guard let a = $0.nodes?.firstIndex(where: { $0.id == id }),
         let b = $0.nodes?.firstIndex(where: { $0.id == other })
@@ -299,6 +332,10 @@ extension Board {
 
   @discardableResult
   func deleteNode(_ id: UUID) -> Bool {
+    if let t = lib.nodes?.first(where: { $0.id == id })?.course, t.area != nil {
+      if t.writable && !t.fixed && !t.heading { course("deleteNode", id) }
+      return true
+    }
     let o = outline
     let branch = o.branch(id)
     let ids = Set(branch.map(\.id))
@@ -320,10 +357,10 @@ extension Board {
       l.pages = left.map { l.pages[$0] }
       l.nodes?.removeAll { ids.contains($0.id) }
     }
-    let shared = gone.contains { lib.sharedPages?[past.last!.pages[$0].id.uuidString] != nil }
+    let shared = branch[0].course != nil
     notice =
       "„\(branch[0].title)“ ins Archiv verschoben"
-      + (shared ? ". Geteilte Seiten bleiben im Kurs sichtbar" : "")
+      + (shared ? ". Der Kurs auf dem Server bleibt unverändert" : "")
     return true
   }
   // Top nodes of deleted branches.
@@ -445,8 +482,10 @@ extension Board {
       || (lib.trash ?? []).contains(where: { $0.id == id })
     {
       lost = id
+    } else if let courseSeek, page.course != nil {
+      courseSeek(id)
     } else {
-      error = "Das Ziel dieses Links gibt es nicht mehr."
+      error = "Das Ziel dieses Links gibt es hier nicht oder es ist nicht freigegeben."
     }
   }
   // Brings a deleted link target back. A page inside a deleted branch needs the whole branch.

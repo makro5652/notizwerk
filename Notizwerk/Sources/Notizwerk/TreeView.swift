@@ -25,6 +25,23 @@ extension Desk {
     add(root.id, 0)
     return result
   }
+  // The three areas and what was handed out stay in place.
+  func movable(_ n: Node) -> Bool {
+    guard let t = n.course else { return true }
+    if t.heading { return n.kind == .book }
+    return t.writable && !t.fixed
+  }
+  func distribute(_ id: UUID) {
+    guard !school.user.isEmpty, school.teacher, !school.courses.isEmpty else {
+      m.error = "Zum Verteilen bitte als Lehrkraft im Kurs anmelden."
+      return
+    }
+    m.finishInline()
+    if let course = m.courseTag(id)?.course ?? m.lib.pages.first(where: { $0.id == id })?.course?.tag.course {
+      school.cid = course
+    }
+    sending = id
+  }
   func toggle(_ n: Node) {
     if m.collapsed.contains(n.tag) { m.collapsed.remove(n.tag) } else { m.collapsed.insert(n.tag) }
   }
@@ -78,8 +95,10 @@ extension Desk {
     Button("Neues Heft …") { create(.book, in: parent) }
   }
   @ViewBuilder func nodeMenu(_ n: Node) -> some View {
+    let tag = m.courseTag(n.id)
+    if tag?.writable != false {
     Button("Neue Seite") {
-      var s = Sheet()
+      var s = Sheet(paper: tag == nil ? .free : .portrait)
       s.node = n.id
       m.collapsed.remove(n.tag)
       choosingBook = false
@@ -88,19 +107,27 @@ extension Desk {
     }
     if n.kind != .section { createMenu(in: n.id) }
     Divider()
+    }
+    if (tag == nil || n.course?.area == "library" || n.course?.area == "prep") && n.course?.heading != true {
+      Button("Verteilen …") { distribute(n.id) }
+    }
+    if movable(n) {
     Button("Umbenennen …") {
       m.prompt(n.kind.rawValue + " umbenennen", n.title) { m.renameNode(n.id, $0) }
     }
     Button("Verschieben nach …") { m.pick = .move(n.id) }
     Button("Nach oben") { m.shiftNode(n.id, -1) }
     Button("Nach unten") { m.shiftNode(n.id, 1) }
-    Button("Duplizieren") { m.duplicateNode(n.id) }
+    }
+    if tag == nil { Button("Duplizieren") { m.duplicateNode(n.id) } }
     Button("Link kopieren") { m.copyLink(n.id) }
     Button("Als PDF …") {
       m.export(m.outline.treePages(n.id).map { m.lib.pages[$0] }, name: n.title)
     }
-    Divider()
-    Button(n.kind.rawValue + " löschen", role: .destructive) { m.deleteNode(n.id) }
+    if movable(n) {
+      Divider()
+      Button(n.kind.rawValue + " löschen", role: .destructive) { m.deleteNode(n.id) }
+    }
   }
 
   // Search panel for link targets and new places.

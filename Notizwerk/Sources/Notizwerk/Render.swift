@@ -118,6 +118,7 @@ final class Paint {
     }
     switch t.kind {
     case .pdf: drawPDF(t, b, c)
+    case .link where t.asset == Board.linkMark: break  // Part of the picture below.
     case .audio, .link, .file:
       c.clip(to: b)
       NSColor(hex: "E3F4F1").setFill()

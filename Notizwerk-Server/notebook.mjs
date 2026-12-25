@@ -389,14 +389,21 @@ export function notebook({ db, get, all, run, atomic, directory }) {
           "Arbeit wurde geändert. Lokalen Stand sichern und neu laden.",
           409,
         );
-        const count = JSON.parse(get("select pages from sheets where id=?", p.sheet).pages).length;
+        // Own pages may change their number of sheets, distributed ones may not.
+        const sheets = a.sheets && !p.fixed ? pageList(a.sheets).map((x) => ({ ...x, image: "" })) : null;
+        const count = (sheets ?? JSON.parse(get("select pages from sheets where id=?", p.sheet).pages)).length;
         const content = JSON.stringify(workList(a.content, count));
         const state = a.submit ? "submitted" : p.state;
         const version = p.version + Number(content !== p.content);
-        run(
-          "update leaves set content=?,state=?,rev=rev+1,version=?,updated=? where node=?",
-          content, state, version, now(), p.id,
-        );
+        atomic(() => {
+          run(
+            "update leaves set content=?,state=?,rev=rev+1,version=?,updated=? where node=?",
+            content, state, version, now(), p.id,
+          );
+          if (!sheets) return;
+          run("update leaves set sheet=? where node=?", addSheet(JSON.stringify(sheets)), p.id);
+          dropSheet(p.sheet);
+        });
         return { rev: p.rev + 1, state, version };
       },
       review(a) {

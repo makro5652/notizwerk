@@ -182,6 +182,7 @@ struct Sheet: Identifiable, Codable, Equatable {
   var id = UUID(), book = "Unterricht", name = "Neue Seite", paper = Paper.free, grid = Grid.dots,
     items = [Item]()
   var section: String?, assignment: Assignment?
+  var course: CoursePage?
   var node: UUID?  // Place in the tree. Book and section are derived from it.
   var off: [String]?
   var pdfText: String?
@@ -276,6 +277,13 @@ final class Board: ObservableObject {
   @Published var error: String?
   @Published var pick: Pick?
   @Published var lost: UUID?  // Deleted link target.
+  @Published var question: Question?
+  // Set while the app is connected to a course server.
+  var courseCall: ((String, [String: Any]) -> Void)?
+  var courseChanged: (() -> Void)?
+  var courseSeek: ((UUID) -> Void)?
+  var refused: UUID?
+  var publishing = false
   @Published var playing: UUID?
   @Published var fontSize = 22.0
   @Published var past = [Library]()
@@ -430,9 +438,13 @@ final class Board: ObservableObject {
     future = []
   }
   func edit(_ f: (inout Sheet) -> Void) {
-    checkpoint()
     var s = page
     f(&s)
+    if readOnly && (s.items != page.items || s.paper != page.paper || s.grid != page.grid) {
+      refuse()
+      return
+    }
+    checkpoint()
     page = s
     changed()
   }
@@ -450,6 +462,11 @@ final class Board: ObservableObject {
       guard let l = past.popLast() else { return }
       future.append(lib)
       current = 0
+      lib = l
+    }
+    if let now = redo ? past.last : future.last, now.nodes?.contains(where: { $0.course != nil }) == true {
+      var l = lib
+      l.keepCourses(from: now)
       lib = l
     }
     current = lib.pages.firstIndex { $0.id == id } ?? 0
@@ -480,12 +497,25 @@ final class Board: ObservableObject {
     checkpoint()
     var s = s
     if s.node == nil && s.section == nil && s.book == page.book { s.node = page.node }
+    if let node = s.node { s.node = landing(node) }
+    defer { if let node = s.node, courseTag(node) != nil { courseChanged?() } }
     lib.pages.append(s)
     go(lib.pages.count - 1)
     changed()
   }
   func removePage() {
     guard lib.pages.count > 1 else { return }
+    if let c = page.course {
+      if c.tag.writable && !c.tag.fixed {
+        course("deleteNode", page.id)
+      } else {
+        error =
+          c.tag.staff
+          ? "In Schülerheften kannst du nichts löschen."
+          : "Diese Seite gehört zum Kurs und lässt sich nicht löschen."
+      }
+      return
+    }
     checkpoint()
     let i = current
     lib.trash = (lib.trash ?? []) + [page]
