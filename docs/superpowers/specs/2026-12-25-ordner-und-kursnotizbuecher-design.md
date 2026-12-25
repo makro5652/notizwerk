@@ -1,6 +1,6 @@
 # Ordner, Links und Kursnotizbücher
 
-Stand 25.12.2026. Entwurf, noch nicht freigegeben.
+Stand 25.12.2026. Vom Nutzer am 25.12.2026 mit zwei Änderungen freigegeben: Inhaltsbibliothek immer für alle sichtbar, eigener Vorbereitungsordner für Lehrkräfte.
 Kennzeichnung: **(N)** = vom Nutzer so gewünscht, **(V)** = Vorschlag, durch Freigabe dieses Dokuments bestätigt.
 
 ## Absicht
@@ -11,7 +11,7 @@ Hefte lassen sich gliedern und verlinken. Ein Kurs wird an einem Ort geführt wi
 
 - Hefte und Ordner beliebig verschachteln (N).
 - Links auf Hefte, Ordner, Abschnitte und Seiten (N).
-- Kursnotizbuch mit Inhaltsbibliothek, Bereich „Nur Lehrkräfte“ und Schülerheften (N).
+- Kursnotizbuch mit Inhaltsbibliothek, Bereich „Vorbereitung“ und Schülerheften (N).
 - Seiten an alle, an Gruppen oder an Einzelne verteilen (N).
 - Gleicher Aufbau im Browser (N).
 
@@ -73,8 +73,8 @@ Der Nutzer beschreibt Ergebnisse, nicht die Technik. Die Wahl hat Claude getroff
 
 ```
 Kurs · Chemie 9b
-├─ Inhaltsbibliothek      Lehrkräfte schreiben, Klasse liest
-├─ Nur Lehrkräfte         für Lernende unsichtbar
+├─ Inhaltsbibliothek      immer für alle im Kurs sichtbar, Lehrkräfte schreiben
+├─ Vorbereitung           nur für Lehrkräfte des Kurses sichtbar
 └─ Schülerhefte
    ├─ Anna                Anna schreibt, Lehrkräfte lesen und korrigieren
    └─ Ben
@@ -85,10 +85,12 @@ Kurs · Chemie 9b
 - Ein Kursnotizbuch kann am Mac in eigene Ordner einsortiert werden. Das ändert nur die eigene Ansicht.
 - Der Server setzt alle Rechte durch, nicht nur die Oberfläche.
 
-### Inhaltsbibliothek und Nur Lehrkräfte
+### Inhaltsbibliothek und Vorbereitung
 
+- Die Inhaltsbibliothek ist in jedem Kursnotizbuch vorhanden und für alle Mitglieder immer sichtbar (N). Es gibt keine Einzelfreigabe und kein Ausblenden einzelner Inhalte.
+- „Vorbereitung“ ist der eigene Ordner der Lehrkräfte (N). Alle Lehrkräfte des Kurses teilen ihn sich (V). Verschieben von dort in die Inhaltsbibliothek veröffentlicht.
 - Seiten werden nach Änderungen automatisch übertragen, wie heute geteilte Seiten. Das bearbeitbare Original bleibt auf dem Mac, auf dem die Seite entstand. Browser, weitere Lehrkräfte und andere Macs sehen das Seitenbild und können eine Kopie anlegen.
-- Verschieben oder Kopieren in die Inhaltsbibliothek macht Inhalte sichtbar. Beim Verschieben aus einem privaten Heft oder aus „Nur Lehrkräfte“ kommt deshalb eine Rückfrage (V).
+- Verschieben oder Kopieren in die Inhaltsbibliothek macht Inhalte sichtbar. Beim Verschieben aus einem privaten Heft oder aus „Vorbereitung“ kommt deshalb eine Rückfrage (V).
 - Ausgeblendete und private Objekte werden wie heute nicht übertragen.
 
 ### Schülerhefte
@@ -103,7 +105,7 @@ Kurs · Chemie 9b
 
 - Gruppen gehören zu einem Kurs, haben einen Namen und beliebige Mitglieder. Eine Person kann in mehreren Gruppen sein. Lehrkräfte verwalten sie am Mac und im Browser. Lernende sehen Gruppen nicht (V).
 - Rechtsklick auf Seite, Abschnitt oder Ordner → „Verteilen …“. Empfänger: alle, eine oder mehrere Gruppen, einzelne Personen oder eine Mischung. Wer mehrfach erfasst ist, bekommt eine Kopie. Danach den Zielabschnitt wählen. Vor dem Senden steht die Liste der Empfänger da.
-- Verteilen funktioniert aus der Inhaltsbibliothek, aus „Nur Lehrkräfte“ und aus privaten Heften.
+- Verteilen funktioniert aus der Inhaltsbibliothek, aus „Vorbereitung“ und aus privaten Heften.
 - Jede Person erhält eine unabhängige Kopie. Fehlt der Zielabschnitt in einem Heft, wird er angelegt. Bei Abschnitten und Ordnern wird die Gliederung mitkopiert.
 - Erneutes Verteilen derselben Vorlage überspringt vorhandene Kopien und versorgt nur neue Empfänger. „Als neue Fassung verteilen“ legt bewusst eine weitere Kopie an.
 - Die Lehrkraft sieht je verteilter Seite, filterbar nach Gruppe: offen, abgegeben, zurückgegeben, korrigiert.
@@ -137,11 +139,11 @@ Kurs · Chemie 9b
 |---|---|
 | Fortlaufend geteilte Seite | Inhaltsbibliothek, gleichnamiger Abschnitt |
 | Zum Lesen geteiltes Material | Inhaltsbibliothek, gleichnamiger Abschnitt |
-| Nicht geteiltes Material auf dem Server | Nur Lehrkräfte, gleichnamiger Abschnitt |
+| Nicht geteiltes Material auf dem Server | Vorbereitung, gleichnamiger Abschnitt |
 | Schülerarbeit oder eigene Schülerseite | Heft der Person, gleichnamiger Abschnitt, mit Status und Rückmeldung |
 | Nicht geteilte Seite im Kursheft auf dem Mac | bleibt privat in einem lokalen Heft „Kurs · … (privat)“ |
 
-Die letzte Zeile weicht vom ersten Vorschlag ab: „Nur Lehrkräfte“ hätte diese bisher rein lokalen Seiten für weitere Lehrkräfte und die Administration sichtbar gemacht.
+Die letzte Zeile weicht vom ersten Vorschlag ab: „Vorbereitung“ hätte diese bisher rein lokalen Seiten für weitere Lehrkräfte und die Administration sichtbar gemacht.
 
 - Die Datenbank wird vor der Umstellung automatisch gesichert. Die Umstellung läuft ganz oder gar nicht.
 - Eine ältere Mac-App erhält vom neuen Server die Aufforderung zum Aktualisieren. Eine neue App an einem alten Server lässt private Hefte unberührt und meldet den nötigen Serverstand.
