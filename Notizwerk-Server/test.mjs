@@ -129,6 +129,8 @@ test("Klassenbuch mit getrennten Konten und Neustart", async (t) => {
   await teacher("moveNode", { id: prep, area: "library", parent: null });
   assert.equal((await a("page", { id: ethan.id })).page.title, "Ethan");
   await a("page", { id: secret.id }, 403);
+  await a("find", { id: secret.id }, 403);
+  assert.equal((await a("find", { id: ethan.id })).course, course);
   await teacher("moveNode", { id: prep, parent: alkane }, 400);
   const nested = (await make(teacher, "book", "Heft", { parent: prep })).id;
   await teacher("moveNode", { id: prep, parent: nested }, 400);
@@ -137,6 +139,11 @@ test("Klassenbuch mit getrennten Konten und Neustart", async (t) => {
     await c("renameNode", { id: prep, title: "X" }, 403);
     await c("deleteNode", { id: prep }, 403);
   }
+  const chosen = randomUUID();
+  assert.equal((await make(teacher, "page", "Von der App", { area: "prep", id: chosen })).id, chosen);
+  await make(a, "page", "Doppelt", { id: chosen }, 409);
+  await make(a, "page", "Falsch", { id: "x" }, 400);
+  await teacher("deleteNode", { id: chosen });
   // Order.
   const second = (await make(teacher, "folder", "Zweiter", { area: "library" })).id;
   await teacher("moveNode", { id: second, area: "library", before: prep });

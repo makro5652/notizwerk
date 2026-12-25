@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { bad, now, pageList, requireValue, str, workList } from "./checks.mjs";
 const uid = () => randomUUID();
 const hidden = "Nicht freigegeben.";
+const isID = (x) => typeof x === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x);
 const containers = ["book", "folder", "section"];
 
 const schema = `
@@ -91,7 +92,7 @@ export function notebook({ db, get, all, run, atomic, directory }) {
         for (const c of all("select id from courses")) {
           run("insert into standards values(?,'Allgemein',0)", c.id);
           for (const s of all("select * from sections where course=? order by rowid", c.id))
-            addNode({ id: s.id, course: c.id, area: "library", kind: "section", title: s.title });
+            rootSection(c.id, "library", null, s.title);
           for (const m of all("select user from members where course=?", c.id)) prepareBook(c.id, m.user);
         }
         const course = (s) => get("select course from sections where id=?", s).course;
@@ -100,12 +101,13 @@ export function notebook({ db, get, all, run, atomic, directory }) {
           if (get("select 1 from notebook_notes where material=?", m.id)) continue;
           const shared = !!get("select 1 from shared_materials where material=?", m.id);
           const at = course(m.section);
-          const parent = shared ? m.section : rootSection(at, "prep", null, title(m.section));
+          const parent = rootSection(at, shared ? "library" : "prep", null, title(m.section));
           addNode({ id: m.id, course: at, area: shared ? "library" : "prep", parent, kind: "page", title: m.title });
           addLeaf(m.id, m.id, { rev: 1, updated: m.created });
         }
         for (const p of all("select * from live_pages order by rowid")) {
-          addNode({ id: p.id, course: course(p.section), area: "library", parent: p.section, kind: "page", title: p.title });
+          const at = course(p.section);
+          addNode({ id: p.id, course: at, area: "library", parent: rootSection(at, "library", null, title(p.section)), kind: "page", title: p.title });
           addLeaf(p.id, addSheet(p.pages), { author: p.author, rev: p.rev, updated: p.updated });
         }
         for (const j of all("select * from jobs order by rowid")) {
@@ -175,7 +177,7 @@ export function notebook({ db, get, all, run, atomic, directory }) {
         };
         requireValue(
           Number.isInteger(l.page) && l.page >= 0 && l.page < 40 &&
-            (l.target === null || /^[0-9a-f-]{32,36}$/i.test(l.target)),
+            (l.target === null || isID(l.target)),
           "Ungültige Links.",
           400,
         );
@@ -276,12 +278,18 @@ export function notebook({ db, get, all, run, atomic, directory }) {
         result.trash = t.rows.filter((n) => n.deleted).map((n) => ({ ...publicNode(n), deleted: n.deleted }));
         return result;
       },
+      // Where a link leads. Unknown and private targets get the same answer.
+      find(a) {
+        const n = read(a.id);
+        return { course: n.course, kind: n.kind };
+      },
       createNode(a) {
         requireValue(typeof a.course === "string", "Kurs fehlt.", 400);
         requireValue([...containers, "page"].includes(a.kind), "Ungültige Art.", 400);
         const at = place(a, a.course, a.kind), title = str(a.title, 180);
+        requireValue(a.id === undefined || isID(a.id), "Ungültige Kennung.", 400);
         return atomic(() => {
-          const id = addNode({ ...at, course: a.course, kind: a.kind, title });
+          const id = addNode({ ...at, id: a.id, course: a.course, kind: a.kind, title });
           if (a.kind !== "page") return { id };
           // Students start with an empty page. Images come from staff only.
           const pages = pageList(staff ? a.pages : [{ title, landscape: a.landscape }]);
