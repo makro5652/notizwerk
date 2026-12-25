@@ -1381,3 +1381,114 @@ label[hidden] {
 .row > .filter {
   margin: 0;
 }
+
+/* Tasks, new pages and feedback snippets */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.new {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-left: 6px;
+  border-radius: 10px;
+  background: #0a84ff;
+}
+.dot {
+  width: auto;
+  height: auto;
+  background: none;
+  font: 700 13px/1 system-ui;
+}
+.dot.submitted,
+.dot.returned,
+.dot.reviewed {
+  background: none;
+}
+aside button[data-do]:not(.active) .dot.submitted {
+  color: #c07400;
+}
+aside button[data-do]:not(.active) .dot.returned {
+  color: #d64545;
+}
+aside button[data-do]:not(.active) .dot.reviewed {
+  color: #2b9a55;
+}
+.tag {
+  white-space: nowrap;
+}
+.tag.overdue {
+  background: #ffd9d9;
+  color: #8c1414;
+}
+.tag.overdue::before {
+  content: "! ";
+}
+.task {
+  border-top: 1px solid var(--rule);
+  padding-bottom: 6px;
+}
+article details {
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+article details.older {
+  border-top: 1px solid var(--rule);
+  padding: 10px 0 0;
+}
+.mine:is(.returned, .overdue) {
+  border-left: 5px solid;
+  padding-left: 10px;
+}
+.mine.returned {
+  border-left-color: #e08a00;
+}
+.mine.overdue {
+  border-left-color: #cf3b3b;
+}
+.due {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 10px;
+}
+.peers {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  padding-top: 0;
+}
+.peers button {
+  white-space: nowrap;
+  padding-inline: 9px;
+}
+aside .leaf .grow {
+  min-width: 0;
+}
+button:disabled[data-do="peer"] {
+  cursor: default;
+}
+.snippets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+.snippet {
+  display: flex;
+  max-width: 100%;
+  gap: 2px;
+}
+@media print {
+  .peers,
+  .snippets {
+    display: none !important;
+  }
+}
