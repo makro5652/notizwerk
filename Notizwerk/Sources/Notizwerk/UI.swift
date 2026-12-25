@@ -117,6 +117,13 @@ struct EditBox: View {
     }.padding(.horizontal, 16).padding(.vertical, 8)
   }
 }
+struct ZoomButton: View {
+  let m: Board
+  @ObservedObject var level: ZoomLevel
+  var body: some View {
+    Button("\(level.percent) %") { m.zoom(1 / m.scale) }.buttonStyle(.plain).monospacedDigit()
+  }
+}
 struct Desk: View {
   @ObservedObject var m: Board
   @StateObject var school = School()
@@ -835,7 +842,7 @@ struct Desk: View {
         Text(m.status).lineLimit(1).help(m.status)
       }
       icon("minus", "Verkleinern") { m.zoom(0.8) }
-      Button("\(Int(m.scale*100)) %") { m.zoom(1 / m.scale) }.buttonStyle(.plain).monospacedDigit()
+      ZoomButton(m: m, level: m.zoomLevel)
       icon("plus", "Vergrößern") { m.zoom(1.25) }
       icon("arrow.up.left.and.arrow.down.right", "Alles zeigen") { m.fit() }
       icon("questionmark.circle", "Kurzhilfe") { help.toggle() }.popover(isPresented: $help) {

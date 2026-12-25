@@ -208,6 +208,13 @@ struct Editor: Identifiable {
   var title: String, text: String
   let apply: (String) -> Void
 }
+final class ZoomLevel: ObservableObject {
+  @Published fileprivate(set) var value = 100
+  var percent: Int {
+    get { value }
+    set { if newValue != value { value = newValue } }
+  }
+}
 final class Board: ObservableObject {
   @Published var equation: EquationDraft?
   @Published var lib = Library()
@@ -240,8 +247,19 @@ final class Board: ObservableObject {
   @Published var tool = Tool.pen
   @Published var ink = PenPreset.defaults[0].ink
   @Published var selection = Set<UUID>()
-  @Published var scale = 1.0
-  @Published var offset = CGPoint(x: 50, y: 50)
+  // Not published: moving the sheet must not rebuild the whole interface for every frame.
+  let zoomLevel = ZoomLevel()
+  var scale = 1.0 {
+    didSet {
+      zoomLevel.percent = Int(scale * 100)
+      viewMoved()
+    }
+  }
+  var offset = CGPoint(x: 50, y: 50) { didSet { viewMoved() } }
+  private func viewMoved() {
+    canvas?.needsDisplay = true
+    positionInline()
+  }
   @Published var privacy = false
   @Published var showSide = true
   @Published var incoming = [PendingPDF]()

@@ -50,7 +50,7 @@ import XCTest
     }
   }
 
-  func testPencilStrokeIsStoredDrawnSavedAndErased() throws {
+  func testPencilStrokeIsStoredDrawnSavedAndErased() async throws {
     m.usePen(PenPreset.defaults[1].ink)
     m.pressure = true
     m.ink.width = 12
@@ -59,6 +59,7 @@ import XCTest
     XCTAssertEqual(m.page.items.count, 1)
     let stroke = try XCTUnwrap(m.page.items.first)
     XCTAssertEqual(stroke.tiltWidths?.count, stroke.points.count)
+    try await checkTiles("Strich")
     let hit = pixel(picture, CGPoint(x: 250, y: 200))
     XCTAssertGreaterThan(hit[0], 200)
     XCTAssertLessThan(hit[1], 60)
@@ -71,6 +72,101 @@ import XCTest
     XCTAssertTrue(m.page.items.isEmpty)
     m.performUndo(false)
     XCTAssertEqual(m.page.items.count, 1)
+  }
+  // Waits until the background threads are done and compares with a complete drawing.
+  func checkTiles(_ step: String, _ limit: Double = 0.004) async throws {
+    // In the app Surface reports every change of the board to the canvas.
+    canvas.needsDisplay = true
+    for _ in 0..<200 {
+      canvas.layoutIfNeeded()
+      try await Task.sleep(for: .milliseconds(20))
+      canvas.layoutIfNeeded()
+      if canvas.tiles.settled { break }
+    }
+    XCTAssertTrue(canvas.tiles.settled, step)
+    let f = UIGraphicsImageRendererFormat()
+    f.scale = canvas.traitCollection.displayScale
+    let size = canvas.bounds.size
+    let want = UIGraphicsImageRenderer(size: size, format: f).image {
+      canvas.paintContent($0.cgContext, forClass: false)
+    }
+    let got = UIGraphicsImageRenderer(size: size, format: f).image {
+      canvas.layer.render(in: $0.cgContext)
+    }
+    func bytes(_ i: UIImage) -> [UInt8] {
+      let (w, h) = (i.cgImage!.width, i.cgImage!.height)
+      var out = [UInt8](repeating: 0, count: w * h * 4)
+      let c = CGContext(
+        data: &out, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+      c.draw(i.cgImage!, in: CGRect(x: 0, y: 0, width: w, height: h))
+      return out
+    }
+    let (a, b) = (bytes(want), bytes(got))
+    var wrong = 0
+    for i in stride(from: 0, to: a.count, by: 4)
+    where (0..<3).contains(where: { abs(Int(a[i + $0]) - Int(b[i + $0])) > 60 }) { wrong += 1 }
+    let share = Double(wrong) / Double(a.count / 4)
+    print("KACHELN \(step): \(share * 100) % abweichend")
+    if share > limit {
+      for (n, i) in [("soll", want), ("ist", got)] {
+        let x = XCTAttachment(image: i)
+        x.name = "9 \(step) \(n)"
+        x.lifetime = .keepAlways
+        add(x)
+      }
+    }
+    XCTAssertLessThanOrEqual(share, limit, step)
+  }
+  func testTilesShowTheSameAsACompleteDrawing() async throws {
+    SpeedTests.fill(m, strokes: 250, texts: 12)
+    m.page.paper = .free
+    m.tool = .pen
+    try await checkTiles("volles Blatt")
+    m.offset = CGPoint(x: -123, y: 77)
+    try await checkTiles("verschoben")
+    m.zoom(1.7)
+    try await checkTiles("gezoomt")
+    m.scale = 0.4
+    m.offset = .zero
+    try await checkTiles("verkleinert")
+    m.scale = 1
+    m.usePen(PenPreset.defaults[6].ink)
+    drag(CGPoint(x: 100, y: 100), CGPoint(x: 500, y: 420), pressure: 0.5)
+    try await checkTiles("Textmarker")
+    m.chooseTool(.erase)
+    drag(CGPoint(x: 60, y: 60), CGPoint(x: 300, y: 60))
+    try await checkTiles("radiert")
+    m.performUndo(false)
+    try await checkTiles("rückgängig")
+    m.tool = .select
+    m.selection = [m.page.items[40].id]
+    let c = m.page.items[40].bounds.center
+    drag(c, CGPoint(x: c.x + 200, y: c.y + 150))
+    try await checkTiles("bewegt")
+    m.selection = []
+    m.page.grid = .squares
+    m.page.tint = "FFF8E0"
+    canvas.needsDisplay = true
+    try await checkTiles("Papier")
+    m.add(Sheet(paper: .portrait))
+    m.scale = 0.8
+    m.offset = CGPoint(x: 90, y: 40)
+    try await checkTiles("neue Seite A4")
+  }
+  func testObjectChangesAreFound() {
+    let a = (0..<6).map { Item(kind: .rect, box: CGRect(x: $0, y: 0, width: 5, height: 5)) }
+    XCTAssertTrue(PadTiles.changes(a, a).new.isEmpty)
+    var b = a
+    b.remove(at: 2)
+    XCTAssertEqual(PadTiles.changes(a, b).old.map(\.id), [a[2].id])
+    b = a
+    b[1].box.origin.x = 50
+    b[4].box.origin.x = 60
+    XCTAssertEqual(PadTiles.changes(a, b).new.map(\.id), [a[1].id, a[4].id])
+    b = [a[1], a[0]] + a[2...]
+    XCTAssertEqual(PadTiles.changes(a, b).new.count, 2, "Neue Reihenfolge")
   }
   func testCancelledStrokeLeavesNothing() {
     m.usePen(PenPreset.defaults[1].ink)

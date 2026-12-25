@@ -18,9 +18,14 @@ struct SheetPreview: View {
     )
     .onChange(of: page, initial: true) { _, _ in refresh = UUID() }
     .task(id: refresh) {
-      do { try await Task.sleep(nanoseconds: 260_000_000) } catch { return }
+      // Full pages take a while to draw. Do not repeat that after every single stroke.
+      do { try await Task.sleep(nanoseconds: picture == nil ? 260_000_000 : 900_000_000) } catch {
+        return
+      }
       guard !Task.isCancelled else { return }
-      picture = Paint(folder).miniature(page)
+      let (page, folder) = (page, folder)
+      let result = await Task.detached(priority: .utility) { Paint(folder).miniature(page) }.value
+      if !Task.isCancelled { picture = result }
     }
   }
 }

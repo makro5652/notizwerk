@@ -60,7 +60,11 @@ final class NSGraphicsContext {
   let cgContext: CGContext
   init(cgContext: CGContext, flipped: Bool) { self.cgContext = cgContext }
   // Every save is matched by at most one new current context, as in AppKit.
-  private static var depth = [Int]()
+  // The current context belongs to a thread, so the bookkeeping does too.
+  private static var depth: [Int] {
+    get { Thread.current.threadDictionary["NSGraphicsContext"] as? [Int] ?? [] }
+    set { Thread.current.threadDictionary["NSGraphicsContext"] = newValue }
+  }
   static func saveGraphicsState() { depth.append(0) }
   static func restoreGraphicsState() {
     for _ in 0..<(depth.popLast() ?? 0) { UIGraphicsPopContext() }

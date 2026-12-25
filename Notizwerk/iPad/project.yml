@@ -20,6 +20,7 @@ targets:
       - path: Kit.swift
       - path: Text.swift
       - path: Input.swift
+      - path: Tiles.swift
       - path: App.swift
       - path: Assets.xcassets
       - path: ../Aqua
@@ -57,6 +58,7 @@ targets:
         # Devices give the main thread 1 MB, the simulator 8 MB. Building the large SwiftUI
         # types of the shared views needs more than 1 MB and crashed at launch.
         OTHER_LDFLAGS: "-Wl,-stack_size,0x1000000"
+        ENABLE_DEBUG_DYLIB: NO  # Only a main executable accepts a stack size.
   NotizwerkPadTests:
     type: bundle.unit-test
     platform: iOS

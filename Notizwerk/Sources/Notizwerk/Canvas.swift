@@ -1,5 +1,36 @@
 import SwiftUI
 
+// What is drawn of a sheet, independent of the board. The iPad draws it on background threads.
+struct PageScene {
+  var paper: Paper, grid: Grid, tint: String?, items: [Item], playing: UUID?
+  // Expects sheet coordinates. Draws only what touches the area.
+  @discardableResult func draw(_ paint: Paint, _ c: CGContext, _ area: CGRect, _ z: CGFloat) -> Bool
+  {
+    let r = paper == .free ? area : CGRect(origin: .zero, size: paper.size)
+    let visible = area.intersection(r)
+    guard !visible.isNull else { return false }
+    c.clip(to: r)
+    paint.paper(grid, visible, z, tint)
+    var n = 0
+    for t in items {
+      if t.kind == .frame { n += 1 }
+      guard t.bounds.insetBy(dx: -24, dy: -24).intersects(area) else { continue }
+      paint.draw(t, playing == t.id)
+      if t.kind == .frame {
+        paint.label(
+          "A4  ·  \(n)", CGPoint(x: t.box.minX + 5, y: t.box.minY + 4), 13 / z, .systemTeal, true)
+      }
+      if t.hidden {
+        c.setStrokeColor(NSColor.systemOrange.cgColor)
+        c.stroke(t.bounds, width: 1 / z)
+        paint.label(
+          "Privat", CGPoint(x: t.bounds.minX, y: t.bounds.minY - 16 / z), 12 / z, .systemOrange,
+          true)
+      }
+    }
+    return true
+  }
+}
 struct Surface: NSViewRepresentable {
   @ObservedObject var board: Board
   func makeNSView(context: Context) -> Canvas {
@@ -30,7 +61,13 @@ final class Canvas: NSView {
     moving = [Item](), resizing = false, space = false, panning = false, erasing = false
   #if !os(macOS)
     lazy var input = PadInput(self)
+    lazy var tiles = PadTiles(self)
     private var shown = CGSize.zero
+    // Several changes in one frame lead to one update.
+    override var needsDisplay: Bool {
+      get { false }
+      set { if newValue { setNeedsLayout() } }
+    }
     // While text or a table is edited, VoiceOver must reach the editor inside the canvas.
     override var isAccessibilityElement: Bool {
       get { !m.editingInline }
@@ -43,9 +80,9 @@ final class Canvas: NSView {
     override func layoutSubviews() {
       super.layoutSubviews()
       _ = input
+      tiles.update()
       guard bounds.size != shown else { return }
       shown = bounds.size
-      needsDisplay = true
       // The on-screen keyboard shrinks the canvas. Keep the edited text above it.
       DispatchQueue.main.async { [weak m] in m?.exposeEditor() }
     }
@@ -88,65 +125,75 @@ final class Canvas: NSView {
     let s = 11 / m.scale
     return CGRect(x: b.maxX - s / 2, y: b.maxY - s / 2, width: s, height: s)
   }
+  #if os(macOS)
   override func draw(_ dirtyRect: NSRect) {
     m.projector?.contentView?.needsDisplay = true
     paintContent(NSGraphicsContext.current!.cgContext, forClass: m.privacy)
   }
-  func paintContent(_ c: CGContext, forClass: Bool) {
-    let z = m.scale
-    let s = m.page
+  #endif
+  var backdrop: NSColor {
     let design = UserDefaults.standard.string(forKey: "NWDesign")
-    NSColor(hex: design == "Revu" ? "505052" : design == "Aqua Klassik" ? "BDCEE1" : "E6EFF1")
-      .setFill()
+    return NSColor(
+      hex: design == "Revu" ? "505052" : design == "Aqua Klassik" ? "BDCEE1" : "E6EFF1")
+  }
+  // Part of the sheet that the view shows.
+  var viewport: CGRect {
+    CGRect(
+      origin: world(.zero),
+      size: CGSize(width: bounds.width / m.scale, height: bounds.height / m.scale))
+  }
+  func paintContent(_ c: CGContext, forClass: Bool) {
+    backdrop.setFill()
     bounds.fill()
     c.saveGState()
     defer { c.restoreGState() }
     c.translateBy(x: m.offset.x, y: m.offset.y)
-    c.scaleBy(x: z, y: z)
-    let view = CGRect(
-      origin: world(.zero), size: CGSize(width: bounds.width / z, height: bounds.height / z))
-    let r = s.paper == .free ? view : CGRect(origin: .zero, size: s.paper.size)
-    let visible = view.intersection(r)
-    guard !visible.isNull else { return }
-    c.clip(to: r)
-    paint.paper(s.grid, visible, z, s.tint)
-    var n = 0
-    var chosen = [Item]()
-    for var t in s.items {
-      if self === m.canvas && t.id == m.editingID { continue }
-      if !moving.isEmpty, m.selection.contains(t.id) { t = target(t, world(last)) }
-      if !s.visible(t) { continue }
+    c.scaleBy(x: m.scale, y: m.scale)
+    let page = scene(forClass: forClass)
+    guard page.draw(paint, c, viewport, m.scale) else { return }
+    paintOverlay(c, forClass: forClass)
+  }
+  // Everything that belongs to the sheet itself. Without lifted objects while they are dragged.
+  func scene(forClass: Bool, lifted: Bool = true) -> PageScene {
+    let s = m.page
+    let items = s.items.compactMap { item -> Item? in
+      var t = item
+      if self === m.canvas && t.id == m.editingID { return nil }
+      if !moving.isEmpty, m.selection.contains(t.id) {
+        if !lifted { return nil }
+        t = target(t, world(last))
+      }
+      if !s.visible(t) { return nil }
       if m.replay, let player = m.player, let file = t.recordingID,
         file == player.url?.lastPathComponent, let when = t.second, player.currentTime < when
       {
-        continue
+        return nil
       }
-      if forClass && (t.hidden || t.kind == .frame) { continue }
-      if t.kind == .frame { n += 1 }
-      guard t.bounds.insetBy(dx: -24, dy: -24).intersects(view) else { continue }
-      paint.draw(t, m.playing == t.id)
-      if t.kind == .frame {
-        paint.label(
-          "A4  ·  \(n)", CGPoint(x: t.box.minX + 5, y: t.box.minY + 4), 13 / z, .systemTeal, true)
-      }
-      if t.hidden {
-        c.setStrokeColor(NSColor.systemOrange.cgColor)
-        c.stroke(t.bounds, width: 1 / z)
-        paint.label(
-          "Privat", CGPoint(x: t.bounds.minX, y: t.bounds.minY - 16 / z), 12 / z, .systemOrange,
-          true)
-      }
-      if !forClass && m.selection.contains(t.id) && m.tool == .select && !t.locked {
-        chosen.append(t)
-      }
+      if forClass && (t.hidden || t.kind == .frame) { return nil }
+      return t
     }
-    if !chosen.isEmpty {
+    return PageScene(
+      paper: s.paper, grid: s.grid, tint: s.tint, items: items, playing: m.playing)
+  }
+  // Selection, guides and the unfinished stroke, on top of the sheet.
+  func paintOverlay(_ c: CGContext, forClass: Bool) {
+    let z = m.scale
+    let s = m.page
+    let view = viewport
+    if !forClass, m.tool == .select, !m.selection.isEmpty {
+      let chosen = s.items.compactMap { item -> Item? in
+        guard m.selection.contains(item.id), !item.locked, s.visible(item),
+          item.id != m.editingID
+        else { return nil }
+        let t = moving.isEmpty ? item : target(item, world(last))
+        return t.bounds.insetBy(dx: -24, dy: -24).intersects(view) ? t : nil
+      }
       if chosen.contains(where: { $0.kind == .frame }) {
         for t in chosen {
           c.setStrokeColor(NSColor.systemBlue.cgColor)
           c.stroke(t.bounds, width: 2 / z)
         }
-      } else {
+      } else if !chosen.isEmpty {
         SelectionBox(chosen, z).display(c, z, chosen.count == 1)
       }
     }

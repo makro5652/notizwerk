@@ -8,10 +8,10 @@ final class Paint {
   // On screen, finished brush strokes are reused as images. Exports always stay vector based.
   let screen: Bool
   var drafting = false
-  init(_ url: URL, screen: Bool = false) {
+  init(_ url: URL, screen: Bool = false, megabytes: Int = 256) {
     assets = url
     self.screen = screen
-    brushes.totalCostLimit = (screen ? 256 : 32) * 1024 * 1024
+    brushes.totalCostLimit = (screen ? megabytes : 32) * 1024 * 1024
     images.countLimit = 28
     pdfs.countLimit = 6
   }
@@ -189,7 +189,14 @@ final class Paint {
         guard let p = pts.first, let q = pts.last else { return }
         if t.kind == .pen && t.ink.nib == "pencil" { c.setAlpha(0.7) }
         if let widths = t.strokeWidths(pts), !t.ink.gradient, pts.count > 2 || p != q {
+          let clip = c.boundingBoxOfClipPath.insetBy(dx: -t.ink.width, dy: -t.ink.width)
           for i in 1..<pts.count {
+            let (a, b) = (pts[i - 1], pts[i])
+            if max(a.x, b.x) < clip.minX || min(a.x, b.x) > clip.maxX || max(a.y, b.y) < clip.minY
+              || min(a.y, b.y) > clip.maxY
+            {
+              continue
+            }
             c.setLineWidth(t.ink.width * (widths[i - 1] + widths[i]) / 2)
             c.move(to: pts[i - 1])
             c.addLine(to: pts[i])

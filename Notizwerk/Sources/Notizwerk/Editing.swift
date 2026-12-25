@@ -53,13 +53,18 @@ final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
       r.length > 0 && r.location < storage.length
       ? storage.attributes(at: r.location, effectiveRange: nil) : view.typingAttributes
     let font = attrs[.font] as? NSFont ?? .systemFont(ofSize: 18)
-    name = font.fontName.hasPrefix(".") ? "System" : font.familyName ?? "System"
-    size = font.pointSize
-    flags = NSFontManager.shared.traits(of: font)
-    color = (attrs[.foregroundColor] as? NSColor)?.hex ?? "202B3C"
-    under = (attrs[.underlineStyle] as? Int ?? 0) != 0
-    strike = (attrs[.strikethroughStyle] as? Int ?? 0) != 0
-    count = view.string.split(whereSeparator: { $0.isWhitespace }).count
+    // Runs for every key. Setting equal values would rebuild the toolbar each time.
+    func set<T: Equatable>(_ key: ReferenceWritableKeyPath<WordSession, T>, _ value: T) {
+      if self[keyPath: key] != value { self[keyPath: key] = value }
+    }
+    let family: String? = font.familyName
+    set(\.name, font.fontName.hasPrefix(".") ? "System" : family ?? "System")
+    set(\.size, font.pointSize)
+    set(\.flags, NSFontManager.shared.traits(of: font))
+    set(\.color, (attrs[.foregroundColor] as? NSColor)?.hex ?? "202B3C")
+    set(\.under, (attrs[.underlineStyle] as? Int ?? 0) != 0)
+    set(\.strike, (attrs[.strikethroughStyle] as? Int ?? 0) != 0)
+    set(\.count, view.string.split(whereSeparator: { $0.isWhitespace }).count)
   }
   func textDidChange(_ notification: Notification) {
     sync()
