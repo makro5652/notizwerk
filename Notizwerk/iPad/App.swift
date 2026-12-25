@@ -35,7 +35,7 @@ import UniformTypeIdentifiers
         }
     }.commands {
       CommandGroup(replacing: .newItem) {
-        Button("Neue Seite") { m.add(Sheet(book: m.page.book)) }.keyboardShortcut("n")
+        Button("Neue Seite") { m.newPage() }.keyboardShortcut("n")
         Button("PDF importieren …") { m.choose(.pdf) }.keyboardShortcut("o")
         Button("PDF exportieren …") { m.export([m.page]) }.keyboardShortcut("e")
       }

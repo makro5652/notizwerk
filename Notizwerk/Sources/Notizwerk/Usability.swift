@@ -105,7 +105,8 @@ extension Desk {
           }
           Spacer(minLength: 1)
       }.contentShape(Rectangle()).onTapGesture { choose(page) }
-        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { choose(page) }
       Button {
         if let i = m.lib.pages.firstIndex(where: { $0.id == page.id }) {
@@ -127,37 +128,39 @@ extension Desk {
     }
     .draggable(page.id.uuidString)
     .dropDestination(for: String.self) { items, _ in drop(items, on: page) }
-    .contextMenu {
-      Button("Umbenennen …") {
-        activate(page)
-        rename()
-      }
-      Button("Eine Seite nach oben") {
-        activate(page)
-        m.movePage(-1)
-      }
-      Button("Eine Seite nach unten") {
-        activate(page)
-        m.movePage(1)
-      }
-      Button("Duplizieren") {
-        var s = page
-        s.id = UUID()
-        s.assignment = nil
-        s.course = nil
-        for i in s.items.indices { s.items[i].locked = s.items[i].locked && s.items[i].kind != .pen }
-        s.name += " Kopie"
-        m.add(s)
-      }
-      if page.course?.tag.area != "student" { Button("Verteilen …") { distribute(page.id) } }
-      Button("Verschieben nach …") { m.pick = .move(page.id) }.disabled(
-        page.course.map { !$0.tag.writable || $0.tag.fixed } ?? false)
-      Button("Link kopieren") { m.copyLink(page.id) }
-      Button("Seite löschen", role: .destructive) {
-        activate(page)
-        m.removePage()
-      }.disabled(m.lib.pages.count < 2 || page.course.map { !$0.tag.writable || $0.tag.fixed } ?? false)
+    .contextMenu { pageMenu(page) }
+    .swipeMenu { pageMenu(page) }
+  }
+  @ViewBuilder func pageMenu(_ page: Sheet) -> some View {
+    Button("Umbenennen …") {
+      activate(page)
+      rename()
     }
+    Button("Eine Seite nach oben") {
+      activate(page)
+      m.movePage(-1)
+    }
+    Button("Eine Seite nach unten") {
+      activate(page)
+      m.movePage(1)
+    }
+    Button("Duplizieren") {
+      var s = page
+      s.id = UUID()
+      s.assignment = nil
+      s.course = nil
+      for i in s.items.indices { s.items[i].locked = s.items[i].locked && s.items[i].kind != .pen }
+      s.name += " Kopie"
+      m.add(s)
+    }
+    if page.course?.tag.area != "student" { Button("Verteilen …") { distribute(page.id) } }
+    Button("Verschieben nach …") { m.pick = .move(page.id) }.disabled(
+      page.course.map { !$0.tag.writable || $0.tag.fixed } ?? false)
+    Button("Link kopieren") { m.copyLink(page.id) }
+    Button("Seite löschen", role: .destructive) {
+      activate(page)
+      m.removePage()
+    }.disabled(m.lib.pages.count < 2 || page.course.map { !$0.tag.writable || $0.tag.fixed } ?? false)
   }
   func choose(_ s: Sheet) {
     activate(s)

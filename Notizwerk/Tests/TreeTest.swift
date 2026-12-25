@@ -187,5 +187,53 @@ import PDFKit
     precondition(Outline(loop).children[nil]?.isEmpty == false)
     precondition(Outline(loop).treePages(Outline(loop).children[nil]![0].id) == [0])
     print("Sicherungsimport und beschädigter Baum OK")
+
+    do {
+      // A new page goes where the user was last and looks like the page before.
+      let spot = Board(root: tmp.appendingPathComponent("Ort"))
+      let physics = spot.newNode(.book, "Physik", in: nil)!
+      let chapter = spot.newNode(.section, "Optik", in: physics)!
+      precondition(spot.place == chapter)
+      spot.edit {
+        $0.paper = .landscape
+        $0.grid = .squares
+        $0.tint = "FFEECC"
+      }
+      func looks() -> Bool {
+        spot.page.paper == .landscape && spot.page.grid == .squares && spot.page.tint == "FFEECC"
+      }
+      let empty = spot.newNode(.folder, "Leer", in: physics)!
+      spot.place = empty  // Tapping the row.
+      spot.newPage()
+      precondition(spot.page.node == empty && spot.page.book == physics.uuidString)
+      precondition(looks() && spot.place == empty)
+      let first = spot.lib.pages.firstIndex { $0.node == chapter }!
+      spot.place = empty
+      spot.go(first)
+      precondition(spot.place == chapter)
+      spot.newPage(.portrait)
+      precondition(spot.page.node == chapter && spot.page.paper == .portrait && spot.page.grid == .squares)
+      spot.newPage()
+      precondition(spot.page.paper == .portrait, "das gewählte Format ist die neue Vorlage")
+      let doomed = spot.newNode(.folder, "Weg", in: physics)!
+      spot.place = doomed
+      precondition(spot.deleteNode(doomed))
+      spot.newPage()
+      precondition(spot.page.node == chapter)
+      let fresh = spot.newNode(.section, "Akustik", in: physics)!
+      precondition(spot.page.node == fresh && spot.page.paper == .portrait && spot.page.grid == .squares)
+  
+      // Course parts without write access send the page to the own part.
+      let tag = CourseTag(account: "s|u", course: "c", staff: false, area: "library")
+      var mine = CourseTag(account: "s|u", course: "c", staff: false, area: "student", owner: "u")
+      mine.heading = true
+      let foreign = Node(parent: physics, kind: .folder, title: "Kurs", course: tag)
+      let ours = Node(parent: physics, kind: .folder, title: "Meins", course: mine)
+      spot.lib.nodes! += [foreign, ours]
+      spot.place = foreign.id
+      spot.newPage()
+      precondition(spot.page.node == ours.id)
+      print("Neue Seite am Ort und im Aussehen OK")
+    }
   }
 }

@@ -18,10 +18,9 @@ extension Desk {
       Jump("PDF importieren", "doc.badge.plus", "Einfügen") { m.choose(.pdf) },
       Jump("Tabelle einfügen", "tablecells", "Einfügen") { m.table() },
       Jump("Bild importieren", "photo", "Einfügen") { m.choose(.image) },
-      Jump("A4-Seite anlegen", "doc", "Seiten") {
-        m.add(Sheet(book: m.page.book, paper: .portrait))
-      },
-      Jump("Endlose Tafel anlegen", "infinity", "Seiten") { m.add(Sheet(book: m.page.book)) },
+      Jump("Neue Seite", "plus", "Seiten") { m.newPage() },
+      Jump("A4-Seite anlegen", "doc", "Seiten") { m.newPage(.portrait) },
+      Jump("Endlose Tafel anlegen", "infinity", "Seiten") { m.newPage(.free) },
       Jump(
         fullScreen ? "Vollbild beenden" : "Vollbild ohne Seitenleiste",
         "arrow.up.left.and.arrow.down.right", "Ansicht"

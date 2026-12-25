@@ -43,6 +43,7 @@ extension Desk {
     sending = id
   }
   func toggle(_ n: Node) {
+    m.place = n.id
     if m.collapsed.contains(n.tag) { m.collapsed.remove(n.tag) } else { m.collapsed.insert(n.tag) }
   }
   func nodeRow(_ n: Node, count: Int) -> some View {
@@ -57,6 +58,7 @@ extension Desk {
       Spacer(minLength: 2)
       Text(count == 0 ? "leer" : String(count)).font(.caption).foregroundStyle(.secondary)
     }.padding(.vertical, 6).padding(.horizontal, 5).contentShape(Rectangle())
+      .background(m.place == n.id ? teal.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 9))
       .onTapGesture { toggle(n) }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("\(n.kind.rawValue) \(n.title), \(count) Seiten")
@@ -65,6 +67,7 @@ extension Desk {
       .draggable(n.id.uuidString)
       .dropDestination(for: String.self) { items, _ in drop(items, on: n) }
       .contextMenu { nodeMenu(n) }
+      .swipeMenu { nodeMenu(n) }
   }
   func drop(_ items: [String], on n: Node) -> Bool {
     guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
@@ -98,12 +101,9 @@ extension Desk {
     let tag = m.courseTag(n.id)
     if tag?.writable != false {
     Button("Neue Seite") {
-      var s = Sheet(paper: tag == nil ? .free : .portrait)
-      s.node = n.id
-      m.collapsed.remove(n.tag)
       choosingBook = false
       m.showSide = true
-      m.add(s)
+      m.newPage(in: n.id)
     }
     if n.kind != .section { createMenu(in: n.id) }
     Divider()
@@ -238,3 +238,57 @@ struct ArchiveView: View {
       }
   }
 }
+
+extension View {
+  // iPad: a sideways swipe shows the commands of the context menu at once. The Mac has the right click.
+  @ViewBuilder func swipeMenu<Items: View>(@ViewBuilder _ items: () -> Items) -> some View {
+    #if os(macOS)
+      self
+    #else
+      modifier(SwipeMenu(items: items()))
+    #endif
+  }
+}
+#if !os(macOS)
+  private struct SwipeMenu<Items: View>: ViewModifier {
+    let items: Items
+    @State private var open = false
+    @GestureState private var pull = 0.0
+    // Only clearly sideways movement counts, so that vertical scrolling stays untouched.
+    private func sideways(_ size: CGSize) -> Bool { abs(size.width) > 2 * abs(size.height) }
+    func body(content: Content) -> some View {
+      content.offset(x: pull).animation(.spring(duration: 0.25), value: pull)
+        .simultaneousGesture(
+          DragGesture(minimumDistance: 20)
+            .updating($pull) { v, pull, _ in
+              if sideways(v.translation) { pull = max(-36, min(36, v.translation.width / 2)) }
+            }
+            .onEnded { v in
+              if sideways(v.translation) && abs(v.translation.width) > 44 { open = true }
+            }
+        )
+        .popover(isPresented: $open) {
+          let list = VStack(alignment: .leading, spacing: 0) { items }
+            .buttonStyle(SwipeItem { open = false }).padding(.vertical, 8).frame(width: 270)
+          ViewThatFits(in: .vertical) {
+            list
+            ScrollView { list }
+          }.presentationCompactAdaptation(.popover)
+        }
+    }
+  }
+  private struct SwipeItem: PrimitiveButtonStyle {
+    let close: () -> Void
+    func makeBody(configuration: Configuration) -> some View {
+      Button {
+        close()
+        // Dialogs cannot open while the popover is still closing.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { configuration.trigger() }
+      } label: {
+        configuration.label.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          .padding(.horizontal, 16).contentShape(Rectangle())
+          .foregroundStyle(configuration.role == .destructive ? Color.red : Color.primary)
+      }.buttonStyle(.plain)
+    }
+  }
+#endif

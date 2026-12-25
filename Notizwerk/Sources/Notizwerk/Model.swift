@@ -224,6 +224,7 @@ final class Board: ObservableObject {
   @Published var recentBooks = [String]()
   var lastPages = [String: UUID]()
   @Published var current = 0
+  @Published var place: UUID?  // Last tapped node of the side column. New pages go there.
   @Published var symmetry = "Aus"
   // Short confirmation with an undo button. Any further change dismisses it.
   @Published var notice: String?
@@ -484,6 +485,7 @@ final class Board: ObservableObject {
     stop()
     selection = []
     current = i
+    place = page.node
     rememberBook()
     collapsed.remove(page.book)
     if let v = positions[page.id] {
@@ -500,14 +502,25 @@ final class Board: ObservableObject {
     if let node = s.node { s.node = landing(node) }
     defer { if let node = s.node, courseTag(node) != nil { courseChanged?() } }
     lib.pages.append(s)
+    adopt()  // go() needs the book of the node.
     go(lib.pages.count - 1)
     changed()
   }
   // A new page in the place that was used last and with the look of the current page.
   func newPage(_ paper: Paper? = nil, in node: UUID? = nil) {
-    var s = Sheet(book: page.book, paper: paper ?? page.paper)
-    s.node = node
+    let chosen = place.flatMap { outline.nodes[$0]?.id }
+    var s = like(Sheet(book: page.book), paper)
+    s.node = landing(node ?? chosen ?? page.node)
+    for n in outline.chain(s.node) { collapsed.remove(n.tag) }
     add(s)
+  }
+  // Paper, grid and color of the current page.
+  func like(_ sheet: Sheet, _ paper: Paper? = nil) -> Sheet {
+    var s = sheet
+    s.paper = paper ?? page.paper
+    s.grid = page.grid
+    s.tint = page.tint
+    return s
   }
   func removePage() {
     guard lib.pages.count > 1 else { return }
