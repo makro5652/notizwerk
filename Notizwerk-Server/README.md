@@ -1,4 +1,4 @@
-# Notizwerk · Kursserver 0.18
+# Notizwerk · Kursserver 0.19
 
 Pilot mit lokalen Konten und einer SQLite-Datenbank. Für einen Test mit erfundenen Namen und Arbeitsblättern vorgesehen. Die Mac-App funktioniert auch ohne Server.
 
@@ -10,12 +10,18 @@ Pilot mit lokalen Konten und einer SQLite-Datenbank. Für einen Test mit erfunde
 
 ## Eine Stunde einrichten
 
-1. **Nutzer** öffnet die Administration. Konten für Lehrkräfte und Lernende mit individuellem Startpasswort anlegen. Lehrkräfte sehen unter **Nutzer** alle Lernenden der Schule und legen Schülerkonten an, einzeln oder mit **Liste einfügen …** aus Excel (Name und Klasse). Benutzername und Startpasswort entstehen automatisch und lassen sich einmalig als Tabelle speichern. Vorhandene Namen werden nicht doppelt angelegt. Zum Schuljahreswechsel fügt die Administration die neue Liste ein und wählt **Klasse vorhandener Konten auf den Stand der Liste bringen**. Konten für Lehrkräfte, Klasse ändern, Sperren und Zurücksetzen bleiben der Administration vorbehalten. Im Kurs findet die Suche nach Name oder Klasse alle Lernenden, auch eine ganze Klasse auf einmal. Beim ersten Anmelden muss das Passwort im Browser geändert werden. Sperren und Zurücksetzen beenden die Sitzungen des Kontos.
+1. **Nutzer** öffnet die Administration. Konten für Lehrkräfte und Lernende mit individuellem Startpasswort anlegen. Lehrkräfte sehen unter **Nutzer** alle Lernenden der Schule und legen Schülerkonten an, einzeln oder mit **Liste einfügen …** aus Excel (Name und Klasse). Benutzername und Startpasswort entstehen automatisch und lassen sich einmalig als Tabelle speichern. Vorhandene Namen werden nicht doppelt angelegt. Zum Schuljahreswechsel fügt die Administration die neue Liste ein und wählt **Klasse vorhandener Konten auf den Stand der Liste bringen**. Konten für Lehrkräfte, Klasse ändern und Sperren bleiben der Administration vorbehalten. Vergessene Passwörter von Lernenden setzen Lehrkräfte in ihren eigenen Kursen zurück, alle anderen die Administration. Im Kurs findet die Suche nach Name oder Klasse alle Lernenden, auch eine ganze Klasse auf einmal. Beim ersten Anmelden muss das Passwort im Browser geändert werden. Sperren und Zurücksetzen beenden die Sitzungen des Kontos.
 2. Als Lehrkraft einen Kurs anlegen und unter **Klasse verwalten** Lernende hinzufügen. Die Administration kann auch weitere Lehrkräfte zuweisen. Ein Kurs ist das Kursnotizbuch. Eine wiederverwendbare, kursübergreifende Klassenliste ist noch offen.
 3. In der **Inhaltsbibliothek** liegt, was alle im Kurs lesen dürfen. In **Vorbereitung** liegt, was nur Lehrkräfte sehen. In beiden lassen sich Ordner beliebig verschachteln. Eine Seite entsteht aus einem Bild, einem PDF oder als leeres A4-Blatt.
 4. **Verteilen** erzeugt pro Person eine unabhängige Kopie im Schülerheft, für alle, für Gruppen oder für einzelne Personen. Vor dem Absenden erscheint die Namensliste. Nach einem Neuzugang erneut verteilen, bestehende Kopien werden übersprungen.
 5. Lernende schreiben mit dem Stift, platzieren Text oder geben darunter eine Antwort ein. Nach einer Schreibpause wird gespeichert. In ihrem Heft können sie eigene Abschnitte und Seiten anlegen. **Abgeben** sperrt die Seite bis zur Rückgabe.
 6. Lehrkräfte sehen bei jeder Vorlage, wer abgegeben hat, und korrigieren auf einer eigenen Ebene. Gelöschtes aus Bibliothek und Vorbereitung liegt im Kurspapierkorb. Beim Entfernen aus einem Kurs entfällt der Zugriff auf das Heft. Nach erneutem Hinzufügen ist es wieder da.
+
+## Aufgaben, Neues und Schuljahreswechsel
+
+Beim **Verteilen** lässt sich eine Frist setzen und später ändern, für alle Kopien einer Vorlage oder für eine einzelne Seite. Abgeben bleibt nach der Frist möglich, die Abgabe gilt dann als verspätet. Solange die Korrektur nicht begonnen hat, können Lernende eine Abgabe zurückziehen. Lernende sehen neue Seiten, Rückgaben und Korrekturen als neu, Lehrkräfte neue Abgaben.
+
+Eigentümer und Administration benennen einen Kurs um, archivieren ihn und nehmen weitere Lehrkräfte auf. Ein archivierter Kurs ist für Lernende gesperrt, seine Codes enden, die Lehrkräfte des Kurses sehen ihn weiterhin. Er lässt sich jederzeit zurückholen. Für ein neues Schuljahr kopieren alle Lehrkräfte des Kurses Inhaltsbibliothek, Vorbereitung und Standardabschnitte in einen neuen Kurs, ohne Personen, Gruppen, Schülerhefte, Codes und Fristen.
 
 ## Seiten mit Code zeigen
 
