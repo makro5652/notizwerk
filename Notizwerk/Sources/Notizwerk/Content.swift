@@ -31,8 +31,23 @@ extension Item {
   }
   mutating func setStyled(_ text: NSAttributedString) throws {
     let range = NSRange(location: 0, length: text.length)
-    rich = try text.data(
+    // The RTF writer turns the system font into Helvetica Neue, and the drawn text would differ from
+    // the typed one. A weight of the monospaced font that nothing else uses stands in while writing.
+    let marked = NSMutableAttributedString(attributedString: text)
+    text.enumerateAttribute(.font, in: range) { v, r, _ in
+      guard let f = v as? NSFont, f.fontName.hasPrefix("."), !f.fontName.contains("Mono") else { return }
+      let traits = NSFontManager.shared.traits(of: f)
+      var stand = NSFont.monospacedSystemFont(
+        ofSize: f.pointSize, weight: traits.contains(.boldFontMask) ? .heavy : .light)
+      if traits.contains(.italicFontMask) { stand = NSFontManager.shared.convert(stand, toHaveTrait: .italicFontMask) }
+      marked.addAttribute(.font, value: stand, range: r)
+    }
+    let data = try marked.data(
       from: range, documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+    let names = String(data: data, encoding: .isoLatin1)?.replacingOccurrences(
+      of: #"\.(AppleSystemUIFontMonospaced|SF(NS|UI)Mono)-(Light|Heavy)[A-Za-z]*;"#,
+      with: ".AppleSystemUIFont;", options: .regularExpression)
+    rich = names?.data(using: .isoLatin1) ?? data
     value = text.string
     let size = text.size()
     box.size = CGSize(width: ceil(size.width) + 8, height: ceil(size.height) + 8)

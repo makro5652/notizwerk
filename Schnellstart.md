@@ -1,4 +1,4 @@
-# Notizwerk 0.18 · Mac-Unterrichtspilot
+# Notizwerk 0.19 · Mac-Unterrichtspilot
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
 
@@ -70,11 +70,19 @@ Jeder Kurs steht nach der Anmeldung unter **Kurse** als eigenes Heft in der Heft
 
 1. **Vorbereiten** · Seiten, Abschnitte und Ordner unter **Vorbereitung** anlegen. Sie werden automatisch übertragen, sichtbar sind sie nur für Lehrkräfte des Kurses.
 2. **Veröffentlichen** · In die **Inhaltsbibliothek** verschieben. Die App fragt vorher nach. Zurückverschieben nimmt die Freigabe zurück.
-3. **Verteilen** · Rechtsklick auf Seite, Abschnitt, Ordner oder Heft und **Verteilen …** wählen. Empfänger sind alle, Gruppen oder einzelne Personen. Vor dem Absenden erscheint die Namensliste. Jede Person erhält eine eigene Kopie. Wer schon eine hat, bekommt nur mit **Als neue Fassung** eine weitere. Beim Verteilen aus einem privaten Heft entsteht zuerst eine Vorlage in **Vorbereitung**.
-   **Mit Code zeigen …** im selben Menü öffnet eine Seite, einen Abschnitt oder Ordner für alle, die den Code kennen, ohne Konto und nur bis zur gewählten Zeit. Die App zeigt Code, Adresse und QR-Code. Schülerhefte sind ausgeschlossen. Braucht den Kursserver ab 0.18.
+3. **Teilen** · Lehrkräfte sehen oben die Schaltfläche **Teilen** (Mac und iPad, auch in privaten Heften). Erst wählen, was geteilt wird: diese Seite, ihr Abschnitt, ein Ordner darüber, bei eigenen Heften das ganze Heft, oder etwas anderes aus dem Baum. Dann einen von zwei Wegen:
+   **An Lernende verteilen** · Empfänger sind alle, Gruppen oder einzelne Personen, auf Wunsch mit **Frist**. Vor dem Absenden erscheint die Namensliste. Jede Person erhält eine eigene Kopie. Wer schon eine hat, bekommt nur mit **Als neue Fassung** eine weitere.
+   **Mit Code zeigen** · Eigener oder zufälliger Code, Anzeigedauer, QR-Code, ohne Konto nur bis zur gewählten Zeit. Schülerhefte sind ausgeschlossen. Laufende Codes stehen unter **Kurs verwalten** mit Restzeit, **Verlängern** und **Beenden**.
+   Aus einem privaten Heft entsteht zuerst eine Vorlage in **Vorbereitung**. Dieselben Befehle stehen weiter im Rechtsklickmenü.
 4. **Gruppen** und die **Standardabschnitte** der Schülerhefte unter **Kurs verwalten** festlegen. Lernende sehen die Gruppen nicht.
 5. **Korrigieren** · Eine Seite im Schülerheft öffnen und darauf schreiben. Die Korrektur liegt auf einer eigenen Ebene, die Arbeit darunter bleibt unverändert. Hat die Person danach weitergeschrieben, erscheint ein Hinweis auf den älteren Stand. Abgegebene Seiten mit **Rückmeldung …** zurückgeben oder abschließen.
 6. **Links** · Verweise auf Seiten, Abschnitte und Ordner funktionieren auch in Kursseiten und im Browser. Beim Verteilen nennt die App Links, deren Ziel Lernende nicht öffnen können.
+
+7. **Aufgaben** · Oben **Aufgaben** wählen. Lernende sehen, was überfällig, fällig oder zurückgegeben ist, und können eine Abgabe bis zum Beginn der Korrektur zurückziehen. Lehrkräfte sehen je Aufgabe den Stand (etwa „18 von 27 abgegeben, 3 überfällig“), die Namen und die Frist. **Korrigieren** öffnet die erste Abgabe, dann geht es mit **Vorige/Nächste Abgabe** weiter. Häufige Sätze lassen sich als **Textbausteine** speichern (nur auf diesem Gerät). Ein roter Punkt markiert Neues.
+8. **Zufallswahl** · Unter **Kurs verwalten** oder in der Seitenspalte eine Person ziehen (niemand doppelt, bis alle dran waren) oder Gruppen bilden und als Kursgruppen speichern.
+9. **Kurs** · Unter **Kurs verwalten** umbenennen, für ein neues Schuljahr kopieren, weitere Lehrkräfte aufnehmen, archivieren und zurückholen. Archivierte Hefte bleiben auf den Geräten und werden nicht abgeglichen. **Neues Passwort …** neben einem Namen zeigt das Startpasswort einmal.
+
+Fristen, Zurückziehen, Neu-Punkte, Passwort und Kursverwaltung brauchen den Kursserver ab 0.19. Mit 0.18 funktionieren Verteilen und Codes weiter.
 
 Solange du angemeldet bist, gleicht die App ungefähr alle zwölf Sekunden ab. Geladene Seiten bleiben ohne Verbindung lesbar. Wurde eine Seite an zwei Orten geändert, gilt der Stand des Servers. Der eigene bleibt als private Kopie **… · eigener Stand** erhalten.
 
@@ -112,11 +120,16 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 
 ## Direkt im Dokument arbeiten
 
-**Text.** Unter Zeichnen das Textwerkzeug wählen, auf die Seite klicken und schreiben. Bei vorhandenem Text mit dem Auswahlpfeil doppelklicken oder mit dem Textwerkzeug an die gewünschte Stelle klicken. Wörter und Absätze mit der Maus markieren. Die Formatierung steht direkt oben im Menüband. Ein Klick auf freie Fläche oder „Fertig“ beendet die Eingabe. Änderungen werden bereits beim Tippen gesichert.
+**Text.** Unter Zeichnen das Textwerkzeug wählen, auf die Seite klicken oder tippen und schreiben. Jeder Text ist ein Block. Mit dem Textwerkzeug beginnt der nächste Klick an freier Stelle gleich den nächsten Block, Esc oder „Fertig“ beendet das Schreiben. Leere Blöcke verschwinden. Änderungen werden bereits beim Tippen gesichert.
 
-- Schriftart, Punktgröße, Fett, Kursiv, Unterstreichen, Durchstreichen, Schriftfarbe, Hervorhebung sowie Hoch- und Tiefstellung wirken auf die Markierung. Ohne Markierung gilt das Format für die nächste Eingabe. Für H₂O die 2 markieren und „Tiefgestellt“ anklicken.
-- Aufzählung, Nummerierung oder Aufgaben auf markierte Absätze anwenden. Return führt die Liste fort. Return auf einem leeren Listenpunkt beendet sie. Tab und ⇧Tab ändern den Einzug im Listenabsatz. Für neue Listen gibt es zusätzlich „Start → Listen“.
-- Absatz ausrichten und Zeilenabstand einstellen. Der Breitenregler bestimmt den Zeilenumbruch. „Suchen & ersetzen“ arbeitet im aktiven Textfeld. Absatzstile und Listen sind einfache Formatierungen. Es gibt keinen automatischen seitenübergreifenden Umbruch und keinen DOCX-Editor.
+- Beim Schreiben (am Mac auch beim Überfahren) hat der Block einen feinen Rahmen. Die Leiste oben verschiebt ihn, der Griff rechts stellt die Breite ein, der Text bricht sofort neu um. Ein ausgewählter Block hat dafür den mittleren rechten Anfasser.
+- Zum Formatieren Text markieren. Neben der Markierung erscheint eine kleine Leiste mit Größe, Fett, Kursiv, Unter- und Durchstreichen, Schriftfarbe, Textmarker, Aufzählung, Weblink, Format übertragen und Vorlesen, unter „…“ Absatzstil, Schriftart, Hoch- und Tiefstellen, „Formatierung löschen“ und „Block hier teilen“. Dieselben Befehle stehen oben im Menüband. Ohne Markierung gilt das Format für die nächste Eingabe. Für H₂O die 2 markieren und „Tiefgestellt“ wählen.
+- In das Größenfeld lässt sich jede Größe schreiben. A− und A+ (⇧⌘, und ⇧⌘.) verkleinern oder vergrößern jeden Teil der Markierung im Verhältnis. Ein leeres Feld oder ein Strich bedeutet: gemischt.
+- Ist nur ein Block ausgewählt, ohne darin zu schreiben, wirkt die Leiste auf den ganzen Block. Mehrere ausgewählte Textblöcke lassen sich dort auch zusammenführen.
+- Absatzstile (Titel, Überschrift 1 bis 3, Standard, Code, Zitat) gelten für ganze Absätze. „- “ oder „1. “ am Zeilenanfang wird zur Liste, ein ⌘Z gibt die getippten Zeichen zurück. Return führt die Liste fort, auf einem leeren Punkt beendet es sie. Tab und ⇧Tab ändern den Einzug. Aufgabenkästchen lassen sich anklicken.
+- Weblinks (http, https, E-Mail) auf markierten Text legen. Geöffnet werden sie mit ⌘-Klick, mit dem Hand-Werkzeug, über das Kontextmenü beim Schreiben oder „Öffnen“ im Link-Fenster. In PDF-Exporten sind Links im Text nicht anklickbar.
+- Aus anderen Programmen Eingefügtes übernimmt Fett, Kursiv, Unterstreichungen und Links, aber nicht Schriftgrößen, Farben, Hintergründe oder Bilder. „Ohne Formatierung einfügen“ (⇧⌘V) übernimmt nur den Text.
+- Absatz ausrichten und Zeilenabstand einstellen. „Suchen & ersetzen“ arbeitet im aktiven Textblock. Es gibt keinen automatischen seitenübergreifenden Umbruch und keinen DOCX-Editor.
 
 **Tabellen.** „Einfügen → Tabelle“ setzt ein 3 × 3-Raster in die aktuelle Ansicht. Der Cursor steht in A1. Zum Weiterarbeiten mit dem Auswahlpfeil in eine Zelle klicken. Über „Format für“ zwischen Zelle, Zeile, Spalte und Tabelle wechseln. Schrift, Größe, Ausrichtung, Farbe, Hintergrund und Spaltenbreite im Menüband einstellen.
 
@@ -133,7 +146,13 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 
 Ein Bild oder PDF-Objekt auswählen und „Beschriften“ drücken oder doppelklicken. Plus und Minus verändern die Ansicht. Stift, Marker und Radierer arbeiten auf dem Medium. Die Markierungen sind pro Blatt gespeichert und bewegen sich mit dem Objekt. „Fertig“ führt zur Auswahl zurück. Die Lupen am ausgewählten Objekt verändern seine tatsächliche Größe. Normale Tafelstriche außerhalb des Beschriftungsmodus bleiben unabhängig vom Bild. Anmerkungen teilen die Sichtbarkeit des jeweiligen Objekts.
 
+**Bild zuschneiden** (Mac und iPad). Bild auswählen und „Zuschneiden“ drücken. An den acht Griffen den Ausschnitt wählen oder ihn als Ganzes verschieben, dann „Fertig“. Der sichtbare Teil bleibt an seiner Stelle, Beschriftungen bleiben an ihrer Stelle im Bild. Das Original bleibt erhalten: Über „Zuschneiden → Zurücksetzen → Fertig“ ist wieder das ganze Bild da. „Abbrechen“ oder Esc ändert nichts. Im PDF steht nur der Ausschnitt. Ältere Versionen von Notizwerk zeigen das ganze Bild.
+
 **Chemie und Geometrie.** Unter „Zeichnen“ das Sechseck direkt wählen oder unter „Formen“ Dreieck, Quadrat, Fünfeck oder Sechseck auswählen. Vom Mittelpunkt nach außen ziehen. Die Richtung bestimmt die Drehung in 15°-Schritten. Ein Klick setzt eine Standardgröße. Für frei gezeichnete Vielecke „Formen → Freihand erkennen“ aktivieren und mit dem normalen Stift einen geschlossenen Umriss in einem Zug zeichnen. Die Erkennung versucht auch unregelmäßige Vierecke und gedrehte Formen nachzuvollziehen.
+
+**Eigene Sticker.** Etwas auswählen (Striche, Formen, Text, Tabelle, Formel, Bild), dann im Menü „Sticker“ (unter Einfügen) „Auswahl als Sticker speichern …“ und einen Namen vergeben. „Eigene Sticker …“ zeigt alle mit Vorschau und Suchfeld: Antippen setzt den Sticker als Gruppe in die Mitte der Ansicht, über „…“ lässt er sich umbenennen oder löschen. Sticker liegen in Sticker.json neben der Bibliothek. Sie sind in der Sicherung enthalten, werden aber nicht zwischen Geräten abgeglichen. „Alles ersetzen“ tauscht sie gegen die der Sicherung und hebt den bisherigen Stand als Sticker-vor-Import-….json auf.
+
+**Handschrift in Text** (Mac und iPad). Handschrift mit Lasso oder Auswahlpfeil auswählen und „In Text umwandeln“ drücken. Die Erkennung läuft auf dem Gerät (Deutsch und Englisch). Den Vorschlag prüfen und verbessern, dann „Ersetzen“ (Text in Größe und Farbe der Striche an derselben Stelle) oder „Daneben einfügen“. Ein ⌘Z macht alles rückgängig. Textmarkerstriche, gesperrte Objekte und ausgeblendete Ebenen bleiben unberührt.
 
 ## In fünf Minuten ausprobieren
 
@@ -150,7 +169,8 @@ Ein Bild oder PDF-Objekt auswählen und „Beschriften“ drücken oder doppelkl
 - **Ebenen** erreichst du über „Notizen“ rechts neben den Registerkarten. Wähle die aktive Ebene oder verschiebe eine Auswahl. Ein gefüllter Punkt kennzeichnet sichtbare Ebenen. Die Ebene „Lösungen“ ist nicht automatisch privat. Vertrauliche Informationen immer explizit privat markieren. Gesperrte Elemente über das Ebenenmenü wieder entsperren.
 - **Datenschutz.** Das Übermalen eines Textes entfernt diesen im normalen PDF nicht. Für solche Fälle eine abgeflachte Kopie erzeugen und jede Seite prüfen. Kommentare, Titel, Mediennamen und versehentlich öffentlich gezeichnete Inhalte ebenfalls kontrollieren. Eine Bibliothekssicherung enthält private Inhalte und alle Medien. Sie ist kein Schülerhandout.
 - **Vor der nächsten Klasse** die Seite per Rechtsklick duplizieren oder über Ansicht eine Vorlage speichern. Unter Radierer lassen sich bestimmte Inhaltstypen pro Seite oder Heft entfernen. „Rückgängig“ im Hinweis oder ⌘Z stellt sie wieder her.
-- **Vorlesen und Texterkennung** stehen unter Ansicht. Die lokale Erkennung verarbeitet die Auswahl oder die Seite und öffnet einen Korrekturdialog. Handschrift und Formeln bitte prüfen. Lernkarten werden pro Heft von Hand erstellt.
+- **Vorlesen** (⌥⌘L) liest nur, was du wählst: markierten Text, das Textfeld oder die Tabellenzelle, die du gerade bearbeitest, ausgewählte Objekte oder, ohne Auswahl, einen aufgezogenen Bereich, auch aus PDF, Bild und Handschrift. Die ganze Seite nur über **Ganze Seite vorlesen**. Pause, Stopp und Tempo stehen in der kleinen Leiste; Formeln werden übersprungen, in der Klassenansicht auch Privates.
+- **Texterkennung** steht unter Ansicht. Die lokale Erkennung verarbeitet die Auswahl oder die Seite und öffnet einen Korrekturdialog. Handschrift und Formeln bitte prüfen. Lernkarten werden pro Heft von Hand erstellt.
 - **Links und Video.** Unter Einfügen eine vollständige Adresse hinterlegen. Ein Doppelklick mit dem Auswahlpfeil öffnet YouTube in einer separaten, temporären WebKit-Ansicht. Erst dabei wird eine Verbindung zu YouTube hergestellt. Bei gesperrter Einbettung die Browser-Schaltfläche verwenden. Andere Weblinks öffnen extern. Die App-Oberfläche und die Leinwand sind nativ.
 
 ## Stift, Papier und Navigation

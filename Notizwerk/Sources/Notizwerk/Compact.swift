@@ -17,7 +17,7 @@ extension Desk {
         if compactSide && sidePinned && !narrow { side.frame(width: previews ? 270 : 222) }
         VStack(spacing: 0) {
           // The course bar is the one bar that may take room from the sheet.
-          if !m.privacy && !m.focusMode { CourseBar(m: m, school: school, code: { showCode($0) }) { distribute($0) } }
+          if !m.privacy && !m.focusMode { CourseBar(m: m, school: school) }
           compactCanvas
         }
         if toolEdge == "rechts" { compactTools(.vertical) }
@@ -58,6 +58,7 @@ extension Desk {
 
   var compactCanvas: some View {
     Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+      .overlay { TextBarLayer(m: m, state: m.textBar) }
       .overlay(alignment: .bottom) { undoNotice.padding(.bottom, narrow ? 52 : 0) }
       .overlay(alignment: toolEdge == "rechts" ? .bottomLeading : .bottomTrailing) { compactHUD }
       .overlay(alignment: .top) { compactPanels }
@@ -122,6 +123,7 @@ extension Desk {
         Spacer()
         Button("Ansicht beenden") { togglePrivacy() }.frame(minHeight: 44)
       }
+      courseButtons
       icon("square.grid.2x2", "Übersicht") {
         m.finishInline()
         pop = .overview
@@ -293,7 +295,7 @@ extension Desk {
       Button {
         m.readAloud()
       } label: {
-        Label("Vorlesen / Stopp", systemImage: "speaker.wave.2")
+        Label("Vorlesen", systemImage: "speaker.wave.2")
       }
       if !m.privacy {
         Button {
@@ -455,6 +457,8 @@ extension Desk {
         ForEach(["⭐️", "💡", "✅", "❓", "⚠️", "🧪", "🔬", "🧬", "📝"], id: \.self) { s in
           Button(s) { m.textItem(s, 48) }
         }
+        Divider()
+        stickerItems
       } label: {
         Label("Sticker", systemImage: "face.smiling")
       }
@@ -587,6 +591,9 @@ extension Desk {
         row("Präsentieren", "display") { leave { m.present() } }
       #endif
       row("Unterrichtstimer", "timer") { leave { timerAsked = true } }
+      row("Vorlesen", "speaker.wave.2") { leave { m.readAloud() } }
+      row("Bereich vorlesen", "rectangle.dashed") { leave { m.pickReadingArea() } }
+      row("Ganze Seite vorlesen", "doc.plaintext") { leave { m.readPage() } }
       Divider()
       Text("Werkzeugleiste").font(.caption).foregroundStyle(.secondary)
       HStack {
@@ -725,6 +732,7 @@ extension Desk {
   // Bars that appear only when needed. They float, so the sheet does not move.
   var compactPanels: some View {
     VStack(spacing: 6) {
+      ReadingBar(reading: m.reading)
       if let draft = m.equation { FormulaBar(draft, board: m).id(draft.id).panel() }
       if let editor = m.editor { EditBox(editor) { m.editor = nil }.id(editor.id).panel() }
       if let pending = m.incoming.first {

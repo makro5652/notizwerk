@@ -36,7 +36,7 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
   }
   private var m: Board { canvas.m }
   private var drawing: Bool {
-    ![Tool.select, .text, .hand, .laser, .pipette, .bucket, .frame].contains(m.tool)
+    !m.reading.picking && ![Tool.select, .text, .hand, .laser, .pipette, .bucket, .frame].contains(m.tool)
   }
 
   private func event(_ t: UITouch, at p: CGPoint? = nil) -> NSEvent {

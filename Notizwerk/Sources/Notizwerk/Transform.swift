@@ -154,6 +154,12 @@ extension Canvas {
       let dy = start.y - anchor.y
       let ratio = ((p.x - anchor.x) * dx + (p.y - anchor.y) * dy) / max(0.0001, dx * dx + dy * dy)
       copy = t.around(anchor, factor: min(50, max(0.02, ratio)))
+    case .edge(1) where t.isTextBlock:
+      // The right grip of a text block sets its width, the text wraps anew.
+      let a = start.applying(hull.matrix.inverted())
+      let b = p.applying(hull.matrix.inverted())
+      let width = max(60, t.wrapWidth + (b.x - a.x) / max(0.02, abs(t.sx ?? 1)))
+      copy.reflow(width.rounded())
     case .edge(let i):
       let anchor = hull.edges[(i + 2) % 4]
       let a = start.applying(hull.matrix.inverted())

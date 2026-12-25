@@ -12,7 +12,7 @@ import { promisify } from "node:util";
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { bad, now, requireValue, str } from "./checks.mjs";
+import { bad, limiter, now, requireValue, str } from "./checks.mjs";
 import { notebook } from "./notebook.mjs";
 import { books } from "./sync.mjs";
 import { web } from "./web.mjs";
@@ -113,6 +113,7 @@ export async function app({
   }
   const dummy = await hash(randomBytes(24).toString("hex"));
   const attempts = new Map();
+  const resets = limiter();
   let hashing = 0,
     waiting = 0;
   // A class signs in at the same moment. Everybody gets a turn, three at a time.
@@ -389,16 +390,28 @@ export async function app({
       sync.tokens.drop(a.user);
       return {};
     }
-    if (op === "courses")
+    if (op === "courses") {
+      const archived = a.archived === true;
+      requireValue(staff || !archived);
+      // Work that waits: handed in for teachers, not yet handed in or returned for students.
+      const waiting = new Map(
+        all(
+          `select n.course,count(*) as n from leaves l join nodes n on n.id=l.node join members m on m.course=n.course and m.user=n.owner
+           where n.area='student' and n.deleted is null and ${staff ? "l.state='submitted'" : "n.owner=? and n.fixed=1 and l.state in ('open','returned')"} group by n.course`,
+          ...(staff ? [] : [me.id]),
+        ).map((x) => [x.course, x.n]),
+      );
       return {
         api: 2,
         courses: all(
-          "select id,title,owner from courses where ?=1 or owner=? or id in (select course from members where user=?) order by title",
+          "select id,title,owner from courses where (?=1 or owner=? or id in (select course from members where user=?)) and (id in (select course from course_archive))=? order by title",
           Number(admin),
           me.id,
           me.id,
-        ),
+          Number(archived),
+        ).map((c) => ({ ...c, waiting: waiting.get(c.id) ?? 0 })),
       };
+    }
     if (op === "createCourse") {
       requireValue(staff);
       const id = uid();
@@ -433,6 +446,37 @@ export async function app({
         }
       });
       return {};
+    }
+    // A forgotten password of a student in an own course. The new one is shown once.
+    if (op === "resetPupil") {
+      // One refusal for every reason, so nothing is learned about other accounts.
+      const target = () => {
+        const u =
+          staff &&
+          get("select id from users where id=? and disabled=0", me.id) &&
+          manage(a.course) &&
+          get(
+            `select u.id,u.name,u.login from users u join members m on m.user=u.id
+             where m.course=? and u.id=? and u.role='student' and u.disabled=0
+             and m.course not in (select course from course_archive)`,
+            a.course,
+            a.user ?? "",
+          );
+        requireValue(u);
+        return u;
+      };
+      target();
+      resets(me.id, 60);
+      const password = startPassword(),
+        pass = await guarded(() => hash(password));
+      const u = target();
+      atomic(() => {
+        run("update users set pass=?,reset=1 where id=?", pass, u.id);
+        run("delete from sessions where user=?", u.id);
+        run("delete from devices where user=?", u.id);
+        sync.tokens.drop(u.id);
+      });
+      return { name: u.name, login: u.login, password };
     }
     if (typeof op === "string" && Object.hasOwn(ops, op)) return ops[op](a);
     bad("Unbekannte Aktion.", 404);

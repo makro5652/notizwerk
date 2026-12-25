@@ -13,9 +13,9 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     dirs.append(dir)
     return Board(root: dir)
   }
-  @MainActor static func connect(_ m: Board, _ login: String, _ password: String) async throws -> School {
+  @MainActor static func connect(_ m: Board, _ login: String, _ password: String, _ server: String? = nil) async throws -> School {
     let s = School()
-    s.server = CommandLine.arguments[1]
+    s.server = server ?? CommandLine.arguments[1]
     s.user = try await s.call("login", ["login": login, "password": password])["user"] as! JSON
     s.attach(m)
     try await s.sync(m, all: true)
@@ -321,5 +321,7 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     precondition(FileManager.default.fileExists(atPath: library.file.path))
     print("Ordnerwechsel und parallele Änderungen OK")
     print("Swift ↔ Server, Seitenbilder und lokale Wiederherstellung OK")
+    try await daily(setup, first)
+    if CommandLine.arguments.count > 2 { try await old(CommandLine.arguments[2], first) }
   }
 }

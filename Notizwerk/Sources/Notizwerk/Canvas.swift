@@ -40,6 +40,7 @@ struct Surface: NSViewRepresentable {
   }
   func updateNSView(_ v: Canvas, context: Context) {
     v.m.positionInline()
+    v.m.updateTextBar()
     v.needsDisplay = true
     v.window?.invalidateCursorRects(for: v)
   }
@@ -59,6 +60,8 @@ final class Canvas: NSView {
   var coveredTop = CGFloat.zero, coveredBottom = CGFloat.zero
   var hull: SelectionBox?, grip = Grip.move, shift = false
   var lasso = [CGPoint](), gap: CGPoint?
+  var cropGrip: CropGrip?
+  var hovered: UUID?, reopen: (UUID, NSRange)?
   var start = CGPoint.zero, last = CGPoint.zero, draft: Item?, marquee: CGRect?, laser: CGPoint?,
     moving = [Item](), resizing = false, space = false, panning = false, erasing = false
   #if !os(macOS)
@@ -104,8 +107,10 @@ final class Canvas: NSView {
   override func resetCursorRects() {
     addCursorRect(
       bounds,
-      cursor: space || m.tool == .hand
-        ? .openHand : m.tool == .select ? .arrow : m.tool == .text ? .iBeam : .crosshair)
+      cursor: m.reading.picking
+        ? .crosshair
+        : space || m.tool == .hand
+          ? .openHand : m.tool == .select ? .arrow : m.tool == .text ? .iBeam : .crosshair)
   }
   #endif
   func local(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
@@ -113,6 +118,13 @@ final class Canvas: NSView {
     CGPoint(x: (p.x - m.offset.x) / m.scale, y: (p.y - m.offset.y) / m.scale)
   }
   #if os(macOS)
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    trackingAreas.forEach(removeTrackingArea)
+    addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+  }
+  override func mouseMoved(with e: NSEvent) { hover(world(local(e))) }
+  override func mouseExited(with e: NSEvent) { hover(nil) }
   override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
   override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
     guard
@@ -158,9 +170,11 @@ final class Canvas: NSView {
   // Everything that belongs to the sheet itself. Without lifted objects while they are dragged.
   func scene(forClass: Bool, lifted: Bool = true) -> PageScene {
     let s = m.page
+    let cropping = self === m.canvas ? m.cropping?.item.id : nil
     let items = s.items.compactMap { item -> Item? in
       var t = item
       if self === m.canvas && t.id == m.editingID { return nil }
+      if t.id == cropping { t.crop(to: Item.whole) }  // The whole picture while choosing.
       if !moving.isEmpty, m.selection.contains(t.id) {
         if !lifted { return nil }
         t = target(t, world(last))
@@ -182,7 +196,10 @@ final class Canvas: NSView {
     let z = m.scale
     let s = m.page
     let view = viewport
-    if !forClass, m.tool == .select, !m.selection.isEmpty {
+    if !forClass { frames.forEach { $0.draw(c) } }
+    if !forClass, let crop = m.cropping {
+      paintCrop(c, crop.item, crop.unit)
+    } else if !forClass, m.tool == .select, !m.selection.isEmpty {
       let chosen = s.items.compactMap { item -> Item? in
         guard m.selection.contains(item.id), !item.locked, s.visible(item),
           item.id != m.editingID
@@ -264,7 +281,7 @@ final class Canvas: NSView {
         )
       }
     }
-    if !forClass, let b = marquee {
+    if !forClass || m.reading.picking, let b = marquee {
       c.setFillColor(NSColor.systemBlue.withAlphaComponent(0.12).cgColor)
       c.fill(b)
       c.setStrokeColor(NSColor.systemBlue.cgColor)
@@ -322,14 +339,26 @@ final class Canvas: NSView {
     }
   }
   override func mouseDown(with e: NSEvent) {
+    last = local(e)
+    if !space && m.tool != .hand && !m.reading.picking && pressFrame(world(last)) { return }
     m.finishInline()
     window?.makeFirstResponder(self)
     last = local(e)
     shift = e.modifierFlags.contains(.shift)
     start = world(last)
+    // Choosing an area to read changes nothing on the sheet, so it also works on read-only pages.
+    if m.reading.picking {
+      marquee = CGRect(origin: start, size: .zero)
+      needsDisplay = true
+      return
+    }
     panning = space || m.tool == .hand
     if panning { return }
     let p = start
+    if m.cropping != nil {
+      cropGrip = gripCrop(p)
+      return
+    }
     guard
       m.tool == .select || m.page.paper == .free
         || CGRect(origin: .zero, size: m.page.paper.size).contains(p)
@@ -337,6 +366,11 @@ final class Canvas: NSView {
     if m.tool != .select { m.selection = [] }
     if [.select, .hand].contains(m.tool), m.readOnly || e.clickCount == 2, let id = m.courseLink(at: p) {
       m.follow(id)
+      return
+    }
+    if [.select, .text, .hand].contains(m.tool), !e.modifierFlags.contains(.shift),
+      m.textClick(p, open: m.tool == .hand || e.modifierFlags.contains(.command))
+    {
       return
     }
     if m.readOnly && ![.select, .lasso, .laser, .pipette, .hand].contains(m.tool) {
@@ -474,6 +508,10 @@ final class Canvas: NSView {
       last = pos
       return
     }
+    if m.cropping != nil {
+      dragCrop(p)
+      return
+    }
     if let a = warpStart {
       m.pushInk(from: a, to: p, checkpointNeeded: &needsWarpCheckpoint)
       warpStart = p
@@ -529,13 +567,25 @@ final class Canvas: NSView {
     draft = nil
     erasing = false
     resizing = false
+    cropGrip = nil
+    reopen = nil
     needsDisplay = true
   }
   override func mouseUp(with e: NSEvent) {
     shift = e.modifierFlags.contains(.shift)
-    defer { cancelInput() }
-    if panning { return }
+    let back = reopen
+    defer {
+      cancelInput()
+      if let back { m.reopen(back.0, back.1) }
+      m.updateTextBar()
+    }
+    if panning || m.cropping != nil { return }
     let p = world(local(e))
+    if m.reading.picking {
+      // A mere click keeps the tool waiting for a drag.
+      if let b = marquee, max(b.width, b.height) * m.scale > 8 { m.readArea(b) }
+      return
+    }
     if !lasso.isEmpty {
       let path = CGMutablePath()
       path.addLines(between: lasso)
@@ -713,6 +763,16 @@ final class Canvas: NSView {
     "a": .lasso, "6": .hexagon,
   ]
   func escape() {
+    if m.cropping != nil {
+      m.cropDraft = nil
+      needsDisplay = true
+      return
+    }
+    if m.reading.picking {
+      m.reading.stop()
+      cancelInput()
+      return
+    }
     if m.studio {
       m.studio = false
       return

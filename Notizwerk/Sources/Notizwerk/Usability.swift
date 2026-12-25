@@ -93,8 +93,11 @@ extension Desk {
             Image(systemName: page.paper == .free ? "infinity" : "doc.text").frame(width: 19)
           }
           VStack(alignment: .leading, spacing: 3) {
-            Text(String(format: "%02d", number)).font(.caption.monospacedDigit().bold())
-              .foregroundStyle(active ? teal : Color.secondary)
+            HStack(spacing: 4) {
+              Text(String(format: "%02d", number)).font(.caption.monospacedDigit().bold())
+                .foregroundStyle(active ? teal : Color.secondary)
+              if school.news.contains(page.id) { NewDot() }
+            }
             Text(page.name).font(.callout.weight(.semibold)).lineLimit(3).minimumScaleFactor(0.9)
               .help(page.name)
             if !filter.isEmpty {
@@ -153,8 +156,10 @@ extension Desk {
       s.name += " Kopie"
       m.add(s)
     }
-    if page.course?.tag.area != "student" { Button("Verteilen …") { distribute(page.id) } }
-    if let t = page.course?.tag, t.staff, t.area != "student" { Button("Mit Code zeigen …") { showCode(page.id) } }
+    if page.course?.tag.area != "student" && page.course?.tag.staff != false {
+      Button("Verteilen …") { share(page.id) }
+      Button("Mit Code zeigen …") { share(page.id, code: true) }
+    }
     Button("Verschieben nach …") { m.pick = .move(page.id) }.disabled(
       page.course.map { !$0.tag.writable || $0.tag.fixed } ?? false)
     Button("Link kopieren") { m.copyLink(page.id) }

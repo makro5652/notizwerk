@@ -117,6 +117,7 @@ struct Item: Identifiable, Codable, Equatable {
   var formula: Bool?
   var textWidth: Double?, marks: [Int: [Item]]?, pdfCount: Int?, rich: Data?, cells: CellGrid?
   var group: UUID?
+  var crop: CGRect?  // Shown part of a picture in unit coordinates. The file stays whole.
   var angle: Double?, sx: Double?, sy: Double?, layer: String?, second: Double?,
     recordingID: String?
   var bold: Bool?, italic: Bool?, underline: Bool?, face: String?, tiltWidths: [Double]?
@@ -200,6 +201,7 @@ struct Library: Codable, Equatable {
   var autoDrafts: [String: String]?
   var courseBooks: [String: String]?, sharedPages: [String: PageShare]?
   var colors: [String: String]?, cards: [Card]?
+  var handouts: [String: String]?  // Templates made from private content, per account and course.
   var trash: [Sheet]?, versions: [Sheet]?, templates: [Sheet]?
   var nodes: [Node]?, trashNodes: [Node]?
   var sync: [String: BookSync]?  // Notebooks that are kept in step with the server.
@@ -247,9 +249,22 @@ final class Board: ObservableObject {
     }
   }
   @Published var warpSize = 44.0
-  @Published var tool = Tool.pen
+  @Published var tool = Tool.pen {
+    didSet {
+      if tool != .select && cropDraft != nil { cropDraft = nil }
+      updateTextBar()
+    }
+  }
   @Published var ink = PenPreset.defaults[0].ink
-  @Published var selection = Set<UUID>()
+  @Published var selection = Set<UUID>() {
+    didSet {
+      if let c = cropDraft, selection != [c.id] { cropDraft = nil }
+      updateTextBar()
+    }
+  }
+  @Published var cropDraft: CropDraft?
+  @Published var transcript: Transcript?
+  @Published var stickerPanel = false
   // Not published: moving the sheet must not rebuild the whole interface for every frame.
   let zoomLevel = ZoomLevel()
   var scale = 1.0 {
@@ -262,6 +277,7 @@ final class Board: ObservableObject {
   private func viewMoved() {
     canvas?.needsDisplay = true
     positionInline()
+    updateTextBar()
   }
   @Published var privacy = false
   @Published var showSide = true
@@ -273,6 +289,9 @@ final class Board: ObservableObject {
   var inlineHost: GridDocument?
   var inlineOrigin = CGPoint.zero
   var inlineUnit = CGSize(width: 1, height: 1)
+  var inlineAngle = 0.0
+  let textBar = TextBarState()
+  var textBarItems = [Item]()
   var dismissing = false
   var activeCell = (0, 0)
   @Published var editor: Editor?
@@ -306,7 +325,7 @@ final class Board: ObservableObject {
   @Published var clip: Clip?
   @Published var scanning = false
   @Published var replay = false
-  let speaker = AVSpeechSynthesizer()
+  let reading = Reading()
   @Published var blackout = false
   @Published var projector: NSWindow?
   var copied = [Item](), copyToken: String?
@@ -596,7 +615,7 @@ final class Board: ObservableObject {
     selection = Set(copies.map { $0.id })
   }
   func stop() {
-    speaker.stopSpeaking(at: .immediate)
+    reading.stop()
     player?.stop()
     playing = nil
     player = nil

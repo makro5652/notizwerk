@@ -3,9 +3,17 @@ import SwiftUI
 let typefaces =
   ["System"] + NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }.sorted()
 final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
-  let view = NSTextView()
+  #if os(macOS)
+    let view: NSTextView = BlockTextView()
+  #else
+    let view = NSTextView()
+  #endif
+  weak var board: Board?
+  private let history = UndoManager()
+  private var spaced = false
   var changed: (() -> Void)?
   var finish: (() -> Void)?
+  var read: (() -> Void)?
   let item: Item
   @Published var name = "System"
   @Published var size = 18.0
@@ -13,8 +21,12 @@ final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
   @Published var flags = NSFontTraitMask()
   @Published var under = false
   @Published var strike = false
-  @Published var width = 420.0
-  @Published var count = 0
+  @Published var sup = false
+  @Published var sub = false
+  @Published var mixedSize = false
+  @Published var mixedName = false
+  @Published var mixedColor = false
+  var width = 420.0
   @Published var searching = false
   @Published var term = ""
   @Published var replacement = ""
@@ -41,39 +53,102 @@ final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
       width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
     view.textContainer?.lineFragmentPadding = 0
     view.textContainer?.widthTracksTextView = true
+    #if os(macOS)
+      (view as? BlockTextView)?.session = self
+      view.linkTextAttributes = [.foregroundColor: NSColor.linkColor, .underlineStyle: 1]
+    #else
+      view.session = self
+    #endif
     view.delegate = self
     view.setSelectedRange(NSRange(location: view.string.utf16.count, length: 0))
     if t.value.isEmpty || t.box.width == 0 { view.typingAttributes = t.attributes }
     sync()
   }
   func sync() {
-    let r = view.selectedRange()
-    guard let storage = view.textStorage else { return }
-    let attrs =
-      r.length > 0 && r.location < storage.length
-      ? storage.attributes(at: r.location, effectiveRange: nil) : view.typingAttributes
-    let font = attrs[.font] as? NSFont ?? .systemFont(ofSize: 18)
     // Runs for every key. Setting equal values would rebuild the toolbar each time.
     func set<T: Equatable>(_ key: ReferenceWritableKeyPath<WordSession, T>, _ value: T) {
       if self[keyPath: key] != value { self[keyPath: key] = value }
     }
-    let family: String? = font.familyName
-    set(\.name, font.fontName.hasPrefix(".") ? "System" : family ?? "System")
-    set(\.size, font.pointSize)
-    set(\.flags, NSFontManager.shared.traits(of: font))
-    set(\.color, (attrs[.foregroundColor] as? NSColor)?.hex ?? "202B3C")
-    set(\.under, (attrs[.underlineStyle] as? Int ?? 0) != 0)
-    set(\.strike, (attrs[.strikethroughStyle] as? Int ?? 0) != 0)
-    set(\.count, view.string.split(whereSeparator: { $0.isWhitespace }).count)
+    let runs = runs
+    let fonts = runs.map { $0[.font] as? NSFont ?? .systemFont(ofSize: 18) }
+    let names = fonts.map { f -> String in
+      let family: String? = f.familyName
+      return f.fontName.hasPrefix(".") ? "System" : family ?? "System"
+    }
+    let colors = runs.map { ($0[.foregroundColor] as? NSColor)?.hex ?? "202B3C" }
+    set(\.name, names[0])
+    set(\.mixedName, names.contains { $0 != names[0] })
+    set(\.size, fonts[0].pointSize)
+    set(\.mixedSize, fonts.contains { $0.pointSize != fonts[0].pointSize })
+    set(\.flags, fonts.dropFirst().reduce(NSFontManager.shared.traits(of: fonts[0])) { $0.intersection(NSFontManager.shared.traits(of: $1)) })
+    set(\.color, colors[0])
+    set(\.mixedColor, colors.contains { $0 != colors[0] })
+    set(\.under, runs.allSatisfy { ($0[.underlineStyle] as? Int ?? 0) != 0 })
+    set(\.strike, runs.allSatisfy { ($0[.strikethroughStyle] as? Int ?? 0) != 0 })
+    set(\.sup, runs.allSatisfy { ($0[.superscript] as? NSNumber)?.intValue == 1 })
+    set(\.sub, runs.allSatisfy { ($0[.superscript] as? NSNumber)?.intValue == -1 })
+  }
+  var count: Int { view.string.split(whereSeparator: { $0.isWhitespace }).count }
+  func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
+    spaced = replacementString == " " && !(view.undoManager?.isUndoing ?? false) && !(view.undoManager?.isRedoing ?? false)
+    return true
+  }
+  #if os(macOS)
+    func undoManager(for view: NSTextView) -> UndoManager? { history }
+    func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
+      var at = 0
+      func add(_ title: String, _ action: Selector) {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        menu.insertItem(item, at: at)
+        at += 1
+      }
+      add("Vorlesen", #selector(readMarked))
+      add("Ohne Formatierung einfügen", #selector(pastePlain))
+      if linked != nil { add("Link öffnen", #selector(openHere)) }
+      add("Block hier teilen", #selector(splitHere))
+      menu.insertItem(.separator(), at: at)
+      return menu
+    }
+  #endif
+  @objc func readMarked() { read?() }
+  @objc func splitHere() { board?.splitText() }
+  @objc func openHere() { if let u = linked { board?.openLink(u) } }
+  @objc func pastePlain() {
+    paste(rtf: nil, plain: NSPasteboard.general.string(forType: .string), own: false, asPlain: true)
   }
   func textDidChange(_ notification: Notification) {
     sync()
     changed?()
+    if spaced {
+      spaced = false
+      DispatchQueue.main.async { [weak self] in self?.autoList() }
+    }
   }
-  func textViewDidChangeSelection(_ notification: Notification) { sync() }
+  func textViewDidChangeSelection(_ notification: Notification) {
+    sync()
+    #if os(macOS)
+      if (view as? BlockTextView)?.marking != true { settled() }
+    #else
+      // Handles are dragged in many small steps. Wait until they rest.
+      board?.textBar.anchor = nil
+      NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(rested), object: nil)
+      perform(#selector(rested), with: nil, afterDelay: 0.35)
+    #endif
+  }
+  @objc private func rested() { settled() }
   func focus() { view.window?.makeFirstResponder(view) }
   func replace(_ r: NSRange, _ value: NSAttributedString, selection: NSRange) {
-    view.insertText(value, replacementRange: r)
+    view.breakUndoCoalescing()
+    #if os(macOS)
+      // insertText keeps the old font size, so the storage is changed by hand, with undo.
+      if view.shouldChangeText(in: r, replacementString: value.string) {
+        view.textStorage?.replaceCharacters(in: r, with: value)
+        view.didChangeText()
+      }
+    #else
+      view.insertText(value, replacementRange: r)
+    #endif
     if NSMaxRange(selection) <= view.string.utf16.count { view.setSelectedRange(selection) }
     focus()
     sync()
@@ -123,42 +198,48 @@ final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
     }
   }
   func resize(_ n: Double) {
-    font { NSFontManager.shared.convert($0, toSize: min(200, max(6, n))) }
+    font { TextRules.sized($0, min(200, max(6, n))) }
   }
   func paragraph(_ action: (NSMutableParagraphStyle) -> Void) {
-    let sel = view.selectedRange()
-    let r = (view.string as NSString).paragraphRange(for: sel)
-    view.setSelectedRange(r)
-    format { attrs in
-      var a = attrs
+    func change(_ a: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
+      var out = a
       let style =
-        (attrs[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle
+        (a[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle
         ?? NSMutableParagraphStyle()
       action(style)
-      a[.paragraphStyle] = style
-      return a
+      out[.paragraphStyle] = style
+      return out
     }
-    view.setSelectedRange(sel)
+    let typing = change(view.typingAttributes)
+    let caret = view.selectedRange().length == 0
+    rewrite { text in
+      text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { a, r, _ in
+        text.setAttributes(change(a), range: r)
+      }
+    }
+    if caret { view.typingAttributes = typing }
   }
   func list(_ prefix: String) {
-    let r = (view.string as NSString).paragraphRange(for: view.selectedRange())
+    let r = paragraphs
     let a = NSMutableAttributedString(
       attributedString: view.attributedString().attributedSubstring(from: r))
     _ = Lists.apply(
       a, range: NSRange(location: 0, length: a.length), prefix: prefix,
       attributes: view.typingAttributes)
+    ListStyle.hang(a)
     let single = view.selectedRange().length == 0
     replace(
       r, a,
       selection: NSRange(
-        location: single ? r.location + a.length : r.location, length: single ? 0 : a.length))
-  }
-  func script(_ n: Int) {
-    format { attrs in
-      var a = attrs
-      let old = (attrs[.superscript] as? NSNumber)?.intValue ?? 0
-      a[.superscript] = old == n ? nil : n
-      return a
+        location: single ? r.location + a.length - (a.string.hasSuffix("\n") ? 1 : 0) : r.location,
+        length: single ? 0 : a.length))
+    if single, a.length > 0 {
+      view.typingAttributes = a.attributes(at: a.length - 1, effectiveRange: nil)
+    } else if a.length == 0 {
+      // An emptied line must not keep the indent of its marker.
+      let style = (view.typingAttributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle
+      style?.headIndent = style?.firstLineHeadIndent ?? 0
+      view.typingAttributes[.paragraphStyle] = style
     }
   }
   func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
@@ -171,7 +252,15 @@ final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
     let para = body.paragraphRange(for: range)
     let part = body.substring(with: para) as NSString
     let m = part.range(of: Lists.pattern, options: .regularExpression)
-    guard m.location != NSNotFound else { return false }
+    let first = (view.typingAttributes[.paragraphStyle] as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
+    if m.location == NSNotFound {
+      // Shift-Tab also takes back the indent of an ordinary paragraph.
+      if commandSelector == #selector(NSResponder.insertBacktab(_:)), first > 0 {
+        indent(-20)
+        return true
+      }
+      return false
+    }
     if commandSelector == #selector(NSResponder.insertTab(_:))
       || commandSelector == #selector(NSResponder.insertBacktab(_:))
     {
@@ -183,7 +272,7 @@ final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
     else { return false }
     let prefix = part.substring(with: m).trimmingCharacters(in: .whitespaces)
     if part.substring(from: m.length).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      list("")
+      if first > 0 { indent(-20) } else { list("") }
       return true
     }
     let next =
@@ -195,8 +284,9 @@ final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
   }
   func indent(_ delta: Double) {
     paragraph { p in
-      p.headIndent = max(0, min(160, p.headIndent + delta))
-      p.firstLineHeadIndent = p.headIndent
+      let hang = p.headIndent - p.firstLineHeadIndent
+      p.firstLineHeadIndent = max(0, min(160, p.firstLineHeadIndent + delta))
+      p.headIndent = p.firstLineHeadIndent + hang
     }
   }
   func search(_ replace: Bool = false) {
@@ -228,19 +318,12 @@ final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
   }
   func result() throws -> Item {
     var t = item
+    let origin = item.textOrigin
     let text = view.attributedString()
     try t.setStyled(text)
     t.textWidth = width
-    let bounds = text.boundingRect(
-      with: CGSize(width: width, height: CGFloat.greatestFiniteMagnitude),
-      options: [.usesLineFragmentOrigin, .usesFontLeading])
-    let aligned =
-      text.length > 0
-      && ((text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?
-        .alignment ?? .left) != .left
-    t.box.size = CGSize(
-      width: aligned || text.string.contains("\n") ? width : min(width, ceil(bounds.width) + 6),
-      height: ceil(bounds.height) + 6)
+    t.box.size = Item.textSize(text, width)
+    t.pin(origin)
     return t
   }
 }
@@ -265,6 +348,7 @@ final class GridSession: NSObject, ObservableObject, NSTextFieldDelegate {
   var rebuilding = false
   var changed: (() -> Void)?
   var finish: (() -> Void)?
+  var read: (() -> Void)?
   var reveal: ((CGRect) -> Void)?
   init(_ t: Item, at location: (Int, Int)) {
     original = t

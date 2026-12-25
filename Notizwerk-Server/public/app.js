@@ -168,7 +168,8 @@ let user,
   dirty = false,
   timer,
   editor,
-  locked = false;
+  locked = false,
+  archived = false;
 const msg = (t) => ($("#notice").textContent = t || "");
 async function api(op, data = {}) {
   const r = await fetch("/api", {
@@ -265,7 +266,7 @@ async function start(v) {
 async function follow() {
   let [id, key = ""] = location.hash.slice(1).split("/");
   if (id && !key) {
-    const list = (await api("courses")).courses;
+    const list = (await api("courses")).courses.concat(staff ? (await api("courses", { archived: true })).courses : []);
     if (!list.some((c) => c.id === id))
       [id, key] = await api("find", { id }).then((v) => [v.course, id], (e) => (msg(e.message), ["", ""]));
   }
@@ -321,7 +322,7 @@ function drawHits() {
   if (!box) return;
   const list = matches(), admin = user.role === "admin", most = 50;
   const buttons = (u) => {
-    if (inCourse()) return isMember(u) ? btn("Entfernen", "member", u.id) : u.disabled ? "" : btn("Hinzufügen", "member", u.id, "primary");
+    if (inCourse()) return isMember(u) ? (u.role === "student" && !u.disabled && !archived ? btn("Passwort zurücksetzen", "resetPupil", u.id) : "") + btn("Entfernen", "member", u.id) : u.disabled ? "" : btn("Hinzufügen", "member", u.id, "primary");
     if (!admin || u.role === "admin") return "";
     return (u.role === "student" ? btn("Klasse …", "setClass", u.id) : "") +
       btn(u.disabled ? "Aktivieren" : "Sperren", "disable", u.id) + btn("Passwort zurücksetzen", "reset", u.id);
@@ -445,6 +446,7 @@ Object.assign(paths, {
   book: paths.course,
   folder: "M3 6h7l2 3h9v11H3z",
   page: "M6 3h9l4 4v14H6zM14 3v5h5",
+  archiveList: "M3 4h18v5H3zM5 9v11h14V9M10 13h4",
   link: "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1",
 });
 const stored = (key) => {
@@ -462,11 +464,25 @@ function toggle(key, on = !open.has(key)) {
   } catch {}
 }
 // A place is a node, an area ("library", "prep"), a student book ("book:ID") or "" for the course.
-const node = (id) => course.nodes.find((n) => n.id === id);
+// Lookups for one loaded course; a course has thousands of nodes.
+const indexes = new WeakMap();
+function index() {
+  let i = indexes.get(course);
+  if (i) return i;
+  indexes.set(course, (i = { ids: new Map(), kids: new Map() }));
+  for (const n of course.nodes) {
+    i.ids.set(n.id, n);
+    const key = placeOf(n);
+    if (!i.kids.has(key)) i.kids.set(key, []);
+    i.kids.get(key).push(n);
+  }
+  return i;
+}
+const node = (id) => index().ids.get(id);
 const person = (id) => course.members.find((m) => m.id === id)?.name ?? "";
 const pupils = () => course.members.filter((m) => m.role === "student");
 const placeOf = (n) => n.parent ?? (n.owner ? "book:" + n.owner : n.area);
-const kids = (key) => course.nodes.filter((n) => placeOf(n) === key);
+const kids = (key) => index().kids.get(key) ?? [];
 const exists = (key) =>
   !!course && !!key && (key === "library" || (key === "prep" && staff) ||
   (key?.startsWith("book:") ? (staff ? pupils().some((m) => "book:" + m.id === key) : key === "book:" + user.id) : !!node(key)));
@@ -495,39 +511,203 @@ function below(key) {
 }
 const address = (key) => location.origin + "/#" + cid + (key ? "/" + key : "");
 
-function branchHTML(key) {
+const newMark = '<span class="new" aria-hidden="true"></span><span class="sr">neu</span>';
+// Every place above a new page.
+function freshPlaces() {
+  const places = new Set();
+  for (const n of course.nodes)
+    if (n.fresh)
+      for (let key = placeOf(n); key && !places.has(key); key = node(key) && placeOf(node(key))) places.add(key);
+  return places;
+}
+const stateMarks = { submitted: "→", returned: "↺", reviewed: "✓" };
+// Called only when a page is really on the screen.
+async function markSeen(id) {
+  const n = course && node(id);
+  if (!n?.fresh || document.hidden) return;
+  delete n.fresh;
+  drawTree();
+  await api("seen", { ids: [id] }).catch(() => {});
+}
+document.addEventListener("visibilitychange", () => editor && markSeen(editor.id));
+
+// Due dates. Times from the server are seconds.
+const nowS = () => Date.now() / 1000;
+function when(s) {
+  const d = new Date(s * 1000);
+  return d.toLocaleString("de-DE", {
+    weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+    ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }),
+  });
+}
+const unfinished = (n) => n.state === "open" || n.state === "returned";
+const overdue = (n) => !!n.due && n.due < nowS() && unfinished(n);
+const late = (n) => !!n.due && n.handed > n.due;
+function dueHint(n) {
+  const days = Math.round((new Date(n.due * 1000).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+  if (overdue(n)) return days > -1 ? "seit heute überfällig" : days === -1 ? "seit gestern überfällig" : `seit ${-days} Tagen überfällig`;
+  return !unfinished(n) ? "" : days === 0 ? "heute" : days === 1 ? "morgen" : "";
+}
+const dueLine = (n) =>
+  [
+    n.due ? "Frist " + when(n.due) : "",
+    n.due ? dueHint(n) : "",
+    n.handed && !unfinished(n) ? "abgegeben " + when(n.handed) : "",
+    !unfinished(n) && late(n) ? "verspätet" : "",
+  ].filter(Boolean).join(" · ");
+const stateTags = (n) =>
+  (overdue(n) ? '<span class="tag overdue">Überfällig</span>' : "") +
+  (n.state ? `<span class="tag ${n.state}">${states[n.state]}</span>` : "");
+function dueFields(due) {
+  const d = due && new Date(due * 1000 - new Date(due * 1000).getTimezoneOffset() * 6e4).toISOString();
+  return `<div class="due"><label>Frist<input type="date" name="date" value="${d ? d.slice(0, 10) : ""}"></label><label>Uhrzeit<input type="time" name="time" value="${d ? d.slice(11, 16) : "23:59"}"></label></div>`;
+}
+// Date and time are meant in the time zone of the browser.
+const dueValue = (data) =>
+  data.get("date") ? Math.floor(new Date(data.get("date") + "T" + (data.get("time") || "23:59")).getTime() / 1000) : null;
+
+// One task is all student pages from the same template, one per pupil, in the order of the name list.
+function tasks() {
+  const rank = new Map(pupils().map((m, i) => [m.id, i])), found = new Map();
+  for (const n of course.nodes) {
+    if (n.kind !== "page" || !n.source || !rank.has(n.owner)) continue;
+    if (!found.has(n.source)) found.set(n.source, new Map());
+    const copies = found.get(n.source);
+    // After a new version was distributed, the submitted copy counts.
+    if (copies.get(n.owner)?.state !== "submitted" || n.state === "submitted") copies.set(n.owner, n);
+  }
+  return [...found].map(([source, copies]) => {
+    const list = [...copies.values()].sort((a, b) => rank.get(a.owner) - rank.get(b.owner));
+    const dues = [...new Set(list.map((n) => n.due ?? null))];
+    const count = (f) => list.filter(f).length;
+    const pending = count((n) => n.state === "submitted");
+    const last = Math.max(0, ...dues);
+    return {
+      source, list, dues, pending,
+      title: node(source)?.title ?? list[0].title,
+      due: Math.min(...dues.filter(Boolean), Infinity),
+      handed: count((n) => !unfinished(n)),
+      over: count(overdue),
+      done: !pending && (list.every((n) => n.state === "reviewed") || (!!last && last < nowS() - 14 * 86400)),
+    };
+  }).sort((a, b) => !!b.pending - !!a.pending || (a.due === b.due ? a.title.localeCompare(b.title, "de", { numeric: true }) : a.due - b.due));
+}
+// Everything that was handed in at least once, so the position stays while correcting.
+const handedCopies = (source) => (tasks().find((t) => t.source === source)?.list ?? []).filter((n) => n.state !== "open");
+const openTasks = new Set();
+const nameRows = (t) =>
+  t.list.map((n) =>
+    `<div class="row line"><span class="grow"><strong>${esc(person(n.owner))}</strong>${n.fresh ? newMark : ""}<br><small>${esc(dueLine(n))}</small></span>${stateTags(n)}${btn("Öffnen", "go", n.id)}</div>`).join("");
+function taskHTML(t) {
+  const due = t.dues.length > 1 ? "Verschiedene Fristen" : t.dues[0] ? "Frist " + when(t.dues[0]) : "Ohne Frist";
+  const open = openTasks.has(t.source);
+  return `<div class="task"><div class="row"><span class="grow"><strong>${esc(t.title)}</strong><br><small>${due} · ${t.handed} von ${t.list.length} abgegeben${t.over ? `, ${t.over} überfällig` : ""}</small></span>${t.pending ? `<span class="tag submitted">${t.pending} zu korrigieren</span>${btn("Korrigieren", "correct", t.source, "primary")}` : ""}${btn("Frist …", "due", t.source)}</div>
+    <details data-key="task:${t.source}" data-task="${t.source}" ${open ? "open" : ""}><summary>Namen<span class="sr"> zu ${esc(t.title)}</span></summary><div>${open ? nameRows(t) : ""}</div></details></div>`;
+}
+// Name lists are only built when somebody opens them.
+document.addEventListener("toggle", (e) => {
+  const d = e.target, source = d.dataset?.task;
+  if (!source) return;
+  d.open ? openTasks.add(source) : openTasks.delete(source);
+  const list = d.lastElementChild;
+  if (d.open && !list.childElementCount) {
+    const t = tasks().find((t) => t.source === source);
+    if (t) list.innerHTML = nameRows(t);
+  }
+}, true);
+const fold = (key, label, body) => `<details data-key="${key}" class="older"><summary>${label}</summary>${body}</details>`;
+function teacherTasksHTML() {
+  const all = tasks(), active = all.filter((t) => !t.done), done = all.filter((t) => t.done);
+  const pending = all.reduce((sum, t) => sum + t.pending, 0);
+  return `<article><h2>Aufgaben</h2>${all.length ? `<p>${pending ? `<strong>${pending} ${pending === 1 ? "Abgabe" : "Abgaben"} zu korrigieren</strong>` : "Nichts zu korrigieren."}</p>` : '<p class="muted">Noch nichts verteilt.</p>'}
+    ${active.map(taskHTML).join("")}${done.length ? fold("erledigt", `Erledigte und ältere Aufgaben · ${done.length}`, done.map(taskHTML).join("")) : ""}</article>`;
+}
+function myTasksHTML(list) {
+  const marked = (n) => n.fresh || unfinished(n) || n.updated > nowS() - 7 * 86400;
+  const by = (a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || b.updated - a.updated;
+  const now = list.filter(marked).sort((a, b) => unfinished(b) - unfinished(a) || by(a, b));
+  const older = list.filter((n) => !marked(n)).sort((a, b) => b.updated - a.updated);
+  const row = (n) =>
+    `<div class="row line mine ${overdue(n) ? "overdue" : n.state === "returned" ? "returned" : ""}"><span class="grow"><strong>${esc(n.title)}</strong>${n.fresh ? newMark : ""}<br><small>${esc(dueLine(n) || "Ohne Frist")}</small></span>${stateTags(n)}${btn("Öffnen", "go", n.id)}</div>`;
+  return `<article><h2>Meine Aufgaben</h2>${now.map(row).join("") || '<p class="muted">Gerade ist nichts zu tun.</p>'}${older.length ? fold("fertig", `Früher abgegeben und korrigiert · ${older.length}`, older.map(row).join("")) : ""}</article>`;
+}
+
+// Feedback snippets of this account, kept on this device.
+const snippetKey = () => "nwSnippets:" + user.id;
+function snippets() {
+  const list = stored(snippetKey());
+  return Array.isArray(list) ? list.filter((x) => typeof x === "string" && x.trim()) : [];
+}
+const snippetsHTML = () =>
+  `<div class="snippets" role="group" aria-label="Textbausteine">${snippets().map((t, i) =>
+    `<span class="snippet"><button type="button" data-do="snippet" data-id="${i}" title="${esc(t)}">${esc(t.length > 60 ? t.slice(0, 57) + "…" : t)}</button><button type="button" data-do="unsnippet" data-id="${i}" aria-label="Textbaustein löschen: ${esc(t)}">✕</button></span>`).join("")}${btn("Als Textbaustein speichern", "keep")}</div>`;
+// Feedback that is typed but not yet sent survives stepping through the submissions.
+const drafts = new Map();
+function snippetAction(a, i) {
+  const field = $("#feedback"), list = snippets();
+  msg();
+  if (a === "snippet") {
+    const [from, to] = [field.selectionStart, field.selectionEnd];
+    const gap = from && !/\s$/.test(field.value.slice(0, from)) ? " " : "";
+    field.setRangeText(gap + list[i], from, to, "end");
+    field.value = field.value.slice(0, field.maxLength);
+    field.focus();
+    return field.oninput();
+  }
+  if (a === "keep") {
+    const text = (field.value.slice(field.selectionStart, field.selectionEnd) || field.value).trim().slice(0, 1000);
+    if (!text) return msg("Zuerst einen Text in das Feld Rückmeldung schreiben.");
+    if (list.includes(text)) return msg("Diesen Textbaustein gibt es schon.");
+    list.push(text);
+  } else {
+    if (!confirm("Textbaustein „" + list[i].slice(0, 80) + "“ löschen?")) return;
+    list.splice(i, 1);
+  }
+  try {
+    localStorage.setItem(snippetKey(), JSON.stringify(list));
+  } catch {
+    return msg("Der Browser konnte den Textbaustein nicht speichern.");
+  }
+  $(".snippets").outerHTML = snippetsHTML();
+  $(".snippets [data-do=keep]").focus();
+}
+
+function branchHTML(key, marked) {
   return kids(key)
     .map((n) => {
       const leaf = n.kind === "page";
       return (
         `<div class="leaf">${leaf ? "" : `<button class="fold" data-do="fold" data-id="${n.id}" aria-expanded="${open.has(n.id)}" aria-label="${esc(n.title)} auf- oder zuklappen"></button>`}` +
-        `<button data-do="go" data-id="${n.id}" class="${n.id === cur ? "active" : ""}">${line(n.kind)}<span class="grow">${esc(n.title)}</span>${n.state && n.state !== "open" ? `<span class="dot ${n.state}" title="${states[n.state]}"></span>` : ""}</button></div>` +
-        (!leaf && open.has(n.id) ? `<div class="kids">${branchHTML(n.id)}</div>` : "")
+        `<button data-do="go" data-id="${n.id}" class="${n.id === cur ? "active" : ""}">${line(n.kind)}<span class="grow">${esc(n.title)}</span>${n.fresh || (!open.has(n.id) && marked.has(n.id)) ? newMark : ""}${stateMarks[n.state] ? `<span class="dot ${n.state}" title="${states[n.state]}" aria-hidden="true">${stateMarks[n.state]}</span><span class="sr">${states[n.state]}</span>` : ""}</button></div>` +
+        (!leaf && open.has(n.id) ? `<div class="kids">${branchHTML(n.id, marked)}</div>` : "")
       );
     })
     .join("");
 }
-function rootHTML(key, label, extra = "") {
+function rootHTML(key, label, marked, extra = "") {
   return (
     `<div class="leaf"><button class="fold" data-do="fold" data-id="${key}" aria-expanded="${open.has(key)}" aria-label="${esc(label)} auf- oder zuklappen"></button>` +
-    `<button data-do="go" data-id="${key}" class="${key === cur ? "active" : ""}"><strong class="grow">${esc(label)}</strong>${extra}</button></div>` +
-    (open.has(key) ? `<div class="kids">${branchHTML(key) || "<small>leer</small>"}</div>` : "")
+    `<button data-do="go" data-id="${key}" class="${key === cur ? "active" : ""}"><strong class="grow">${esc(label)}</strong>${!open.has(key) && marked.has(key) ? newMark : ""}${extra}</button></div>` +
+    (open.has(key) ? `<div class="kids">${branchHTML(key, marked) || "<small>leer</small>"}</div>` : "")
   );
 }
 function treeHTML() {
-  const handed = (m) =>
-    course.nodes.filter((n) => n.owner === m.id && n.state === "submitted").length;
+  const handed = (m) => kids("book:" + m.id).length && below("book:" + m.id).filter((n) => n.state === "submitted").length;
+  const marked = cid ? freshPlaces() : null;
+  const listed = archived ? [...courses, { id: cid, title: course.course.title + " (Archiv)" }] : courses;
   return (
     `<h2>Kursnotizbücher</h2>` +
-    courses.map((c) => btn(c.title, "course", c.id, c.id === cid && !cur ? "active" : "")).join("") +
+    listed.map((c) =>
+      `<button data-do="course" data-id="${c.id}" class="${c.id === cid && !cur ? "active" : ""}">${line("course")}<span class="grow">${esc(c.title)}</span>${c.waiting ? `<span class="tag submitted">${c.waiting}<span class="sr"> ${staff ? "zu korrigieren" : "zu erledigen"}</span></span>` : ""}</button>`).join("") +
+    (staff ? btn("Archiv", "archiveList") : "") +
     (cid
       ? "<hr>" +
-        rootHTML("library", areas.library) +
+        rootHTML("library", areas.library, marked) +
         (staff
-          ? rootHTML("prep", areas.prep) +
+          ? rootHTML("prep", areas.prep, marked) +
             `<h3>Schülerhefte · ${pupils().length}</h3>` +
-            pupils().map((m) => rootHTML("book:" + m.id, m.name, handed(m) ? `<span class="tag submitted">${handed(m)}</span>` : "")).join("")
-          : rootHTML("book:" + user.id, "Mein Heft"))
+            pupils().map((m) => rootHTML("book:" + m.id, m.name, marked, handed(m) ? `<span class="tag submitted">${handed(m)}<span class="sr"> abgegeben</span></span>` : "")).join("")
+          : rootHTML("book:" + user.id, "Mein Heft", marked))
       : "") +
     (own.length
       ? "<hr><h2>Meine Notizbücher</h2>" +
@@ -542,7 +722,11 @@ function drawTree() {
 }
 async function load(id = cid) {
   [courses, own] = await Promise.all([api("courses"), api("webState")]).then(([c, w]) => [c.courses, w.books]);
-  cid = courses.find((c) => c.id === id)?.id || courses[0]?.id || null;
+  const active = courses.find((c) => c.id === id);
+  // Teachers can still open an archived course by its address.
+  const old = !active && id && staff ? (await api("courses", { archived: true })).courses.find((c) => c.id === id) : null;
+  archived = !!old;
+  cid = active?.id || old?.id || courses[0]?.id || null;
   course = cid ? await api("course", { course: cid }) : null;
 }
 // Shows the current place. Every place has its own address.
@@ -587,7 +771,8 @@ function actions(key) {
   const mine = shapes(key) && !n.fixed;
   return (
     btn("Link kopieren", "copy", key) +
-    (staff && n.area !== "student" ? btn("Verteilen …", "distribute", key, "primary") + btn(n.shown ? "Code aktiv …" : "Mit Code zeigen …", "code", key) : "") +
+    (staff && n.area !== "student" && !archived ? btn("Verteilen …", "distribute", key, "primary") + btn(n.shown ? "Code aktiv …" : "Mit Code zeigen …", "code", key) : "") +
+    (staff && (n.area === "student" ? n.state : course.nodes.some((c) => c.source === key && c.owner)) ? btn("Frist …", "due", key) : "") +
     (mine ? btn("Umbenennen", "rename", key) + btn("Verschieben …", "move", key) + btn("Löschen", "remove", key) : "")
   );
 }
@@ -601,6 +786,7 @@ function placeHTML() {
         : cur === "book:" + user.id
           ? "Du und deine Lehrkräfte sehen dieses Heft."
           : "";
+  const marked = freshPlaces();
   const add = may
     ? `<details class="add"><summary>＋ Neu</summary>` +
       (staff
@@ -617,7 +803,7 @@ function placeHTML() {
     (note ? `<p class="muted">${note}</p>` : "") + add +
     `<article class="contents">${
       list.map((k) =>
-        `<div class="row line">${line(k.kind)}<span class="grow"><strong>${esc(k.title)}</strong>${k.updated ? `<br><small>${new Date(k.updated * 1000).toLocaleString("de-DE")}</small>` : ""}</span>${k.state ? `<span class="tag ${k.state}">${states[k.state]}</span>` : ""}${k.correction ? '<span class="tag">Korrektur</span>' : ""}${k.shown ? '<span class="tag">Code aktiv</span>' : ""}${btn("Öffnen", "go", k.id)}</div>`,
+        `<div class="row line">${line(k.kind)}<span class="grow"><strong>${esc(k.title)}</strong>${k.fresh || marked.has(k.id) ? newMark : ""}${k.updated ? `<br><small>${esc(dueLine(k) || new Date(k.updated * 1000).toLocaleString("de-DE"))}</small>` : ""}</span>${stateTags(k)}${k.correction ? '<span class="tag">Korrektur</span>' : ""}${k.shown ? '<span class="tag">Code aktiv</span>' : ""}${btn("Öffnen", "go", k.id)}</div>`,
       ).join("") || "Noch keine Inhalte."
     }</article>` + statusHTML(cur)
   );
@@ -627,31 +813,48 @@ let groupFilter = "";
 function statusHTML(key) {
   if (!staff || !node(key) || node(key).area === "student") return "";
   const sources = new Set([key, ...below(key).map((n) => n.id)]);
-  const all = course.nodes.filter((n) => n.kind === "page" && sources.has(n.source));
+  const here = new Set(pupils().map((m) => m.id));
+  const all = course.nodes.filter((n) => n.kind === "page" && sources.has(n.source) && here.has(n.owner));
   if (!all.length) return "";
   const group = course.groups.find((g) => g.id === groupFilter);
   const list = all.filter((n) => !group || group.members.includes(n.owner));
   const count = (s) => list.filter((n) => n.state === s).length;
   return `<article class="status"><div class="row"><h2 class="grow">Verteilt · ${list.length}</h2>${course.groups.length ? `<select id="groupFilter" aria-label="Nach Gruppe filtern"><option value="">Alle</option>${course.groups.map((g) => `<option value="${g.id}" ${g.id === groupFilter ? "selected" : ""}>${esc(g.title)}</option>`).join("")}</select>` : ""}</div>
    <p>${Object.keys(states).map((s) => count(s) + " " + states[s].toLowerCase()).join(" · ")}</p>
-   ${list.map((n) => `<div class="row line"><span class="grow"><strong>${esc(person(n.owner) || "Nicht mehr im Kurs")}</strong> · ${esc(n.title)}</span><span class="tag ${n.state}">${states[n.state]}</span>${btn("Öffnen", "go", n.id)}</div>`).join("")}</article>`;
+   ${list.map((n) => `<div class="row line"><span class="grow"><strong>${esc(person(n.owner))}</strong> · ${esc(n.title)}${n.fresh ? newMark : ""}<br><small>${esc(dueLine(n))}</small></span>${stateTags(n)}${btn("Öffnen", "go", n.id)}</div>`).join("")}</article>`;
+}
+const ownsCourse = () => user.role === "admin" || course.course.owner === user.id;
+function manageHTML() {
+  const may = ownsCourse();
+  const co = course.members.filter((m) => m.role === "teacher" && m.id !== course.course.owner);
+  return `<details data-key="verwalten"><summary>Kurs verwalten</summary>
+    <div class="row">${may ? btn("Umbenennen …", "renameCourse") : ""}${btn("Für neues Schuljahr kopieren …", "copyCourse")}${may && !archived ? btn("Kurs archivieren", "archive", cid) : ""}</div>
+    <h3>Weitere Lehrkräfte</h3>${co.map((m) => `<div class="row line"><span class="grow"><strong>${esc(m.name)}</strong></span>${may ? btn("Herausnehmen", "dropTeacher", m.id) : ""}</div>`).join("") || '<p class="muted">Keine.</p>'}
+    ${may ? btn("Lehrkraft hinzufügen …", "addTeacher") : '<p class="muted">Umbenennen, Archivieren und Lehrkräfte verwaltet, wem der Kurs gehört, oder die Administration.</p>'}</details>`;
 }
 async function courseHTML() {
-  const head = `<div class="row banner"><div class="grow"><div class="eyebrow">KURSNOTIZBUCH</div><h1>${esc(course.course.title)}</h1></div>${btn("Aktualisieren", "home")}</div>`;
+  const head = `<div class="row banner"><div class="grow"><div class="eyebrow">KURSNOTIZBUCH${archived ? " · ARCHIV" : ""}</div><h1>${esc(course.course.title)}</h1></div>${archived && ownsCourse() ? btn("Zurückholen", "unarchive", cid) : ""}${btn("Aktualisieren", "home")}</div>` +
+    (archived ? '<p class="warn">Dieser Kurs ist archiviert. Lernende haben keinen Zugriff, Verteilen und Codes sind nicht möglich.</p>' : "");
   const recent = (list, title, empty) =>
-    `<article><h2>${title}</h2>${list.slice().sort((a, b) => b.updated - a.updated).slice(0, 8).map((n) => `<div class="row line"><span class="grow"><strong>${esc(n.title)}</strong>${staff && n.owner ? " · " + esc(person(n.owner)) : ""}</span>${n.state ? `<span class="tag ${n.state}">${states[n.state]}</span>` : ""}${btn("Öffnen", "go", n.id)}</div>`).join("") || empty}</article>`;
+    `<article><h2>${title}</h2>${list.slice().sort((a, b) => b.updated - a.updated).slice(0, 8).map((n) => `<div class="row line"><span class="grow"><strong>${esc(n.title)}</strong>${staff && n.owner ? " · " + esc(person(n.owner)) : ""}${n.fresh ? newMark : ""}</span>${n.state ? `<span class="tag ${n.state}">${states[n.state]}</span>` : ""}${btn("Öffnen", "go", n.id)}</div>`).join("") || empty}</article>`;
   const pages = course.nodes.filter((n) => n.kind === "page");
+  // Distributed pages are fixed; a date makes an own page a task, too.
+  const isTask = (n) => n.owner && (n.fixed || n.due);
   if (!staff)
-    return head + recent(pages.filter((n) => n.owner), "Mein Heft", "Noch keine Seiten.") +
+    return head + myTasksHTML(pages.filter(isTask)) +
+      recent(pages.filter((n) => n.owner && !isTask(n)), "Mein Heft", "Noch keine eigenen Seiten.") +
       recent(pages.filter((n) => !n.owner), "Neu in der Inhaltsbibliothek", "Noch keine Inhalte.");
+  const extra = pages.filter((n) => n.state === "submitted" && !n.source && exists("book:" + n.owner));
   users = (await api("users")).users;
   return (
     head +
-    recent(pages.filter((n) => n.state === "submitted" && exists("book:" + n.owner)), "Zur Korrektur abgegeben", "Nichts abgegeben.") +
+    teacherTasksHTML() +
+    (extra.length ? recent(extra, "Eigene Seiten zur Korrektur abgegeben", "") : "") +
     `<details data-key="klasse"><summary>Schülerinnen und Schüler · ${pupils().length}</summary>${picker()}</details>
     <details data-key="gruppen"><summary>Gruppen · ${course.groups.length}</summary><p class="muted">Lernende sehen Gruppen nicht.</p>${course.groups.map((g) => `<div class="row line"><span class="grow"><strong>${esc(g.title)}</strong><br><small>${esc(g.members.map(person).filter(Boolean).join(", ") || "ohne Mitglieder")}</small></span>${btn("Bearbeiten", "group", g.id)}${btn("Löschen", "ungroup", g.id)}</div>`).join("")}${btn("Neue Gruppe", "group", "", "primary")}</details>
     <details data-key="standard"><summary>Standardabschnitte im Schülerheft</summary><p class="muted">Jedes Schülerheft enthält diese Abschnitte, auch bei späterem Beitritt. Ein Name je Zeile.</p>${form("standards", `<textarea name="titles" aria-label="Standardabschnitte" required>${esc(course.standards.join("\n"))}</textarea>`, "Speichern")}</details>
-    <details data-key="papierkorb"><summary>Kurspapierkorb · ${course.trash.length}</summary>${course.trash.map((n) => `<div class="row line"><span class="grow"><strong>${esc(n.title)}</strong> · ${kinds[n.kind]}<br><small>${esc(n.owner ? "Heft von " + (person(n.owner) || "ehemaligem Mitglied") : areas[n.area])} · gelöscht ${new Date(n.deleted * 1000).toLocaleDateString("de-DE")}</small></span>${btn("Zurückholen", "restore", n.id)}</div>`).join("") || "Leer."}</details>`
+    <details data-key="papierkorb"><summary>Kurspapierkorb · ${course.trash.length}</summary>${course.trash.map((n) => `<div class="row line"><span class="grow"><strong>${esc(n.title)}</strong> · ${kinds[n.kind]}<br><small>${esc(n.owner ? "Heft von " + (person(n.owner) || "ehemaligem Mitglied") : areas[n.area])} · gelöscht ${new Date(n.deleted * 1000).toLocaleDateString("de-DE")}</small></span>${btn("Zurückholen", "restore", n.id)}</div>`).join("") || "Leer."}</details>` +
+    manageHTML()
   );
 }
 // Asks in a dialog. Resolves to the form data or null.
@@ -671,7 +874,7 @@ function ask(title, body, label = "Weiter") {
       d.remove();
       done(data);
     };
-    for (const people of d.querySelectorAll(".people:has(label:nth-of-type(9))")) {
+    for (const people of d.querySelectorAll(".people:has(label:nth-of-type(9)), .people[data-search]")) {
       const find = document.createElement("input");
       Object.assign(find, { type: "search", placeholder: "Namen suchen" });
       find.setAttribute("aria-label", "Namen suchen");
@@ -734,17 +937,19 @@ async function distribute(n) {
       (n.kind === "page"
         ? `<label>Zielabschnitt<input name="section" list="targets" required maxlength="150" value="${esc(course.standards[0])}"><datalist id="targets">${course.standards.map((s) => `<option value="${esc(s)}">`).join("")}</datalist></label><p class="muted">Fehlt der Abschnitt in einem Heft, wird er angelegt.</p>`
         : `<p class="muted">Die Gliederung wird oben im Schülerheft mit angelegt.</p>`) +
+      dueFields() + '<p class="muted">Ohne Datum gibt es keine Frist.</p>' +
       box("fresh", "1", "Als neue Fassung verteilen, auch wenn schon eine Kopie da ist"),
   );
   if (!data) return;
   const args = {
     id: n.id, all: data.has("all"), groups: data.getAll("groups"), users: data.getAll("users"),
-    section: data.get("section") ?? undefined, fresh: data.has("fresh"),
+    section: data.get("section") ?? undefined, fresh: data.has("fresh"), due: dueValue(data),
   };
   const plan = await api("distribute", { ...args, check: true });
   const sure = await ask(
     plan.count ? plan.count + (plan.count === 1 ? " neue Kopie" : " neue Kopien") : "Alle haben diese Seiten schon",
     `<p><b>${plan.recipients.length} Personen:</b> ${esc(plan.recipients.map((r) => r.name).join(", "))}</p><p class="muted">Vorhandene Kopien bleiben unverändert.</p>` +
+      (args.due ? `<p>Frist: <b>${when(args.due)}</b></p>` : "") +
       (plan.blocked.length ? `<p class="warn">Diese Seiten enthalten Links, die Lernende nicht öffnen können: ${esc(plan.blocked.join(", "))}</p>` : ""),
     plan.count ? "Verteilen" : "Schließen",
   );
@@ -787,6 +992,51 @@ async function showCode(n) {
     `<p class="code"><b>${esc(now.code)}</b></p><p>Eingeben unter <b>${esc(location.host)}/code</b><br>Gilt bis ${time(now.expires)}.</p>`,
     "Fertig",
   );
+}
+// For a template the date applies to all its copies, for a student page to this one.
+async function changeDue(id) {
+  const n = node(id), single = n?.area === "student";
+  const here = new Set(pupils().map((m) => m.id));
+  const copies = single ? [n] : course.nodes.filter((c) => c.source === id && here.has(c.owner) && c.kind === "page");
+  const dues = [...new Set(copies.map((c) => c.due ?? null))];
+  const data = await ask(
+    "Frist ändern",
+    `<p>${esc(n?.title ?? copies[0]?.title)}${single ? " · " + esc(person(n.owner)) : ` · ${copies.length} ${copies.length === 1 ? "Kopie" : "Kopien"}`}</p>` +
+      dueFields(dues.length === 1 ? dues[0] : null) + box("none", "1", "Keine Frist"),
+    "Speichern",
+  );
+  if (!data) return false;
+  const due = data.has("none") ? null : dueValue(data);
+  if (!due && !data.has("none")) throw Error("Bitte ein Datum wählen oder „Keine Frist“ ankreuzen.");
+  // A deleted template cannot be addressed any more.
+  for (const target of n ? [id] : copies.map((c) => c.id)) await api("setDue", { id: target, due });
+  return true;
+}
+async function resetPupil(u) {
+  if (!confirm(`Neues Startpasswort für ${u.name}? Das alte gilt dann nicht mehr und die Person wird überall abgemeldet.`)) return;
+  const p = await api("resetPupil", { course: cid, user: u.id });
+  await ask(
+    "Neues Startpasswort",
+    `<p><strong>${esc(p.name)}</strong> · ${esc(p.login)}</p><p class="code"><b>${esc(p.password)}</b></p><p class="muted">Es erscheint nur jetzt. Bitte persönlich weitergeben, beim Anmelden wird ein eigenes gewählt.</p>`,
+    "Fertig",
+  );
+  await again();
+}
+async function addTeacher() {
+  const there = new Set([course.course.owner, ...course.members.map((m) => m.id)]);
+  const list = (await api("teachers")).teachers.filter((t) => !there.has(t.id));
+  if (!list.length) throw Error("Es gibt keine weitere Lehrkraft zum Hinzufügen.");
+  const data = await ask(
+    "Lehrkraft hinzufügen",
+    `<p class="muted">Weitere Lehrkräfte sehen alle Schülerhefte, verteilen und korrigieren.</p><div class="people" data-search>${list.map((t) => box("users", t.id, t.name)).join("")}</div>`,
+    "Hinzufügen",
+  );
+  for (const id of data?.getAll("users") ?? []) await api("coTeacher", { course: cid, user: id, add: true });
+}
+async function archiveList() {
+  const list = (await api("courses", { archived: true })).courses;
+  document.body.dataset.page = "archive";
+  main.innerHTML = `<h1>Archiv</h1><article>${list.map((c) => `<div class="row line"><span class="grow"><strong>${esc(c.title)}</strong> · archiviert</span>${btn("Ansehen", "course", c.id)}${user.role === "admin" || c.owner === user.id ? btn("Zurückholen", "unarchive", c.id) : ""}</div>`).join("") || "Keine archivierten Kurse."}</article>`;
 }
 async function editGroup(g) {
   const data = await ask(
@@ -872,13 +1122,19 @@ async function openPage(data) {
     zoom = 100;
   document.body.dataset.page = "work";
   const review = correcting && job.state === "submitted";
-  $("#view").innerHTML = `${crumbs()}<div class="row"><h2 class="grow">${esc(job.title)}${data.name ? " · " + esc(data.name) : ""}</h2>${job.state ? `<span class="tag ${job.state}">${states[job.state]}</span>` : ""}<span id="status" role="status"></span>${edit ? btn("Sichern", "save") + btn("Abgeben", "submit", "", "primary") + btn("Kopie sichern", "backup") : ""}</div>
+  const here = node(job.id), mineSubmitted = !staff && job.owner === user.id && job.state === "submitted";
+  const begun = correction && !correction.stale;
+  const peers = correcting && here?.source ? handedCopies(here.source) : [];
+  const at = peers.findIndex((n) => n.id === job.id);
+  const step = (label, to) => (to ? btn(label, "peer", to.id) : btn(label, "peer").replace("<button", "<button disabled"));
+  $("#view").innerHTML = `${crumbs()}${at < 0 ? "" : `<div class="row peers">${step("‹ Vorige Abgabe", peers[at - 1])}<strong>${at + 1} von ${peers.length}</strong>${step("Nächste Abgabe ›", peers[at + 1])}</div>`}<div class="row"><h2 class="grow">${esc(job.title)}${data.name ? " · " + esc(data.name) : ""}</h2>${here ? stateTags(here) : ""}<span id="status" role="status"></span>${edit ? btn("Sichern", "save") + btn("Abgeben", "submit", "", "primary") + btn("Kopie sichern", "backup") : ""}${mineSubmitted && !begun ? btn("Abgabe zurückziehen", "withdraw") : ""}</div>
+ ${here && (here.due || here.handed) ? `<p class="muted">${esc(dueLine(here))}</p>` : ""}${mineSubmitted && begun ? '<p class="muted">Die Korrektur hat schon begonnen, die Abgabe bleibt bestehen.</p>' : ""}
  <div class="row pageActions">${actions(job.id)}</div>
  ${feedback ? '<article class="body"><b>Rückmeldung</b><br>' + esc(feedback) + "</article>" : ""}
  ${correction?.stale ? '<p class="warn">Die Korrektur bezieht sich auf einen älteren Stand dieser Seite.</p>' : ""}
  <article><p id="body" class="body"></p><div class="tools">${btn("‹", "prev")}<b id="number"></b>${btn("›", "next")}${btn("−", "out")}${btn("+", "in")}${tools ? (correcting ? "<b>Korrektur</b>" : "") + btn("Stift", "pen", "", "active") + btn("Text", "text") + '<input id="insertText" maxlength="1000" placeholder="Text eingeben, dann platzieren" hidden>' + btn("Radierer", "erase") + `<input type="color" value="${correcting ? "#c8102e" : "#15468a"}" aria-label="Farbe"><input type="range" min="1" max="16" value="3" aria-label="Strichbreite">` + btn("Rückgängig", "undo") : ""}${correction ? box("layer", "1", "Korrektur zeigen", true) : ""}${btn("Drucken", "print")}</div>
  <div class="paper"><div class="sheet"><canvas width="1600" class="${tools ? "edit" : ""}"></canvas></div></div><label>Antwort<textarea maxlength="50000" id="answers" ${edit ? "" : "readonly"}></textarea></label></article>
- ${review ? '<article><h2>Rückmeldung</h2><textarea id="feedback" maxlength="10000">' + esc(feedback) + "</textarea>" + btn("Überarbeiten lassen", "returned") + " " + btn("Korrektur abschließen", "reviewed", "", "primary") + "</article>" : ""}${statusHTML(job.id)}`;
+ ${review ? '<article><h2>Rückmeldung</h2><textarea id="feedback" maxlength="10000" aria-label="Rückmeldung">' + esc(drafts.get(job.id) ?? feedback) + "</textarea>" + snippetsHTML() + btn("Überarbeiten lassen", "returned") + " " + btn("Korrektur abschließen", "reviewed", "", "primary") + "</article>" : ""}${statusHTML(job.id)}`;
   const canvas = $("canvas"),
     ctx = canvas.getContext("2d"),
     ans = $("#answers"),
@@ -1010,6 +1266,8 @@ async function openPage(data) {
       clamp((e.clientY - b.top) / b.height),
     ];
   };
+  const note = $("#feedback");
+  if (note) note.oninput = () => drafts.set(job.id, note.value);
   if (edit)
     ans.oninput = () => {
       content[index].answer = ans.value;
@@ -1103,6 +1361,12 @@ async function openPage(data) {
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 3000);
       }
+      if (a === "withdraw" && confirm("Abgabe zurückziehen? Du kannst dann weiterarbeiten und musst erneut abgeben.")) {
+        await api("withdraw", { id: job.id, rev: job.rev });
+        editor = null;
+        await home();
+        msg("Abgabe zurückgezogen.");
+      }
       if (
         a === "save" ||
         (a === "submit" && confirm("Jetzt verbindlich abgeben?"))
@@ -1117,13 +1381,22 @@ async function openPage(data) {
           state: a,
           feedback: $("#feedback").value,
         });
+        drafts.delete(job.id);
         editor = null;
-        await home();
+        const source = node(job.id)?.source;
+        if (!source) return home();
+        await load();
+        const list = handedCopies(source), i = list.findIndex((n) => n.id === job.id);
+        const next = [...list.slice(i + 1), ...list.slice(0, Math.max(0, i))].find((n) => n.state === "submitted");
+        if (next) return go(next.id);
+        await go("");
+        msg("Alle Abgaben dieser Aufgabe sind korrigiert.");
       }
     },
   };
   if (job.area !== "student") ans.closest("label").hidden = true;
   await turn(0);
+  await markSeen(job.id);
 }
 async function followLink(id) {
   if (!id) throw Error("Nicht freigegeben.");
@@ -1192,12 +1465,13 @@ document.onclick = (e) => {
     toggle(id);
     return drawTree();
   }
+  if (["snippet", "unsnippet", "keep"].includes(a)) return snippetAction(a, Number(id));
   run(async () => {
     if (a === "copy") {
       await navigator.clipboard.writeText(address(id));
       return msg("Link kopiert.");
     }
-    const tool = editor && b.closest("#view") && !b.closest(".crumbs, .pageActions, .status");
+    const tool = editor && b.closest("#view") && !b.closest(".crumbs, .pageActions, .status, .peers");
     if (tool) return editor.action(a);
     if (!(await settle())) return;
     if (a === "logout") {
@@ -1228,7 +1502,31 @@ document.onclick = (e) => {
     }
     if (a === "password") return password();
     if (a === "home") return home();
-    if (a === "go") return go(id);
+    if (a === "go" || a === "peer") return go(id);
+    if (a === "correct") return go(handedCopies(id).find((n) => n.state === "submitted").id);
+    if (a === "archiveList") return archiveList();
+    if (a === "resetPupil") return resetPupil(users.find((u) => u.id === id));
+    if (a === "unarchive") {
+      await api("archiveCourse", { course: id, archived: false });
+      await load(id);
+      await go("");
+      return msg("Der Kurs ist wieder aktiv.");
+    }
+    if (a === "archive") {
+      if (!confirm("„" + course.course.title + "“ archivieren? Lernende haben dann keinen Zugriff mehr und Codes des Kurses enden. Zurückholen ist jederzeit möglich.")) return;
+      await api("archiveCourse", { course: id, archived: true });
+      await load("");
+      await go("");
+      return msg("Archiviert. Du findest den Kurs unter „Archiv“.");
+    }
+    if (a === "copyCourse") {
+      const data = await ask("Für neues Schuljahr kopieren", `<label>Name des neuen Kurses<input name="title" required maxlength="150" value="${esc(course.course.title)}"></label><p class="muted">Übernommen werden Inhaltsbibliothek, Vorbereitung und Standardabschnitte, keine Personen, Gruppen, Schülerhefte, Codes und Fristen.</p>`, "Kopieren");
+      if (!data) return;
+      const copy = await api("copyCourse", { course: cid, title: data.get("title") });
+      await load(copy.id);
+      await go("");
+      return msg("Kurs kopiert.");
+    }
     if (a === "course") {
       await load(id);
       return go("");
@@ -1262,6 +1560,17 @@ document.onclick = (e) => {
       cur = placeOf(n);
     }
     if (a === "restore") await api("restoreNode", { id });
+    if (a === "due" && !(await changeDue(id))) return;
+    if (a === "renameCourse") {
+      const data = await ask("Kurs umbenennen", `<label>Name<input name="title" required maxlength="150" value="${esc(course.course.title)}"></label>`, "Speichern");
+      if (!data) return;
+      await api(a, { course: cid, title: data.get("title") });
+    }
+    if (a === "addTeacher") await addTeacher();
+    if (a === "dropTeacher") {
+      if (!confirm("Lehrkraft aus dem Kurs herausnehmen?")) return;
+      await api("coTeacher", { course: cid, user: id, add: false });
+    }
     if (a === "group") await editGroup(course.groups.find((g) => g.id === id));
     if (a === "ungroup") {
       if (!confirm("Gruppe löschen? Hefte und Arbeiten bleiben erhalten.")) return;

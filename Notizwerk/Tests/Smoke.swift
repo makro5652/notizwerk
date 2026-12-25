@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import ImageIO
 import PDFKit
 
 @main struct Smoke {
@@ -113,6 +114,403 @@ import PDFKit
       Palette.recent(d) == ["00000A", "00000C", "00000B", "000009", "000008", "000007", "000006", "000005"])
     print("Palette und zuletzt benutzte Farben OK")
   }
+  static func expect(_ ok: Bool, line: UInt = #line) { precondition(ok, line: line) }
+  static func canvas(_ size: CGSize, _ draw: (CGContext) -> Void) -> [UInt8] {
+    let (w, h) = (Int(size.width), Int(size.height))
+    var bytes = [UInt8](repeating: 255, count: w * h * 4)
+    bytes.withUnsafeMutableBytes { buffer in
+      let c = CGContext(
+        data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+      c.translateBy(x: 0, y: CGFloat(h))
+      c.scaleBy(x: 1, y: -1)
+      NSGraphicsContext.saveGraphicsState()
+      NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
+      draw(c)
+      NSGraphicsContext.restoreGraphicsState()
+    }
+    return bytes
+  }
+  // Unsymmetric blocks of colour, so that any shift, turn or mirroring shows.
+  static func blocks(_ url: URL, orientation: Int = 1) throws {
+    let c = CGContext(
+      data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0,
+      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let colors = ["D02020", "20A040", "2040C0", "E0B000", "801090", "109090"]
+    for i in 0..<6 {
+      c.setFillColor(NSColor(hex: colors[i]).cgColor)
+      c.fill(CGRect(x: (i % 3) * 133, y: (i / 3) * 150, width: 134, height: 150))
+    }
+    let out = CGImageDestinationCreateWithURL(
+      url as CFURL, (url.pathExtension == "png" ? "public.png" : "public.jpeg") as CFString, 1, nil)!
+    CGImageDestinationAddImage(
+      out, c.makeImage()!,
+      [kCGImagePropertyOrientation: orientation, kCGImageDestinationLossyCompressionQuality: 1]
+        as CFDictionary)
+    precondition(CGImageDestinationFinalize(out))
+  }
+  static func imageWidths(_ url: URL) -> [Int] {
+    let text = String(data: try! Data(contentsOf: url), encoding: .isoLatin1)!
+    return text.components(separatedBy: "/Subtype /Image /Width ").dropFirst().map {
+      Int($0.prefix { $0.isNumber })!
+    }
+  }
+  static func crop(_ tmp: URL) throws {
+    let m = Board(root: tmp.appendingPathComponent("zuschnitt"))
+    try blocks(m.assets.appendingPathComponent("bild.png"))
+    try blocks(m.assets.appendingPathComponent("gedreht.jpg"), orientation: 6)
+    var mark = Item(kind: .pen, ink: Ink(color: "000000", width: 6))
+    mark.points = [CGPoint(x: 90, y: 60), CGPoint(x: 200, y: 140)]
+    mark.finish()
+    let unit = CGRect(x: 0.2, y: 0.1, width: 0.55, height: 0.7)
+    let size = a4
+    for (asset, angle, sx, box) in [
+      ("bild.png", 0.0, 1.0, CGRect(x: 80, y: 120, width: 320, height: 240)),
+      ("bild.png", 0.55, -1.3, CGRect(x: 110, y: 200, width: 320, height: 240)),
+      ("gedreht.jpg", -0.4, 1.0, CGRect(x: 150, y: 200, width: 240, height: 320)),
+    ] {
+      var t = Item(kind: .image, box: box, asset: asset)
+      t.angle = angle
+      t.sx = sx
+      t.marks = [1: [mark]]
+      var cut = t
+      cut.crop(to: unit)
+      // Two cuts in a row end where one does, and resetting returns the original.
+      var twice = t
+      twice.crop(to: CGRect(x: 0.1, y: 0.05, width: 0.8, height: 0.9))
+      twice.crop(to: unit)
+      precondition(abs(twice.box.minX - cut.box.minX) < 1e-6 && abs(twice.box.width - cut.box.width) < 1e-6)
+      var back = cut
+      back.crop(to: Item.whole)
+      precondition(back.crop == nil && abs(back.box.minX - box.minX) < 1e-6 && abs(back.box.minY - box.minY) < 1e-6)
+      precondition(abs(back.marks![1]![0].box.minX - mark.box.minX) < 1e-6)
+      let data = try JSONEncoder().encode(cut)
+      expect(try JSONDecoder().decode(Item.self, from: data) == cut)
+      expect(!String(decoding: try JSONEncoder().encode(t), as: UTF8.self).contains("\"crop\""))
+
+      // Expected: inside the chosen part as before, outside only paper.
+      let inverse = t.transform.inverted()
+      let part = CGRect(
+        x: box.minX + unit.minX * box.width, y: box.minY + unit.minY * box.height,
+        width: unit.width * box.width, height: unit.height * box.height)
+      func compare(_ before: [UInt8], _ after: [UInt8], _ what: String) {
+        var wrong = 0, seen = 0, colored = 0
+        for y in 0..<Int(size.height) {
+          for x in 0..<Int(size.width) {
+            let p = CGPoint(x: Double(x) + 0.5, y: Double(y) + 0.5).applying(inverse)
+            // Edges are blended differently.
+            let inside = part.insetBy(dx: 3, dy: 3).contains(p)
+            guard inside || !part.insetBy(dx: -3, dy: -3).contains(p) else { continue }
+            let i = (y * Int(size.width) + x) * 4
+            seen += 1
+            let expected = inside ? Array(before[i..<i + 3]) : [255, 255, 255]
+            if inside && expected != [255, 255, 255] { colored += 1 }
+            if (0..<3).contains(where: { abs(Int(after[i + $0]) - Int(expected[$0])) > 40 }) { wrong += 1 }
+          }
+        }
+        precondition(colored > 20000 && Double(wrong) / Double(seen) < 0.004, "\(what) \(asset) \(angle): \(wrong) von \(seen)")
+      }
+      let paint = Paint(m.assets, screen: true)
+      func screen(_ t: Item) -> [UInt8] {
+        canvas(size) { c in
+          PageScene(paper: .portrait, grid: .plain, tint: nil, items: [t], playing: nil)
+            .draw(paint, c, CGRect(origin: .zero, size: size), 1)
+        }
+      }
+      compare(screen(t), screen(cut), "Zeichenfläche")
+      for flat in [false, true] {
+        func printed(_ t: Item) throws -> [UInt8] {
+          let url = tmp.appendingPathComponent("zuschnitt\(flat).pdf")
+          try m.exportPDF(url, [Sheet(paper: .portrait, grid: .plain, items: [t])], flat: flat)
+          if !flat && t.crop != nil {
+            // Cut away content is not part of the file.
+            let widest = imageWidths(url).max()!
+            precondition(widest < (asset == "bild.png" ? 230 : 170), "PDF enthält das ganze Bild: \(widest)")
+          }
+          let page = CGPDFDocument(url as CFURL)!.page(at: 1)!
+          return canvas(size) { c in
+            c.translateBy(x: 0, y: size.height)
+            c.scaleBy(x: 1, y: -1)
+            c.drawPDFPage(page)
+          }
+        }
+        compare(try printed(t), try printed(cut), flat ? "PDF abgeflacht" : "PDF")
+      }
+      // Hit testing follows what is visible.
+      let gone = CGPoint(x: box.minX + 0.05 * box.width, y: box.midY).applying(t.transform)
+      precondition(t.hit(gone, 1) && !cut.hit(gone, 1) && cut.hit(part.center.applying(t.transform), 1))
+    }
+    // Through the board: one step, copies keep the part.
+    m.page.items = [Item(kind: .image, box: CGRect(x: 80, y: 120, width: 320, height: 240), asset: "bild.png")]
+    let before = m.lib
+    m.startCrop(m.page.items[0])
+    precondition(m.cropping != nil)
+    m.cropDraft?.unit = unit
+    m.finishCrop()
+    precondition(m.cropping == nil && m.page.items[0].crop == unit)
+    m.duplicate()
+    precondition(m.page.items[1].crop == unit)
+    m.undo()
+    m.undo()
+    precondition(m.lib == before)
+    m.startCrop(m.page.items[0])
+    m.chooseTool(.pen)
+    precondition(m.cropDraft == nil)
+    print("Zuschneiden: Zeichenfläche, PDF, gedreht, gespiegelt, EXIF, Treffer und Rückgängig OK")
+  }
+  static func stickers(_ tmp: URL) throws {
+    let fm = FileManager.default
+    let m = Board(root: tmp.appendingPathComponent("sticker"))
+    try blocks(m.assets.appendingPathComponent("eins.png"))
+    try blocks(m.assets.appendingPathComponent("zwei.png"))
+    let book = m.newNode(.book, "Chemie", in: nil)!
+    m.newPage(in: book)
+    var stroke = Item(kind: .pen, points: [CGPoint(x: 10, y: 10), CGPoint(x: 90, y: 40)])
+    stroke.finish()
+    var image = Item(kind: .image, box: CGRect(x: 20, y: 60, width: 80, height: 60), asset: "eins.png")
+    image.marks = [1: [stroke]]
+    image.recordingID = "ton.m4a"
+    var secret = Item(kind: .text, box: CGRect(x: 0, y: 130, width: 60, height: 20), value: "Lösung")
+    secret.hidden = true
+    var table = Item(kind: .table, box: CGRect(x: 0, y: 160, width: 200, height: 70))
+    table.cells = CellGrid(table)
+    let formula = Item(kind: .text, box: CGRect(x: 0, y: 240, width: 60, height: 20), value: "x^2", formula: true)
+    m.page.items = [stroke, image, secret, table, formula, Item(kind: .frame, box: CGRect(origin: .zero, size: a4))]
+    m.selection = Set(m.page.items.map(\.id))
+    precondition(m.saveSticker("Versuchsaufbau", m.stickerSelection), m.error ?? "")
+    let list = try m.stickers()
+    precondition(list.count == 1 && list[0].items.count == 5 && list[0].items[1].recordingID == nil)
+    expect(try Board(root: m.root).stickers() == list)
+    // The source page goes for good, the picture of the sticker stays.
+    m.page.items.append(Item(kind: .image, box: image.box, asset: "zwei.png"))
+    m.go(0)
+    precondition(m.deleteNode(book))
+    m.erase([book])
+    precondition(fm.fileExists(atPath: m.assets.appendingPathComponent("eins.png").path))
+    precondition(!fm.fileExists(atPath: m.assets.appendingPathComponent("zwei.png").path))
+    m.insertSticker(list[0])
+    let placed = m.page.items.filter { m.selection.contains($0.id) }
+    precondition(placed.count == 5 && Set(placed.map(\.group)).count == 1 && placed[0].group != nil)
+    precondition(Set(placed.map(\.id)).isDisjoint(with: list[0].items.map(\.id)))
+    precondition(placed[1].marks![1]![0].id != stroke.id && placed[2].hidden)
+    let center = placed.reduce(CGRect.null) { $0.union($1.bounds) }.center
+    precondition(hypot(center.x - m.middle.x, center.y - m.middle.y) < 1)
+    m.changeStickers { $0[0].name = "Aufbau" }
+    expect(try m.stickers()[0].name == "Aufbau")
+    // Too much is refused with a message, a damaged file stays as it is.
+    var huge = stroke
+    huge.points = (0..<200_000).map { CGPoint(x: Double($0) / 7, y: 1.5) }
+    precondition(!m.saveSticker("Riesig", [huge]) && m.error?.contains("zu groß") == true)
+    let junk = Data("{kaputt eins.png".utf8)
+    try junk.write(to: m.stickerFile)
+    m.error = nil
+    expect((try? m.stickers()) == nil && !m.saveSticker("Neu", [stroke]) && m.error != nil)
+    expect(try Data(contentsOf: m.stickerFile) == junk)
+    m.changeStickers { $0 = [] }
+    expect(try Data(contentsOf: m.stickerFile) == junk)
+    print("Eigene Sticker: Speichern, Neustart, Einfügen, Medienschutz und beschädigte Datei OK")
+  }
+  static func handwriting(_ tmp: URL) throws {
+    let m = Board(root: tmp.appendingPathComponent("handschrift"))
+    // Block letters, written like with a pen.
+    func strokes(_ lines: [[CGPoint]]) -> [Item] {
+      lines.map { line in
+        var t = Item(kind: .pen, ink: Ink(color: "C01020", width: 3), points: line)
+        t.ink.enabled = false
+        t.finish()
+        return t
+      }
+    }
+    func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: 100 + x, y: 100 + y) }
+    var lines = [[CGPoint]]()
+    lines += [[p(0, 0), p(0, 60)], [p(36, 0), p(36, 60)], [p(0, 30), p(36, 30)]]  // H
+    lines += [[p(52, 60), p(70, 0), p(88, 60)], [p(59, 40), p(81, 40)]]  // A
+    lines += [[p(104, 0), p(104, 60), p(134, 60)], [p(150, 0), p(150, 60), p(180, 60)]]  // L L
+    lines.append((0...32).map { p(222 + 24 * cos(Double($0) / 32 * 2 * .pi), 30 + 30 * sin(Double($0) / 32 * 2 * .pi)) })
+    var marker = Item(kind: .marker, points: [p(0, 30), p(240, 30)])
+    marker.finish()
+    let written = strokes(lines)
+    var locked = written[0]
+    locked.id = UUID()
+    locked.locked = true
+    m.page.items = written + [marker, locked]
+    m.selection = Set(m.page.items.map(\.id))
+    precondition(m.handwriting == written)
+    let area = written.reduce(CGRect.null) { $0.union($1.bounds) }.insetBy(dx: -16, dy: -16)
+    let read = try Board.read(Board.picture(written, Paint(m.assets), area)!)
+    print("Erkennungsbeispiel:", read)
+    precondition(read.joined().uppercased().contains("HALL"))
+    let before = m.lib
+    let t = Transcript(page: m.page.id, strokes: written, text: "Hallo")
+    m.applyTranscript(t, "Hallo\n", replace: true)
+    let text = m.page.items[0]
+    precondition(m.page.items.count == 3 && text.kind == .text && text.value == "Hallo")
+    precondition(text.ink.color == "C01020" && text.ink.width > 35 && text.ink.width < 70)
+    precondition(abs(text.box.minX - (area.minX + 16)) < 0.01 && m.selection == [text.id])
+    precondition(m.page.items[1] == marker && m.page.items[2] == locked)
+    m.undo()
+    precondition(m.lib == before)
+    m.applyTranscript(t, "Hallo", replace: false)
+    precondition(m.page.items.count == written.count + 3 && m.page.items.last!.box.minX > area.maxX - 16)
+    m.undo()
+    // Changed, hidden or locked in the meantime: nothing is deleted.
+    for change: (inout Sheet) -> Void in [
+      { $0.items[2].box.origin.x += 5 }, { $0.items[1].locked = true }, { $0.items.remove(at: 3) },
+      { $0.off = ["Notizen"] },
+    ] {
+      var s = m.page
+      change(&s)
+      m.page = s
+      m.error = nil
+      m.applyTranscript(t, "Hallo", replace: true)
+      precondition(m.page == s && m.error != nil)
+      m.lib = before
+    }
+    m.add(Sheet())
+    m.applyTranscript(t, "Hallo", replace: true)
+    precondition(m.page.items.isEmpty && m.lib.pages[0].items.count == written.count + 2)
+    print("Handschrift in Text: Ersetzen, Daneben, Rückgängig und Schutz OK")
+  }
+  // What is read aloud, without speaking anything.
+  static func speech(_ tmp: URL) throws {
+    let m = Board(root: tmp.appendingPathComponent("vorlesen"))
+    func field(_ text: String, _ x: CGFloat, _ y: CGFloat, hidden: Bool = false, layer: String? = nil) -> Item {
+      var t = Item(kind: .text, ink: Ink(width: 18), value: text)
+      let size = (text as NSString).size(withAttributes: t.attributes)
+      t.box = CGRect(x: x, y: y, width: size.width + 8, height: size.height + 8)
+      t.hidden = hidden
+      t.layer = layer
+      return t
+    }
+    func said(_ items: [Item], _ area: CGRect? = nil) -> [String] {
+      Board.spoken(m.passage(items, area: area).blocks).map(\.text)
+    }
+    // Reading order: rows from the top, inside a row from the left.
+    m.page = Sheet(items: [
+      field("unten", 20, 200), field("rechts", 300, 42), field("links", 20, 40), field("privat", 20, 100, hidden: true),
+      field("Ebene", 20, 150, layer: "Lösungen"),
+    ])
+    precondition(said(m.readable()) == ["links", "rechts", "privat", "Ebene", "unten"])
+    m.page.off = ["Lösungen"]
+    m.privacy = true
+    precondition(said(m.readable()) == ["links", "rechts", "unten"])
+    m.privacy = false
+    m.page.off = nil
+    // No selection: the area tool starts instead of reading the page. Nothing changes.
+    let before = m.lib
+    m.readAloud()
+    precondition(m.reading.picking && !m.reading.speaking && m.selection.isEmpty && m.lib == before && m.past.isEmpty)
+    let canvas = Canvas(m)
+    canvas.escape()
+    precondition(!m.reading.picking)
+    // Nothing found.
+    m.pickReadingArea()
+    m.readArea(CGRect(x: 600, y: 600, width: 50, height: 50))
+    precondition(!m.reading.picking && !m.reading.speaking && !m.reading.recognizing && m.error != nil)
+    precondition(m.lib == before && m.past.isEmpty && m.selection.isEmpty)
+    m.error = nil
+
+    // A field that is cut by the area gives only the words inside.
+    let fruit = field("Apfel Banane Kirsche Dattel", 40, 40)
+    let two = ("Apfel Banane " as NSString).size(withAttributes: fruit.attributes).width
+    precondition(said([fruit], CGRect(x: 30, y: 30, width: two + 10, height: 60)) == ["Apfel Banane"])
+    precondition(said([fruit], CGRect(x: 40 + two, y: 30, width: 400, height: 60)) == ["Kirsche Dattel"])
+    let lines = field("erste Zeile\nzweite Zeile", 40, 40)
+    precondition(said([lines], CGRect(x: 0, y: lines.box.midY, width: 500, height: 200)) == ["zweite Zeile"])
+
+    // Tables cell by cell, also only some of them.
+    var table = Item(kind: .table, box: CGRect(x: 100, y: 100, width: 0, height: 0), value: "Hund | dog\nKatze | cat")
+    CellGrid(table).apply(to: &table)
+    precondition(said([table]) == ["Hund", "dog", "Katze", "cat"])
+    precondition(
+      said([table], CGRect(x: table.box.minX, y: table.box.minY, width: 60, height: table.box.height))
+        == ["Hund", "Katze"])
+
+    // Marked text while editing. The editor stays open and keeps the marking.
+    m.page = Sheet(items: [field("eins zwei drei", 40, 40)])
+    m.beginWord(m.page.items[0])
+    let editor = m.writing!.view
+    editor.setSelectedRange(NSRange(location: 5, length: 4))
+    precondition(m.marked() == "zwei" && m.editingInline && editor.selectedRange() == NSRange(location: 5, length: 4))
+    editor.setSelectedRange(NSRange(location: 2, length: 0))
+    precondition(m.marked() == "eins zwei drei")
+    m.finishInline()
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 600, height: 500), styleMask: [.borderless], backing: .buffered,
+      defer: false)
+    window.contentView = canvas
+    m.canvas = canvas
+    m.page = Sheet(items: [table])
+    m.table(table)
+    let cell = m.spreadsheet!.fields[0][0]
+    cell.selectText(nil)
+    cell.currentEditor()!.selectedRange = NSRange(location: 1, length: 2)
+    precondition(m.marked() == "un" && m.editingInline)
+    cell.currentEditor()!.selectedRange = NSRange(location: 0, length: 0)
+    precondition(m.marked() == "Hund")
+    m.finishInline()
+    m.canvas = nil
+
+    // PDF with a text layer: as object, scaled and turned, and as page background.
+    let file = m.assets.appendingPathComponent("blatt.pdf")
+    var media = CGRect(x: 0, y: 0, width: 400, height: 400)
+    let c = CGContext(file as CFURL, mediaBox: &media, nil)!
+    c.beginPDFPage(nil)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+    for (word, x, y) in [("Nordwind", 20.0, 350.0), ("Sonne", 280, 350), ("Mantel", 20, 40), ("Wanderer", 280, 40)] {
+      (word as NSString).draw(at: CGPoint(x: x, y: y), withAttributes: [.font: NSFont.systemFont(ofSize: 24)])
+    }
+    NSGraphicsContext.restoreGraphicsState()
+    c.endPDFPage()
+    c.closePDF()
+    var sheet = Item(kind: .pdf, box: CGRect(x: 100, y: 100, width: 200, height: 200), asset: "blatt.pdf", pdfCount: 1)
+    for word in ["Nordwind", "Sonne", "Mantel", "Wanderer"] { precondition(said([sheet])[0].contains(word)) }
+    // Upper left corner of the page.
+    precondition(said([sheet], CGRect(x: 100, y: 100, width: 80, height: 50)) == ["Nordwind"])
+    // Turned by a quarter and enlarged the upper left corner is at the upper right.
+    sheet.angle = .pi / 2
+    sheet.sx = 2
+    sheet.sy = 2
+    let turned = sheet.bounds
+    precondition(
+      said([sheet], CGRect(x: turned.maxX - 100, y: turned.minY, width: 100, height: 160)) == ["Nordwind"])
+    precondition(
+      said([sheet], CGRect(x: turned.minX, y: turned.maxY - 160, width: 100, height: 160)) == ["Wanderer"])
+    var background = Item(kind: .pdf, box: CGRect(x: 0, y: 0, width: 400, height: 400), asset: "blatt.pdf", locked: true)
+    background.index = 1
+    m.page = Sheet(items: [background, field("Antwort", 150, 200)])
+    precondition(said(m.readable(), CGRect(x: 0, y: 340, width: 150, height: 60)) == ["Mantel"])
+    precondition(m.passage(m.readable()).scan == nil)
+
+    // A page that only exists as a picture is recognized, the field on top of it is read once.
+    let picture = CGContext(
+      data: nil, width: 900, height: 300, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    picture.setFillColor(NSColor.white.cgColor)
+    picture.fill(CGRect(x: 0, y: 0, width: 900, height: 300))
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: picture, flipped: false)
+    ("Der Hund läuft schnell nach Hause" as NSString).draw(
+      at: CGPoint(x: 30, y: 180), withAttributes: [.font: NSFont.systemFont(ofSize: 44), .foregroundColor: NSColor.black])
+    NSGraphicsContext.restoreGraphicsState()
+    let png = NSBitmapImageRep(cgImage: picture.makeImage()!).representation(using: .png, properties: [:])!
+    try png.write(to: m.assets.appendingPathComponent("seite.png"))
+    let image = Item(kind: .image, box: CGRect(x: 0, y: 0, width: 450, height: 150), asset: "seite.png", locked: true)
+    let found = m.passage([image, field("Zusatzfeld", 30, 100)], area: CGRect(x: 0, y: 0, width: 460, height: 160))
+    precondition(found.blocks.flatMap(\.texts) == ["Zusatzfeld"])
+    let read = try Board.recognized(found.scan!.image, found.scan!.frame)
+    let all = Board.spoken(found.blocks + read).map(\.text)
+    precondition(all.count == 2 && all[0].contains("Hund läuft") && all[1] == "Zusatzfeld", "\(all)")
+    precondition(read[0].frame.midY < 75)
+
+    precondition(Reading.language("Der schnelle Hund läuft heute nach Hause.") == "de")
+    precondition(Reading.language("The quick dog is running back to its house today.") == "en")
+    precondition(Reading.language("the dog") == "de")
+    print("Vorlesen: Markierung, Reihenfolge, Privates, Tabelle, PDF, Bereich, Bild und Sprache OK")
+  }
   static func main() throws {
     palette()
     let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
@@ -165,7 +563,11 @@ import PDFKit
       "16 Pinsel, Shift, Winkel, Teilradierer, Spiegelungen, Füllung, Verformen, Zoom, Speichern und PDF OK"
     )
     try eraserKeepsAppearance(tmp)
+    try speech(tmp)
     try writerMatchesEncoder()
+    try crop(tmp)
+    try stickers(tmp)
+    try handwriting(tmp)
     let undo = Board(root: tmp.appendingPathComponent("undo"))
     undo.edit { $0.items = [Item(kind: .rect, box: CGRect(x: 0, y: 0, width: 20, height: 20))] }
     undo.clearType("Formen", book: false)
@@ -504,6 +906,7 @@ import PDFKit
     again.removePage()
     precondition(again.current == 0 && again.page.name == "Seite 1")
     print("100 Hefte, 1000 Seiten, Wechsel, Zoom, Pins, Neustart und Löschen OK")
+    try TextBlockTests.run(tmp.appendingPathComponent("Textbloecke"))
     print("OK", tmp.path)
   }
 }

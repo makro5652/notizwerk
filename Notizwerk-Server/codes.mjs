@@ -25,6 +25,7 @@ export function codes({ db, get, all, run, atomic }) {
       code: (a) => state(own(a.id).id),
       setCode(a) {
         const n = own(a.id);
+        requireValue(!get("select 1 from course_archive where course=?", n.course), "Der Kurs ist archiviert.", 409);
         const code = a.code ? clean(a.code) : Array.from({ length: 8 }, () => letters[randomInt(letters.length)]).join("");
         requireValue(/^[\p{L}\p{N}]{8,40}$/u.test(code), "Der Code braucht 8 bis 40 Buchstaben oder Ziffern.", 400);
         requireValue(
@@ -57,6 +58,7 @@ export function codes({ db, get, all, run, atomic }) {
     const c = get(
       `select c.node,c.expires,n.course,n.area from node_codes c join nodes n on n.id=c.node join users u on u.id=c.author
        join courses k on k.id=n.course where c.code=? and c.expires>? and u.disabled=0 and n.area!='student'
+       and not exists(select 1 from course_archive x where x.course=k.id)
        and (u.role='admin' or (u.role='teacher' and (k.owner=u.id or exists(select 1 from members m where m.course=k.id and m.user=u.id))))`,
       clean(a.code),
       now(),

@@ -281,7 +281,8 @@ extension School {
     return c.loaded != c.version || c.loadedCorrection != c.correction || c.shown != c.rev
   }
   func load(_ board: Board, _ id: UUID) async throws {
-    guard board.lib.pages.contains(where: { $0.id == id && outdated($0) }) else { return }
+    // Archived courses keep their pages as they are on this device.
+    guard board.lib.pages.contains(where: { $0.id == id && outdated($0) && active($0.course!.tag.course) }) else { return }
     let data = try await call("page", ["id": id.uuidString.lowercased()])
     guard !board.editingInline, let i = board.lib.pages.firstIndex(where: { $0.id == id }),
       var c = board.lib.pages[i].course, let info = data["page"] as? JSON
@@ -588,6 +589,7 @@ extension School {
     guard !user.isEmpty, !board.damaged, !board.copying, !board.editingInline else { return }
     var problem: Error?
     do { try await push(board, force: all) } catch { problem = error }
+    await sendSeen()
     try await refresh(all: all)
     if board.page.course != nil { try await load(board, board.page.id) }
     if let problem { throw problem }
@@ -599,12 +601,18 @@ extension School {
     courses = answer.rows("courses")
     if !courses.contains(where: { $0.text("id") == cid }) { cid = courses.first?.text("id") ?? "" }
     if let board { ensureBooks(board) }
+    for gone in details.keys where !active(gone) {
+      details[gone] = nil
+      digest(gone)
+    }
+    if modern == nil { await sendSeen() }
     rounds += 1
     // The open course is followed closely, the others now and then.
     let every = all || rounds % 10 == 1
     for c in courses.map({ $0.text("id") }) where every || c == cid || details[c] == nil {
       let d = try await call("course", ["course": c])
       details[c] = d
+      digest(c)
       if let board { mirror(board, d) }
     }
   }
@@ -670,25 +678,43 @@ extension School {
       try await sync(board)
     }
   }
-  func review(_ board: Board, _ state: String, _ feedback: String) {
+  func review(_ board: Board, _ state: String, _ feedback: String, then: @escaping () -> Void = {}) {
     act { [self] in
       board.finishInline()
       let id = board.page.id
       try await push(board, force: true)
-      guard let c = board.lib.pages.first(where: { $0.id == id })?.course else { return }
+      guard let s = board.lib.pages.first(where: { $0.id == id }), let c = s.course else { return }
+      guard !dirty(board, s) else {
+        throw SchoolError("Die Korrektur ist noch nicht übertragen. Die Striche bleiben auf diesem Gerät, bitte noch einmal versuchen.")
+      }
       _ = try await call(
         "review", ["id": remote(id), "rev": c.rev, "state": state, "feedback": feedback])
       if let i = board.lib.pages.firstIndex(where: { $0.id == id }) {
         board.lib.pages[i].course?.feedback = feedback
       }
       try await sync(board)
+      then()
+    }
+  }
+  // Takes back a submission that nobody has started to correct.
+  func withdraw(_ board: Board) {
+    act { [self] in
+      let id = board.page.id
+      guard let c = board.page.course else { return }
+      _ = try await call("withdraw", ["id": remote(id), "rev": c.rev])
+      try await sync(board)
     }
   }
   // Private pages need a template on the server first. It goes to the preparation area.
+  // As long as the source stays the same, there is only one.
   func template(_ board: Board, _ id: UUID) async throws -> UUID {
     if let t = board.lib.pages.first(where: { $0.id == id })?.course?.tag ?? board.courseTag(id), t.writable {
       try await push(board, force: true)
       return id
+    }
+    if let known = unchangedHandout(board, id) {
+      try await push(board, force: true)
+      return known
     }
     let o = board.outline
     let copy = Library.copies(
@@ -707,6 +733,8 @@ extension School {
         return s
       }
     }
+    // Remembered before sending, so a broken connection does not lead to a second template.
+    keepHandout(board, id, new)
     try await push(board, force: true)
     return new
   }
