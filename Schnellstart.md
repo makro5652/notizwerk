@@ -70,11 +70,19 @@ Jeder Kurs steht nach der Anmeldung unter **Kurse** als eigenes Heft in der Heft
 
 1. **Vorbereiten** · Seiten, Abschnitte und Ordner unter **Vorbereitung** anlegen. Sie werden automatisch übertragen, sichtbar sind sie nur für Lehrkräfte des Kurses.
 2. **Veröffentlichen** · In die **Inhaltsbibliothek** verschieben. Die App fragt vorher nach. Zurückverschieben nimmt die Freigabe zurück.
-3. **Verteilen** · Rechtsklick auf Seite, Abschnitt, Ordner oder Heft und **Verteilen …** wählen. Empfänger sind alle, Gruppen oder einzelne Personen. Vor dem Absenden erscheint die Namensliste. Jede Person erhält eine eigene Kopie. Wer schon eine hat, bekommt nur mit **Als neue Fassung** eine weitere. Beim Verteilen aus einem privaten Heft entsteht zuerst eine Vorlage in **Vorbereitung**.
-   **Mit Code zeigen …** im selben Menü öffnet eine Seite, einen Abschnitt oder Ordner für alle, die den Code kennen, ohne Konto und nur bis zur gewählten Zeit. Die App zeigt Code, Adresse und QR-Code. Schülerhefte sind ausgeschlossen. Braucht den Kursserver ab 0.18.
+3. **Teilen** · Lehrkräfte sehen oben die Schaltfläche **Teilen** (Mac und iPad, auch in privaten Heften). Erst wählen, was geteilt wird: diese Seite, ihr Abschnitt, ein Ordner darüber, bei eigenen Heften das ganze Heft, oder etwas anderes aus dem Baum. Dann einen von zwei Wegen:
+   **An Lernende verteilen** · Empfänger sind alle, Gruppen oder einzelne Personen, auf Wunsch mit **Frist**. Vor dem Absenden erscheint die Namensliste. Jede Person erhält eine eigene Kopie. Wer schon eine hat, bekommt nur mit **Als neue Fassung** eine weitere.
+   **Mit Code zeigen** · Eigener oder zufälliger Code, Anzeigedauer, QR-Code, ohne Konto nur bis zur gewählten Zeit. Schülerhefte sind ausgeschlossen. Laufende Codes stehen unter **Kurs verwalten** mit Restzeit, **Verlängern** und **Beenden**.
+   Aus einem privaten Heft entsteht zuerst eine Vorlage in **Vorbereitung**. Dieselben Befehle stehen weiter im Rechtsklickmenü.
 4. **Gruppen** und die **Standardabschnitte** der Schülerhefte unter **Kurs verwalten** festlegen. Lernende sehen die Gruppen nicht.
 5. **Korrigieren** · Eine Seite im Schülerheft öffnen und darauf schreiben. Die Korrektur liegt auf einer eigenen Ebene, die Arbeit darunter bleibt unverändert. Hat die Person danach weitergeschrieben, erscheint ein Hinweis auf den älteren Stand. Abgegebene Seiten mit **Rückmeldung …** zurückgeben oder abschließen.
 6. **Links** · Verweise auf Seiten, Abschnitte und Ordner funktionieren auch in Kursseiten und im Browser. Beim Verteilen nennt die App Links, deren Ziel Lernende nicht öffnen können.
+
+7. **Aufgaben** · Oben **Aufgaben** wählen. Lernende sehen, was überfällig, fällig oder zurückgegeben ist, und können eine Abgabe bis zum Beginn der Korrektur zurückziehen. Lehrkräfte sehen je Aufgabe den Stand (etwa „18 von 27 abgegeben, 3 überfällig“), die Namen und die Frist. **Korrigieren** öffnet die erste Abgabe, dann geht es mit **Vorige/Nächste Abgabe** weiter. Häufige Sätze lassen sich als **Textbausteine** speichern (nur auf diesem Gerät). Ein roter Punkt markiert Neues.
+8. **Zufallswahl** · Unter **Kurs verwalten** oder in der Seitenspalte eine Person ziehen (niemand doppelt, bis alle dran waren) oder Gruppen bilden und als Kursgruppen speichern.
+9. **Kurs** · Unter **Kurs verwalten** umbenennen, für ein neues Schuljahr kopieren, weitere Lehrkräfte aufnehmen, archivieren und zurückholen. Archivierte Hefte bleiben auf den Geräten und werden nicht abgeglichen. **Neues Passwort …** neben einem Namen zeigt das Startpasswort einmal.
+
+Fristen, Zurückziehen, Neu-Punkte, Passwort und Kursverwaltung brauchen den Kursserver ab 0.19. Mit 0.18 funktionieren Verteilen und Codes weiter.
 
 Solange du angemeldet bist, gleicht die App ungefähr alle zwölf Sekunden ab. Geladene Seiten bleiben ohne Verbindung lesbar. Wurde eine Seite an zwei Orten geändert, gilt der Stand des Servers. Der eigene bleibt als private Kopie **… · eigener Stand** erhalten.
 

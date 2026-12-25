@@ -139,6 +139,7 @@ struct Desk: View {
   @AppStorage("NWDesign") var design = "Aqua Modern"
   @State var fullScreen = false
   @State var narrow = false
+  @State var tight = false  // The course buttons need the room of the labels.
   @State var choosingBook = false
   @State var bookQuery = ""
   @State var stars = false
@@ -164,7 +165,7 @@ struct Desk: View {
   var classicLayout: some View {
     VStack(spacing: 0) {
       if !m.focusMode {
-        top.environment(\.narrow, narrow)
+        top.environment(\.narrow, slim)
         Divider()
       }
       HStack(spacing: 0) {
@@ -226,6 +227,11 @@ struct Desk: View {
         m.canvas?.needsDisplay = true
       }
       .modifier(WindowMode(board: m, fullScreen: $fullScreen))
+      .onGeometryChange(for: Bool.self) {
+        $0.size.width < 1180
+      } action: {
+        tight = $0
+      }
       .onGeometryChange(for: Bool.self) {
         $0.size.width < 950
       } action: {
@@ -396,6 +402,7 @@ struct Desk: View {
       .contentShape(Rectangle())
     }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
   }
+  var slim: Bool { narrow || tight && (teacherHere || tasksHere) }
   var top: some View {
     HStack(spacing: 6) {
       if !fullScreen && !m.privacy && !m.studio {
@@ -423,7 +430,7 @@ struct Desk: View {
           VStack(alignment: .leading, spacing: 2) {
             Text(m.outline.path(m.page.node)).font(.caption).foregroundStyle(.secondary)
             Text(m.page.name).font(.headline)
-          }.lineLimit(1).truncationMode(.tail).frame(minWidth: 70, alignment: .leading)
+          }.lineLimit(1).truncationMode(.tail).frame(minWidth: slim ? 32 : 70, alignment: .leading)
         }.buttonStyle(.plain).help(m.page.name + " · umbenennen")
       }
       Spacer()
@@ -435,7 +442,7 @@ struct Desk: View {
         } label: {
           HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
-            if !narrow { Text("Suche").fixedSize() }
+            if !slim { Text("Suche").fixedSize() }
           }
           .padding(.horizontal, 12).frame(height: 31).background(
             Color(nsColor: .textBackgroundColor), in: Capsule()
@@ -540,18 +547,17 @@ struct Desk: View {
             .help(school.syncStatus)
         }
         if !school.user.isEmpty {
-          HStack {
+          if school.teacher {
+            Button { courseSheet = .raffle } label: { Label("Zufallswahl", systemImage: "dice") }
+          } else {
             Button {
               courseSheet = .tasks
             } label: {
-              HStack(spacing: 5) {
-                Label(school.teacher ? "Aufgaben" : "Meine Aufgaben", systemImage: "checklist")
+              HStack(spacing: 6) {
+                Label("Meine Aufgaben", systemImage: "checklist").fixedSize()
                 CountBadge(count: openTasks)
-              }
-            }
-            if school.teacher {
-              Button { courseSheet = .raffle } label: { Label("Zufallswahl", systemImage: "dice") }
-            }
+              }.frame(maxWidth: .infinity, minHeight: 30).contentShape(Rectangle())
+            }.buttonStyle(.bordered).controlSize(.large)
           }
         }
       }

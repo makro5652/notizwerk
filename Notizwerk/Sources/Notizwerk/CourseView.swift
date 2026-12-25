@@ -22,10 +22,6 @@ struct CourseBar: View {
               .font(.caption).foregroundStyle(.orange)
           }
           if let work, work.due != nil, !c.tag.staff { work.label.font(.callout).lineLimit(1) }
-          if let work, c.tag.staff, work.due != nil {
-            Text("Fällig " + ShortDate.text(work.due!) + (work.late ? " · verspätet" : ""))
-              .font(.caption).foregroundStyle(work.late || work.overdue() ? Color.red : Color.secondary).lineLimit(1)
-          }
           Spacer(minLength: 0)
           if !school.user.isEmpty && c.tag.account == school.account && !school.active(c.tag.course) {
             Text("Kurs archiviert · wird nicht abgeglichen").font(.caption).foregroundStyle(.secondary)
@@ -92,6 +88,10 @@ struct CourseBar: View {
           HStack { Text("Nächste Abgabe"); Image(systemName: "chevron.right") }
         }.disabled(i == list.count - 1)
         Spacer(minLength: 0)
+        if let due = list[i].due {
+          Text("Fällig " + ShortDate.text(due) + (list[i].late ? " · verspätet" : ""))
+            .font(.caption).foregroundStyle(list[i].late || list[i].overdue() ? Color.red : Color.secondary).lineLimit(1)
+        }
       }
     }
   }

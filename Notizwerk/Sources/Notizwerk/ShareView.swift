@@ -43,7 +43,7 @@ extension Desk {
         } label: {
           HStack(spacing: 5) {
             Image(systemName: "checklist")
-            if !school.teacher || !narrow && design != "Kompakt" { Text("Aufgaben").fixedSize() }
+            if !school.teacher || !slim && design != "Kompakt" { Text("Aufgaben").fixedSize() }
             CountBadge(count: openTasks)
           }.frame(minWidth: 30, minHeight: 30).contentShape(Rectangle())
         }.buttonStyle(.bordered).help(school.teacher ? "Aufgaben und Abgaben" : "Meine Aufgaben")
@@ -53,9 +53,14 @@ extension Desk {
         Button {
           share()
         } label: {
-          Label("Teilen", systemImage: "paperplane.fill").labelStyle(.titleAndIcon).fixedSize()
-            .frame(minHeight: 30)
-        }.buttonStyle(.borderedProminent).tint(teal).help("An Lernende verteilen oder mit Code zeigen")
+          // Drawn here: system buttons turn grey in inactive windows and get lost.
+          HStack(spacing: 5) {
+            Image(systemName: "paperplane.fill")
+            Text("Teilen").bold()
+          }.fixedSize().padding(.horizontal, 12).frame(minHeight: 32)
+            .foregroundStyle(.white).background(Color(nsColor: NSColor(hex: "0069BC")), in: Capsule())
+            .contentShape(Capsule())
+        }.buttonStyle(.plain).help("An Lernende verteilen oder mit Code zeigen")
       }
     }
   }

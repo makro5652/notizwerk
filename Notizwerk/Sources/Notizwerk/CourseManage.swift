@@ -264,6 +264,7 @@ struct RaffleView: View {
     #endif
       .onAppear(perform: restore)
       .onChange(of: school.cid) { _, _ in
+        (pick, groups, saved) = ("", [], "")
         restore()
         school.act { try await school.refresh() }
       }
@@ -272,7 +273,6 @@ struct RaffleView: View {
     let v = UserDefaults.standard.dictionary(forKey: key) ?? [:]
     drawn = Set(v["drawn"] as? [String] ?? [])
     absent = v["day"] as? String == today ? Set(v["absent"] as? [String] ?? []) : []
-    (pick, groups, saved) = ("", [], "")
   }
   func store() {
     UserDefaults.standard.set(["drawn": Array(drawn), "absent": Array(absent), "day": today], forKey: key)
