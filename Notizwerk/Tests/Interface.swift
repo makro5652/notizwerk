@@ -142,6 +142,15 @@ import SwiftUI
       space: CGColorSpace(name: CGColorSpace.sRGB)!,
       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     for tip in BrushTip.allCases {
+      var usual = Item(kind: .pen, ink: tip.style)
+      for i in 0..<300 {
+        usual.points.append(CGPoint(x: Double(i) * 3 + 60, y: 300 + 90 * sin(Double(i) / 14)))
+      }
+      usual.finish()
+      let begin = Date()
+      BrushGeometry(usual).draw(c, usual.box.size)
+      c.flush()
+      let normal = Date().timeIntervalSince(begin) * 1000
       var long = Item(kind: .pen, ink: tip.style)
       for i in 0..<3000 {
         let a = Double(i) * 0.02
@@ -157,9 +166,9 @@ import SwiftUI
       let end = Date()
       print(
         String(
-          format: "%@ · %d Proben · Aufbau %.0f ms · Zeichnen %.0f ms", tip.rawValue,
+          format: "%@ · %d Proben · Aufbau %.0f ms · Zeichnen %.0f ms · üblicher Strich %.0f ms", tip.rawValue,
           long.brushSamples(long.filtered).count, built.timeIntervalSince(start) * 1000,
-          end.timeIntervalSince(built) * 1000))
+          end.timeIntervalSince(built) * 1000, normal))
     }
   }
 }

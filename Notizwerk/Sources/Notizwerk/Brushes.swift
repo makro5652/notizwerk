@@ -129,7 +129,9 @@ private struct Grain {
 final class BrushGeometry {
   let points: [CGPoint], widths: [Double]?, style: Ink
   let start: Double?, length: Double?
-  let layers: [CGMutablePath]
+  // Each layer consists of short path sections. Filling one huge path with thousands of
+  // overlapping parts is far slower than filling many small ones.
+  let layers: [[CGPath]]
   let alpha: [CGFloat]
   let cost: Int
   init(_ item: Item) {
@@ -146,8 +148,8 @@ final class BrushGeometry {
     case .chalk, .charcoal, .spray, .bristle: alpha = [0.28, 0.62, 0.91]
     default: alpha = [1]
     }
-    let paths = alpha.map { _ in CGMutablePath() }
-    layers = paths
+    var paths = alpha.map { _ in CGMutablePath() }
+    var sections = alpha.map { _ in [CGPath]() }
     let samples = item.brushSamples(item.filtered)
     let grain = CGFloat(style.texture ?? 0.58)
     cost = samples.count * (paths.count * 240 + 220)
@@ -169,7 +171,13 @@ final class BrushGeometry {
       disk(layer, p, r)
       previous[lane] = p
     }
-    for s in samples {
+    for (number, s) in samples.enumerated() {
+      if number > 0 && number % 40 == 0 {
+        for k in paths.indices where !paths[k].isEmpty {
+          sections[k].append(paths[k])
+          paths[k] = CGMutablePath()
+        }
+      }
       let r = s.radius
       var random = Grain(s.index)
       func point(_ along: CGFloat, _ across: CGFloat) -> CGPoint {
@@ -236,6 +244,8 @@ final class BrushGeometry {
         }
       }
     }
+    for k in paths.indices where !paths[k].isEmpty { sections[k].append(paths[k]) }
+    layers = sections
   }
   func matches(_ t: Item) -> Bool {
     style == t.ink && start == t.strokeStart && length == t.strokeLength && points == t.points
@@ -252,21 +262,29 @@ final class BrushGeometry {
     defer { c.restoreGState() }
     c.setAlpha(min(1, max(0, style.opacity ?? 1)))
     c.beginTransparencyLayer(auxiliaryInfo: nil)
+    let visible = c.boundingBoxOfClipPath
     for k in layers.indices {
       c.saveGState()
+      defer { c.restoreGState() }
       c.setAlpha(alpha[k])
-      c.addPath(layers[k])
       let core = style.tip == .glow && k == layers.count - 1
       if let gradient, !core {
+        for path in layers[k] { c.addPath(path) }
         c.clip()
         c.drawLinearGradient(
           gradient, start: .zero, end: CGPoint(x: bounds.width, y: bounds.height),
           options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-      } else {
-        c.setFillColor(core ? NSColor.white.cgColor : col.cgColor)
+        continue
+      }
+      // Sections overlap. Group them so a translucent layer does not darken at the joints.
+      let grouped = alpha[k] < 1 && layers[k].count > 1
+      if grouped { c.beginTransparencyLayer(auxiliaryInfo: nil) }
+      c.setFillColor(core ? NSColor.white.cgColor : col.cgColor)
+      for path in layers[k] where path.boundingBoxOfPath.intersects(visible) {
+        c.addPath(path)
         c.fillPath()
       }
-      c.restoreGState()
+      if grouped { c.endTransparencyLayer() }
     }
     c.endTransparencyLayer()
   }
