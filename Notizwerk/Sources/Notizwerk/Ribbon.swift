@@ -96,7 +96,7 @@ extension Desk {
           HStack {
             mediaBar(item)
             Spacer()
-          }.padding(.horizontal, 12).frame(height: 34)
+          }.padding(.horizontal, 12).frame(height: 46)
         }
         if !m.selection.isEmpty && m.tool == .select {
           selectionBar
@@ -135,7 +135,6 @@ extension Desk {
       }.fixedSize()
       Spacer()
       Text("⇧ ziehen · gerade Linie").font(.callout).foregroundStyle(.secondary).lineLimit(1)
-      Button("Pinselstudio schließen") { m.studio = false }.keyboardShortcut(.cancelAction)
     }.padding(.horizontal, 12).frame(height: 52)
   }
   var layersMenu: some View {
@@ -395,8 +394,8 @@ extension Desk {
         icon("trash", "Löschen") { m.delete() }.foregroundStyle(.red)
         Text("Ecke · Größe   Seite · Strecken   Kreis · Drehen").font(.caption).foregroundStyle(
           .secondary)
-      }.fixedSize().padding(.horizontal, 14).frame(height: 42)
-    }.frame(height: 42)
+      }.fixedSize().padding(.horizontal, 14).frame(height: 46)
+    }.frame(height: 46)
   }
   var eraserBar: some View {
     HStack {
@@ -416,6 +415,6 @@ extension Desk {
         }.fixedSize()
       }
       Spacer()
-    }.padding(.horizontal, 15).frame(height: 42)
+    }.padding(.horizontal, 15).frame(height: 46)
   }
 }

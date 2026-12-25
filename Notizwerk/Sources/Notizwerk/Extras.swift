@@ -190,23 +190,27 @@ extension Board {
     return Self.types[eraseMode]?.contains(t.kind) == true
   }
   func clearType(_ type: String, book: Bool) {
-    let alert = NSAlert()
-    alert.messageText = type + " entfernen?"
-    alert.informativeText =
-      book
-      ? "Alle entsperrten Elemente dieses Typs im aktuellen Heft werden entfernt."
-      : "Alle entsperrten Elemente dieses Typs auf der Seite werden entfernt."
-    alert.addButton(withTitle: "Abbrechen")
-    alert.addButton(withTitle: "Entfernen")
-    guard alert.runModal() == .alertSecondButtonReturn else { return }
-    let name = page.book
+    let affected = lib.pages.indices.filter {
+      $0 == current || (book && lib.pages[$0].book == page.book)
+    }
+    let count = affected.reduce(0) { sum, i in
+      sum
+        + lib.pages[i].items.filter {
+          !$0.locked && Self.types[type]?.contains($0.kind) == true
+        }.count
+    }
+    guard count > 0 else {
+      status = "Nichts zu entfernen · " + type
+      return
+    }
     checkpoint()
     stop()
     selection = []
-    for i in lib.pages.indices where i == current || (book && lib.pages[i].book == name) {
+    for i in affected {
       lib.pages[i].items.removeAll { !$0.locked && Self.types[type]?.contains($0.kind) == true }
     }
     changed()
+    notice = "\(type) · \(count) \(count == 1 ? "Objekt" : "Objekte") entfernt"
   }
   func newItem(_ original: Item) -> Item {
     var t = original

@@ -13,7 +13,7 @@ try {
   db.prepare("VACUUM INTO ?").run(file);
   db.close();
   const copy = new DatabaseSync(file);
-  copy.exec("DELETE FROM sessions; VACUUM");
+  copy.exec("DELETE FROM sessions; DELETE FROM devices; VACUUM");
   if (copy.prepare("PRAGMA integrity_check").get().integrity_check !== "ok")
     throw Error("Datenbankfehler");
   copy.close();

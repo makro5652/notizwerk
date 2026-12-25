@@ -3,6 +3,98 @@ import AppKit
 import PDFKit
 
 @main struct Smoke {
+  static func bitmap(_ items: [Item]) -> [UInt8] {
+    let width = 800
+    let height = 240
+    var bytes = [UInt8](repeating: 255, count: width * height * 4)
+    bytes.withUnsafeMutableBytes { buffer in
+      let c = CGContext(
+        data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+        bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+      c.translateBy(x: 0, y: CGFloat(height))
+      c.scaleBy(x: 2, y: -2)
+      NSGraphicsContext.saveGraphicsState()
+      NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
+      let paint = Paint(FileManager.default.temporaryDirectory)
+      for t in items { paint.draw(t) }
+      NSGraphicsContext.restoreGraphicsState()
+    }
+    return bytes
+  }
+  // Pixels away from the cut have to stay the same, also after a second cut.
+  static func eraserKeepsAppearance(_ tmp: URL) throws {
+    let styles =
+      BrushTip.allCases.map { ($0.rawValue, $0.style) }
+      + PenPreset.defaults.filter { $0.tool == .pen }.map { ($0.name, $0.ink) }
+    for (name, style) in styles {
+      var ink = style
+      ink.width = min(ink.width, 16)
+      ink.taper = ink.tip == nil ? nil : 0.6
+      var stroke = Item(kind: .pen, ink: ink)
+      for i in 0...90 {
+        let x = Double(i) * 4 + 20
+        stroke.points.append(CGPoint(x: x, y: 60 + 22 * sin(x / 38)))
+      }
+      stroke.tiltWidths = (0...90).map { 0.75 + 0.4 * sin(Double($0) / 9) }
+      stroke.finish()
+      let before = bitmap([stroke])
+      precondition(before.contains { $0 != 255 }, name)
+      let first = stroke.fragments(at: CGPoint(x: 150, y: 60 + 22 * sin(150 / 38.0)), radius: 6)
+      precondition(first.count == 2, "\(name): \(first.count) Teile")
+      let second = first[1].fragments(
+        at: CGPoint(x: 270, y: 60 + 22 * sin(270 / 38.0)), radius: 6)
+      precondition(second.count == 2, "\(name): \(second.count) Teile nach zweitem Schnitt")
+      let after = bitmap([first[0]] + second)
+      var different = 0
+      for y in 0..<240 {
+        for x in 0..<800 {
+          let world = Double(x) / 2
+          if abs(world - 150) < 42 || abs(world - 270) < 42 { continue }
+          let i = (y * 800 + x) * 4
+          if (0..<3).contains(where: { abs(Int(before[i + $0]) - Int(after[i + $0])) > 24 }) {
+            different += 1
+          }
+        }
+      }
+      precondition(different <= 12, "\(name): \(different) Bildpunkte verändert")
+    }
+    print("Teilradierer erhält Druck, Körnung, Muster und Verjüngung bei", styles.count, "Stiften")
+  }
+  static func writerMatchesEncoder() throws {
+    var lib = Library()
+    let points = (0..<200).map { CGPoint(x: Double($0) * 1.37, y: Double($0 % 17) * 2.11) }
+    lib.pages = (0..<150).map { n in
+      Sheet(
+        name: #"Seite "pages":[] \"# + String(n),
+        items: (0..<20).map { _ in Item(kind: .pen, points: points) })
+    }
+    lib.colors = ["pages": "FF0000", "trash": "\"trash\":[]"]
+    lib.trash = [Sheet(name: "Alt")]
+    lib.versions = []
+    let writer = LibraryWriter()
+    func check(_ expected: Int) throws -> Double {
+      let start = Date()
+      let data = try writer.encode(lib)
+      let time = Date().timeIntervalSince(start)
+      let decoded = try JSONDecoder().decode(Library.self, from: data)
+      precondition(decoded == lib && writer.encodedSheets == expected, "\(writer.encodedSheets)")
+      return time
+    }
+    let full = try check(151)
+    lib.pages[3].items[0].hidden = true
+    let partial = try check(1)
+    lib.pages.swapAt(0, 9)
+    lib.trash = nil
+    _ = try check(0)
+    lib.pages.remove(at: 5)
+    lib.templates = [Sheet(name: "Vorlage")]
+    _ = try check(1)
+    print(
+      String(
+        format: "Speichern geprüft · alles %.0f ms, eine geänderte Seite %.0f ms", full * 1000,
+        partial * 1000))
+  }
   static func main() throws {
     let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
     let tmp = cwd.appendingPathComponent("../../work/" + UUID().uuidString)
@@ -53,6 +145,17 @@ import PDFKit
     print(
       "16 Pinsel, Shift, Winkel, Teilradierer, Spiegelungen, Füllung, Verformen, Zoom, Speichern und PDF OK"
     )
+    try eraserKeepsAppearance(tmp)
+    try writerMatchesEncoder()
+    let undo = Board(root: tmp.appendingPathComponent("undo"))
+    undo.edit { $0.items = [Item(kind: .rect, box: CGRect(x: 0, y: 0, width: 20, height: 20))] }
+    undo.clearType("Formen", book: false)
+    precondition(undo.page.items.isEmpty && undo.notice != nil)
+    undo.performUndo(false)
+    precondition(undo.page.items.count == 1 && undo.notice == nil)
+    undo.clearType("Formen", book: false)
+    undo.edit { $0.name = "Weiter" }
+    precondition(undo.notice == nil)
     let math = Board(root: tmp.appendingPathComponent("math"))
     for preset in PenPreset.defaults {
       math.usePen(preset.ink)

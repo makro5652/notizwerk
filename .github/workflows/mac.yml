@@ -1,0 +1,41 @@
+name: Mac-App
+on:
+  push:
+    paths: ["Notizwerk/**", "Notizwerk-Server/**", "Testmaterial/**", ".github/workflows/mac.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Zeichnen, Speichern und Export
+        run: ./Notizwerk/Tests/check.command
+      - name: Kursabgleich mit dem Server
+        run: ./Notizwerk/Tests/course.command
+      - name: Oberfläche und Eingaben
+        run: ./Notizwerk/Tests/interface.command "$RUNNER_TEMP/ansichten"
+      - name: App bauen
+        run: |
+          ./Notizwerk/build.command
+          codesign --verify --strict Notizwerk.app
+          mkdir -p "$RUNNER_TEMP/paket"
+          ditto -c -k --keepParent Notizwerk.app "$RUNNER_TEMP/paket/Notizwerk-Mac.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Notizwerk-Mac
+          path: ${{ runner.temp }}/paket/Notizwerk-Mac.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Ansichten
+          path: ${{ runner.temp }}/ansichten
+          if-no-files-found: ignore

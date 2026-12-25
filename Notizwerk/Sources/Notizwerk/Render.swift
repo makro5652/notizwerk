@@ -145,9 +145,7 @@ final class Paint {
       c.translateBy(x: b.minX, y: b.minY)
       if t.kind == .pen, t.ink.tip != nil {
         let id = t.id as NSUUID
-        if let cached = brushes.object(forKey: id), cached.style == t.ink,
-          cached.points == t.points, cached.widths == t.tiltWidths
-        {
+        if let cached = brushes.object(forKey: id), cached.matches(t) {
           cached.draw(c, b.size)
         } else {
           let brush = BrushGeometry(t)

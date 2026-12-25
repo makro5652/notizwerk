@@ -36,22 +36,22 @@ test("Klassenbuch mit getrennten Konten und Neustart", async (t) => {
   ])
     assert.equal((await fetch(url + file)).status, 200);
   function client() {
-    let cookie = "";
+    const jar = new Map();
     return async (op, data = {}, status = 200, origin = url) => {
       const r = await fetch(url + "/api", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "X-Notizwerk": "1",
-          cookie,
+          cookie: [...jar].map((x) => x.join("=")).join("; "),
           origin,
         },
         body: JSON.stringify({ op, ...data }),
       });
       const v = await r.json();
       assert.equal(r.status, status, op + " " + JSON.stringify(v));
-      if (r.headers.has("set-cookie"))
-        cookie = r.headers.get("set-cookie").split(";")[0];
+      for (const x of r.headers.getSetCookie())
+        jar.set(...x.split(";")[0].split("="));
       return v;
     };
   }
@@ -78,6 +78,12 @@ test("Klassenbuch mit getrennten Konten und Neustart", async (t) => {
     await c("courses", {}, 403);
     await c("password", { current: password, password: next });
   }
+  const stranger = client();
+  for (let i = 0; i < 12; i++)
+    await stranger("login", { login: "lehrer", password: "x".repeat(12) }, 401);
+  await stranger("login", { login: "lehrer", password: next }, 429);
+  await teacher("login", { login: "lehrer", password: next });
+  await b("login", { login: "lehrer", password: next }, 429);
   await a("users", {}, 403);
   await teacher("createUser", {}, 403);
   const course = (await teacher("createCourse", { title: "Chemie 9" })).id;

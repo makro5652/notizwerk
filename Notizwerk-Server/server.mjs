@@ -132,6 +132,7 @@ export async function app({
   db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
  CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,login TEXT UNIQUE,name TEXT,role TEXT CHECK(role IN('admin','teacher','student')),pass TEXT,disabled INTEGER DEFAULT 0,reset INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY,user TEXT REFERENCES users(id),expires INTEGER);
+ CREATE TABLE IF NOT EXISTS devices(key TEXT PRIMARY KEY,user TEXT REFERENCES users(id),expires INTEGER);
  CREATE TABLE IF NOT EXISTS courses(id TEXT PRIMARY KEY,title TEXT,owner TEXT REFERENCES users(id));
  CREATE TABLE IF NOT EXISTS members(course TEXT REFERENCES courses(id),user TEXT REFERENCES users(id),PRIMARY KEY(course,user));
  CREATE TABLE IF NOT EXISTS sections(id TEXT PRIMARY KEY,course TEXT REFERENCES courses(id),title TEXT,UNIQUE(course,title));
@@ -192,22 +193,39 @@ export async function app({
     login: u.login,
     reset: !!u.reset,
   });
+  const cookie = (name, value, age) =>
+    `${name}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}` +
+    (local ? "" : "; Secure");
+  const token = (req, name) =>
+    digest(
+      req.headers.cookie?.match(
+        new RegExp(`(?:^|; *)${name}=([0-9a-f]{64})`),
+      )?.[1] ?? "",
+    );
+  // A device that signed in before has its own attempt counter. Failed logins
+  // elsewhere cannot lock its owner out. The cookie never replaces the password.
+  const deviceAge = 180 * 86400;
   function session(u, res) {
-    const token = randomBytes(32).toString("hex");
+    const key = randomBytes(32).toString("hex"),
+      device = randomBytes(32).toString("hex");
     run("delete from sessions where expires<=?", now());
+    run("delete from devices where expires<=?", now());
     run(
       "insert into sessions values(?,?,?)",
-      digest(token),
+      digest(key),
       u.id,
       now() + 43200,
     );
-    res.setHeader(
-      "Set-Cookie",
-      "nw=" +
-        token +
-        "; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200" +
-        (local ? "" : "; Secure"),
+    run(
+      "insert into devices values(?,?,?)",
+      digest(device),
+      u.id,
+      now() + deviceAge,
     );
+    res.setHeader("Set-Cookie", [
+      cookie("nw", key, 43200),
+      cookie("nwd", device, deviceAge),
+    ]);
     return { user: publicUser(u) };
   }
   const jobsSQL =
@@ -219,15 +237,24 @@ export async function app({
         stamp = now();
       if (attempts.size > 5000)
         for (const [k, v] of attempts) if (v.end <= stamp) attempts.delete(k);
-      const key = name;
+      const user = get("select * from users where login=?", name);
+      const device = token(req, "nwd");
+      const known =
+        !!user &&
+        !!get(
+          "select 1 from devices where key=? and user=? and expires>?",
+          device,
+          user.id,
+          stamp,
+        );
+      const key = known ? "device:" + device : name;
       const v =
         attempts.get(key)?.end > stamp
           ? attempts.get(key)
           : { end: stamp + 300, count: 0 };
-      if (++v.count > 12 || attempts.size > 10000)
+      if (++v.count > 12 || (!known && attempts.size > 10000))
         bad("Zu viele Versuche. Später erneut versuchen.", 429);
       attempts.set(key, v);
-      const user = get("select * from users where login=?", name);
       const ok = await guarded(() => valid(a.password, user?.pass ?? dummy));
       requireValue(
         ok &&
@@ -242,11 +269,10 @@ export async function app({
         401,
       );
       attempts.delete(key);
+      if (known) run("delete from devices where key=?", device);
       return session(user, res);
     }
-    const key = digest(
-      req.headers.cookie?.match(/(?:^|; *)nw=([0-9a-f]{64})/)?.[1] ?? "",
-    );
+    const key = token(req, "nw");
     const me = get(
       "select u.* from users u join sessions t on t.user=u.id where t.key=? and expires>? and disabled=0",
       key,
@@ -283,6 +309,7 @@ export async function app({
         ).changes,
       );
       run("delete from sessions where user=?", me.id);
+      run("delete from devices where user=?", me.id);
       return session({ ...me, reset: 0 }, res);
     }
     requireValue(!me.reset, "Zuerst Startpasswort ändern.");
@@ -346,6 +373,7 @@ export async function app({
           a.user,
         );
       run("delete from sessions where user=?", a.user);
+      run("delete from devices where user=?", a.user);
       return {};
     }
     if (op === "courses")

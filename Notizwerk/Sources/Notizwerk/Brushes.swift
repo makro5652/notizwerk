@@ -34,7 +34,7 @@ enum BrushTip: String, Codable, CaseIterable {
   }
 }
 struct BrushPoint {
-  var p: CGPoint, angle: CGFloat, radius: CGFloat, distance: CGFloat
+  var p: CGPoint, angle: CGFloat, radius: CGFloat, distance: CGFloat, index: Int
 }
 
 // Sample by distance, independent of the event rate. Limit work on very long strokes.
@@ -49,29 +49,53 @@ extension Item {
     }
     let length = distances.last!
     guard length.isFinite else { return [] }
-    if length < 0.00001 { return [.init(p: first, angle: 0, radius: w * 0.5, distance: 0)] }
-    let count = Int(min(4096, ceil(length / step)))
-    let interval = max(step, length / 4096)
+    if length < 0.00001 {
+      return [.init(p: first, angle: 0, radius: w * 0.5, distance: 0, index: 0)]
+    }
+    // Pieces of an erased stroke keep sampling on the grid of the original stroke.
+    let offset = CGFloat(strokeStart ?? 0)
+    let total = max(CGFloat(strokeLength ?? 0), offset + length)
+    let interval = max(step, total / 4096)
     let discrete =
       ink.tip.map { [.dot, .dash, .cross, .star, .spray, .hatch].contains($0) } ?? false
+    let epsilon = interval * 0.0001
+    var stops = [(CGFloat, Int)]()
+    if discrete {
+      var n = Int(ceil((offset - epsilon) / interval))
+      while CGFloat(n) * interval <= offset + length + epsilon {
+        stops.append((min(length, max(0, CGFloat(n) * interval - offset)), n))
+        n += 1
+      }
+    } else {
+      var n = Int(floor((offset + epsilon) / interval))
+      stops.append((0, n))
+      n += 1
+      while CGFloat(n) * interval < offset + length - epsilon {
+        stops.append((CGFloat(n) * interval - offset, n))
+        n += 1
+      }
+      stops.append((length, n))
+    }
     var result = [BrushPoint]()
+    result.reserveCapacity(stops.count)
     var i = 1
     let pressure = tiltWidths?.count == pts.count ? tiltWidths : nil
-    for n in 0...count {
-      if discrete && CGFloat(n) * interval > length { break }
-      let d = min(CGFloat(n) * interval, length)
+    let taperLength = max(0.001, min(total * 0.36, w * 3))
+    for (d, n) in stops {
       while i + 1 < pts.count && (distances[i] < d || distances[i] == distances[i - 1]) { i += 1 }
       let a = pts[i - 1]
       let b = pts[i]
       let f = (d - distances[i - 1]) / max(0.000001, distances[i] - distances[i - 1])
       let p = CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)
       let force = (pressure?[i - 1] ?? 1) * (1 - f) + (pressure?[i] ?? 1) * f
-      let edge = min(1, min(d, length - d) / max(0.001, min(length * 0.36, w * 3)))
+      let global = offset + d
+      let edge = min(1, max(0, min(global, total - global)) / taperLength)
       let taper = 1 - (1 - edge) * (ink.taper ?? 0)
       result.append(
         .init(
           p: p, angle: atan2(b.y - a.y, b.x - a.x),
-          radius: w * 0.5 * max(0.05, min(1.5, force)) * max(0.05, taper), distance: d))
+          radius: w * 0.5 * max(0.05, min(1.5, force)) * max(0.05, taper), distance: global,
+          index: n))
     }
     return result
   }
@@ -89,7 +113,13 @@ extension Item {
 }
 
 private struct Grain {
-  var state: UInt64 = 1_469_598_103_934_665_603
+  var state: UInt64
+  // Seeded per sample, so erasing one part never changes the grain elsewhere.
+  init(_ index: Int) {
+    state = (UInt64(bitPattern: Int64(index)) &+ 1) &* 0x9E37_79B9_7F4A_7C15
+    state = (state ^ (state >> 30)) &* 0xBF58_476D_1CE4_E5B9
+    state ^= state >> 27
+  }
   mutating func next() -> CGFloat {
     state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
     return CGFloat(state >> 40) / 16_777_216
@@ -98,6 +128,7 @@ private struct Grain {
 
 final class BrushGeometry {
   let points: [CGPoint], widths: [Double]?, style: Ink
+  let start: Double?, length: Double?
   let layers: [CGMutablePath]
   let alpha: [CGFloat]
   let cost: Int
@@ -105,6 +136,8 @@ final class BrushGeometry {
     points = item.points
     widths = item.tiltWidths
     style = item.ink
+    start = item.strokeStart
+    length = item.strokeLength
     let tip = style.tip ?? .nib
     switch tip {
     case .air: alpha = [0.045, 0.07, 0.11, 0.15, 0.19, 0.25, 0.28]
@@ -118,7 +151,6 @@ final class BrushGeometry {
     let samples = item.brushSamples(item.filtered)
     let grain = CGFloat(style.texture ?? 0.58)
     cost = samples.count * (paths.count * 240 + 220)
-    var random = Grain()
     var previous = [Int: CGPoint]()
     func disk(_ k: Int, _ p: CGPoint, _ r: CGFloat) {
       paths[k].addEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
@@ -139,6 +171,7 @@ final class BrushGeometry {
     }
     for s in samples {
       let r = s.radius
+      var random = Grain(s.index)
       func point(_ along: CGFloat, _ across: CGFloat) -> CGPoint {
         CGPoint(
           x: s.p.x + r * (along * cos(s.angle) - across * sin(s.angle)),
@@ -203,6 +236,10 @@ final class BrushGeometry {
         }
       }
     }
+  }
+  func matches(_ t: Item) -> Bool {
+    style == t.ink && start == t.strokeStart && length == t.strokeLength && points == t.points
+      && widths == t.tiltWidths
   }
   func draw(_ c: CGContext, _ bounds: CGSize) {
     let col = NSColor(hex: style.color)

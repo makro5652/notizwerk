@@ -6,11 +6,21 @@ extension Item {
   func fragments(at point: CGPoint, radius: CGFloat) -> [Item] {
     guard isStroke, points.count > 1 else { return [] }
     let samples = filtered
-    var chunks = [[CGPoint]]()
-    var chunk = [CGPoint]()
+    // Freeze the visible width per point. Direction-dependent nibs and pressure survive the cut.
+    let widths = strokeWidths(samples) ?? (tiltWidths?.count == samples.count ? tiltWidths : nil)
+    struct Piece {
+      var points = [CGPoint](), widths = [Double](), start = 0.0
+    }
+    var pieces = [Piece]()
+    var piece = Piece()
+    var travelled = 0.0
     let matrix = transform
     func world(_ p: CGPoint) -> CGPoint {
       CGPoint(x: box.minX + p.x, y: box.minY + p.y).applying(matrix)
+    }
+    func close() {
+      if piece.points.count > 1 { pieces.append(piece) }
+      piece = Piece()
     }
     let r = radius + ink.width / 2 * max(abs(sx ?? 1), abs(sy ?? 1))
     for i in 1..<samples.count {
@@ -24,35 +34,48 @@ extension Item {
       let y = p.y - point.y
       let l = dx * dx + dy * dy
       if l < 1e-12 { continue }
+      let segment = Double(hypot(b.x - a.x, b.y - a.y))
+      let begin = travelled
+      travelled += segment
+      func add(_ t: Double) {
+        if piece.points.isEmpty { piece.start = begin + segment * t }
+        piece.points.append(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
+        if let widths { piece.widths.append(widths[i - 1] * (1 - t) + widths[i] * t) }
+      }
       let proj = -(dx * x + dy * y) / l
       let d2 = pow(x + dx * proj, 2) + pow(y + dy * proj, 2)
       let half = sqrt(max(0, r * r - d2) / l)
       let lo = max(0, proj - half)
       let hi = min(1, proj + half)
-      func at(_ t: Double) -> CGPoint {
-        CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
-      }
+      if piece.points.isEmpty && (lo >= hi || lo > 0) { add(0) }
       if lo >= hi {
-        if chunk.isEmpty { chunk.append(a) }
-        chunk.append(b)
+        add(1)
         continue
       }
-      if lo > 0 {
-        if chunk.isEmpty { chunk.append(a) }
-        chunk.append(at(lo))
+      if lo > 0 { add(lo) }
+      close()
+      if hi < 1 {
+        add(hi)
+        add(1)
       }
-      if chunk.count > 1 { chunks.append(chunk) }
-      chunk = []
-      if hi < 1 { chunk = [at(hi), b] }
     }
-    if chunk.count > 1 { chunks.append(chunk) }
-    return chunks.map { arr in
+    close()
+    let length = strokeLength ?? travelled
+    return pieces.compactMap { part in
       var t = self
       t.id = UUID()
       t.ink.enabled = false
-      t.tiltWidths = nil
-      t.points = arr
+      t.fill = nil
+      t.tiltWidths = widths == nil ? nil : part.widths
+      if t.ink.nib == "fountain" || t.ink.nib == "brush" { t.ink.nib = nil }
+      if ink.tip != nil {
+        t.strokeStart = (strokeStart ?? 0) + part.start
+        t.strokeLength = length
+      }
+      t.points = part.points
       t.finish()
+      // A gap between two stamps of a pattern brush would leave an invisible object.
+      if ink.tip != nil && t.brushSamples(t.points).isEmpty { return nil }
       let p = world(t.box.center)
       t.box = t.box.offsetBy(dx: p.x - t.box.midX, dy: p.y - t.box.midY)
       return t

@@ -119,7 +119,7 @@ extension Desk {
       } label: {
         Image(systemName: page.star == true ? "star.fill" : "star").foregroundStyle(
           page.star == true ? Color.orange : Color.secondary.opacity(0.6)
-        ).frame(width: 20, height: 30)
+        ).frame(width: 28, height: 44).contentShape(Rectangle())
       }.buttonStyle(.plain).help("Favorit umschalten")
     }.padding(7).background(
       active ? teal.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 9)
@@ -166,7 +166,7 @@ extension Desk {
           }
         }
       }
-      Button("Seite entfernen", role: .destructive) {
+      Button("Seite löschen", role: .destructive) {
         activate(page)
         m.removePage()
       }.disabled(m.lib.pages.count < 2)
@@ -209,6 +209,6 @@ extension Desk {
       chemistry
       screenButton
       icon("rectangle.compress.vertical", "Fokus beenden") { m.toggleFocus() }
-    }.padding(.horizontal, 14).frame(height: 42)
+    }.padding(.horizontal, 14).frame(height: 46)
   }
 }

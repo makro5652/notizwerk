@@ -75,7 +75,8 @@ struct BrushStudio: View {
           Image(systemName: "xmark.circle.fill").font(.system(size: 17)).frame(
             width: 44, height: 44
           ).contentShape(Rectangle())
-        }.buttonStyle(.plain).foregroundStyle(.secondary).help("Pinselstudio schließen")
+        }.buttonStyle(.plain).foregroundStyle(.secondary).keyboardShortcut(.cancelAction)
+          .help("Pinselstudio schließen · esc")
           .accessibilityLabel("Pinselstudio schließen")
       }
       HStack(spacing: 6) {

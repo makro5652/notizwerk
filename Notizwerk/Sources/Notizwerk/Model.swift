@@ -112,6 +112,8 @@ struct Item: Identifiable, Codable, Equatable {
   var id = UUID(), kind: Tool = .pen, box: CGRect = .zero, ink = Ink(), points = [CGPoint](),
     value = "", asset = "", index = 1, locked = false, hidden = false
   var fill: String?
+  // Position of an erased piece within its original brush stroke. Keeps grain, pattern and taper.
+  var strokeStart: Double?, strokeLength: Double?
   var formula: Bool?
   var textWidth: Double?, marks: [Int: [Item]]?, pdfCount: Int?, rich: Data?, cells: CellGrid?
   var group: UUID?
@@ -213,6 +215,8 @@ final class Board: ObservableObject {
   var lastPages = [String: UUID]()
   @Published var current = 0
   @Published var symmetry = "Aus"
+  // Short confirmation with an undo button. Any further change dismisses it.
+  @Published var notice: String?
   var lastBrush: Ink?
   var writingPen: Ink?
   @Published var studio = false {
@@ -294,6 +298,7 @@ final class Board: ObservableObject {
   var file: URL { root.appendingPathComponent("Bibliothek.json") }
   var pending: DispatchWorkItem?
   let disk = DispatchQueue(label: "de.tafelwerk.bibliothek", qos: .utility)
+  let writer = LibraryWriter()  // Only used on the disk queue.
   var generation = 0
   var damaged = false
   var assets: URL { root.appendingPathComponent("Medien") }
@@ -346,7 +351,7 @@ final class Board: ObservableObject {
     let snapshot = lib
     let destination = file
     do {
-      try disk.sync { try JSONEncoder().encode(snapshot).write(to: destination, options: .atomic) }
+      try disk.sync { try writer.encode(snapshot).write(to: destination, options: .atomic) }
       status = "Gesichert"
     } catch {
       self.error = error.localizedDescription
@@ -366,9 +371,10 @@ final class Board: ObservableObject {
       guard let self, self.generation == revision else { return }
       let snapshot = self.lib
       let destination = self.file
+      let writer = self.writer
       self.disk.async { [weak self] in
         let result = Result {
-          try JSONEncoder().encode(snapshot).write(to: destination, options: .atomic)
+          try writer.encode(snapshot).write(to: destination, options: .atomic)
         }
         DispatchQueue.main.async { [weak self] in
           guard let self, self.generation == revision else { return }
@@ -385,6 +391,7 @@ final class Board: ObservableObject {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
   }
   func checkpoint() {
+    notice = nil
     past.append(lib)
     if past.count > 60 { past.removeFirst() }
     future = []
@@ -398,6 +405,7 @@ final class Board: ObservableObject {
   }
   func undo(_ redo: Bool = false) {
     finishInline()
+    notice = nil
     annotationID = nil
     let id = page.id
     if redo {
@@ -452,6 +460,7 @@ final class Board: ObservableObject {
     if next > i { current = next - 1 }
     lib.pages.remove(at: i)
     changed()
+    notice = "Seite in den Papierkorb gelegt"
   }
   func fit() {
     let size = canvas?.bounds.size ?? CGSize(width: 900, height: 700)

@@ -115,7 +115,7 @@ struct EditBox: View {
         .roundedBorder
       ).focused($focus).onAppear { focus = true }.onSubmit { submit() }
       Button("Abbrechen") { done() }.keyboardShortcut(.cancelAction)
-      Button("Übernehmen") { submit() }.buttonStyle(.borderedProminent)
+      Button("Speichern") { submit() }.buttonStyle(.borderedProminent)
     }.padding(.horizontal, 16).padding(.vertical, 8)
   }
 }
@@ -174,6 +174,7 @@ struct Desk: View {
             }.padding(.horizontal, 16).padding(.vertical, 8).background(teal.opacity(0.1))
           }
           Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+            .overlay(alignment: .bottom) { undoNotice }
           Divider()
           bottom
         }
@@ -279,8 +280,7 @@ struct Desk: View {
           Image(systemName: name).font(.system(size: 15, weight: .medium))
         }
       }.frame(
-        width: name.hasPrefix("arrow.uturn") ? 44 : 25,
-        height: name.hasPrefix("arrow.uturn") ? 44 : 26
+        width: 44, height: 44
       )
       .contentShape(Rectangle())
     }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
@@ -699,8 +699,23 @@ struct Desk: View {
       ).frame(height: m.ink.width)
     }.padding(20).frame(width: 340)
   }
+  @ViewBuilder var undoNotice: some View {
+    if let text = m.notice {
+      HStack(spacing: 12) {
+        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        Text(text).lineLimit(1)
+        Button("Rückgängig") { m.performUndo(false) }.frame(minHeight: 44)
+      }.padding(.horizontal, 16).background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().stroke(.secondary.opacity(0.3))).padding(.bottom, 14)
+        .accessibilityElement(children: .contain)
+        .task(id: text) {
+          do { try await Task.sleep(nanoseconds: 8_000_000_000) } catch { return }
+          m.notice = nil
+        }
+    }
+  }
   var bottom: some View {
-    HStack {
+    HStack(spacing: 4) {
       if m.focusMode && m.recording {
         Button("● Stopp") { m.finishRecording() }.foregroundStyle(.red)
       }
@@ -761,6 +776,6 @@ struct Desk: View {
           "Auswahl · Kreis zum Drehen, ⇧ rastet alle 15° ein.\nEcken skalieren, Seiten strecken.\n\nB  Stift     M  Marker     E  Radierer     T  Text\nV  Auswahl     H  Hand     L  Laser\n\n⇧B  Pinselstudio · ⇧ ziehen für gerade Striche\nMittlere Maustaste oder Leertaste halten und ziehen.\nMausrad zum Zoomen am Zeiger.\nTrackpad · zwei Finger zum Verschieben, Spreizgeste zum Zoomen.\nMit Auswahl ziehen oder ⇧ für mehrere Objekte.\nDoppelklick auf Text, Audio oder Weblink.\nDruckrahmen bestimmen den PDF-Ausschnitt.\nPrivate Objekte fehlen in Klassenansicht und PDF."
         ).padding(20)
       }
-    }.font(.callout).padding(.horizontal, 16).frame(height: 36).background(AquaChrome())
+    }.font(.callout).padding(.horizontal, 12).frame(height: 44).background(AquaChrome())
   }
 }
