@@ -21,7 +21,9 @@ jobs:
           NOTIZWERK_TEAM= xcodegen generate
           id=$(xcrun simctl list devices available | grep -m1 -E '^ +iPad' | grep -oE '[0-9A-F-]{36}')
           xcodebuild test -project NotizwerkPad.xcodeproj -scheme NotizwerkPad -destination "id=$id" \
-            -only-testing:NotizwerkPadTests CODE_SIGNING_ALLOWED=NO | grep -vE '^    |^$' | tail -60
+            -only-testing:NotizwerkPadTests CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/ipad.log" 2>&1 \
+            || { grep -E 'error:|failed' "$RUNNER_TEMP/ipad.log" | sort -u | head -40; exit 1; }
+          grep Executed "$RUNNER_TEMP/ipad.log"
         shell: bash -eo pipefail {0}
   test:
     runs-on: macos-26
@@ -31,6 +33,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: npm ci --ignore-scripts --omit=optional
+        working-directory: Notizwerk-Server
       - name: Zeichnen, Speichern und Export
         run: ./Notizwerk/Tests/check.command
       - name: Ordner, Links und Archiv

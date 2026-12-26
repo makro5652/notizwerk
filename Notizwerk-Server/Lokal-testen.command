@@ -6,7 +6,7 @@ if ! command -v node >/dev/null || ! node -e 'process.exit(parseInt(process.vers
   echo "Für den lokalen Test wird Node.js ab Version 24 benötigt."
   exit 1
 fi
-if ! test -f node_modules/pdfjs-dist/build/pdf.min.mjs; then
+if ! test -f node_modules/pdfjs-dist/build/pdf.min.mjs || ! test -d node_modules/nodemailer; then
  npm ci --omit=optional --ignore-scripts --no-audit --no-fund
 fi
 export LOCAL_ONLY=1 PORT=18746 DATA_DIR="$PWD/data" ADMIN_LOGIN=admin
