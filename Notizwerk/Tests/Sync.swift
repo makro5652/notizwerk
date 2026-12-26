@@ -53,7 +53,9 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
 // What the licence refuses is not asked again and again, and nothing here gets lost.
 @MainActor func licence(_ old: School, _ password: String) async throws {
   check(School().server == School.home && School.saved == nil, "Voreingestellter Server")
-  check(old.license.isEmpty && old.allows("courses") && !old.booksFull, "Server ohne Tarife: alles wie bisher")
+  check(old.license.text("plan") == "bestand" && old.allows("courses") && !old.booksFull, "Bestehende Einrichtung ohne Grenzen")
+  let without = School()
+  check(without.license.isEmpty && without.allows("courses") && !without.booksFull, "Server ohne Tarife: alles wie bisher")
   let c = Device("Tarif"), gate = CommandLine.arguments[2]
   defer { try? FileManager.default.removeItem(at: c.dir) }
   // Sets what is refused, returns how often that happened so far.
