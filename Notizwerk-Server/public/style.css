@@ -1370,6 +1370,50 @@ nav:not(:empty) + .styles {
 [data-page="heft"] .sheet a {
   position: absolute;
 }
+.sheet .links {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.sheet .links a {
+  pointer-events: auto;
+}
+.sheets:not([data-tool=""], :not([data-tool])) {
+  & canvas {
+    cursor: crosshair;
+    touch-action: none;
+  }
+  &.pencil canvas {
+    touch-action: pan-x pan-y pinch-zoom;
+  }
+  & .links a {
+    pointer-events: none;
+  }
+}
+.sheet textarea {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 2px;
+  outline: 2px solid #00a99188;
+  background: #ffffffd0;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+}
+.pens {
+  margin-top: 6px;
+}
+.tools:has(+ .pens) {
+  position: static;
+}
+.pens #saved {
+  align-self: center;
+  padding: 0 8px;
+}
 @media print {
   [data-page="heft"] :is(aside, .eyebrow, h1) {
     display: none;

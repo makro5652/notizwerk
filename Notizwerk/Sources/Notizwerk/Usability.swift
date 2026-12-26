@@ -82,7 +82,7 @@ extension Sheet {
   }
 }
 extension Desk {
-  func pageRow(_ page: Sheet, filter: String, number: Int) -> some View {
+  func pageLine(_ page: Sheet, filter: String, number: Int) -> some View {
     let active = m.page.id == page.id
     return HStack(spacing: 5) {
       // No button: buttons swallow the mouse and the row could not be dragged.
@@ -135,9 +135,9 @@ extension Desk {
     .swipeMenu { pageMenu(page) }
   }
   @ViewBuilder func pageMenu(_ page: Sheet) -> some View {
-    Button("Umbenennen …") {
-      activate(page)
-      rename()
+    Button("Umbenennen") {
+      m.finishInline()
+      m.naming = .rename(page.id)
     }
     Button("Eine Seite nach oben") {
       activate(page)
@@ -169,7 +169,9 @@ extension Desk {
     }.disabled(m.lib.pages.count < 2 || page.course.map { !$0.tag.writable || $0.tag.fixed } ?? false)
   }
   func choose(_ s: Sheet) {
+    m.tapped = s.id
     activate(s)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if m.tapped == s.id { m.tapped = nil } }
     m.canvas?.window?.makeFirstResponder(m.canvas)
   }
   func activate(_ s: Sheet) {

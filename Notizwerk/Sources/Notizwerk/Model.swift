@@ -114,6 +114,7 @@ struct Item: Identifiable, Codable, Equatable {
   var label: String?  // Shown title of a link inside the library.
   // Position of an erased piece within its original brush stroke. Keeps grain, pattern and taper.
   var strokeStart: Double?, strokeLength: Double?
+  var grain: CGPoint?  // Where the original stroke began, seen from the erased piece.
   var formula: Bool?
   var textWidth: Double?, marks: [Int: [Item]]?, pdfCount: Int?, rich: Data?, cells: CellGrid?
   var group: UUID?
@@ -233,19 +234,22 @@ final class Board: ObservableObject {
   // Short confirmation with an undo button. Any further change dismisses it.
   @Published var notice: String?
   var lastBrush: Ink?
-  var writingPen: Ink?
+  var writingPen: Ink?, writingTool = Tool.pen
+  // Marker and felt pen keep their own colour and width. All other tools share the pen.
+  var pens = [Tool: Ink]()
+  func slot(_ t: Tool) -> Tool { t == .marker || t == .felt ? t : .pen }
   @Published var studio = false {
     didSet {
       if !studio && oldValue {
         if ink.tip != nil { lastBrush = ink }
-        if let previous = writingPen {
-          ink = previous
-          pressure = previous.pressure ?? true
-        }
-        if [.pen, .warp, .bucket, .pipette].contains(tool) {
-          tool = writingPen?.presetTool ?? .pen
-        }
+        guard let pen = writingPen else { return }
         writingPen = nil
+        if [.pen, .warp, .bucket, .pipette].contains(tool) { tool = writingTool }
+        pens[.pen] = pen
+        if slot(tool) == .pen {
+          ink = pen
+          pressure = pen.pressure ?? true
+        }
       }
     }
   }
@@ -253,6 +257,14 @@ final class Board: ObservableObject {
   @Published var tool = Tool.pen {
     didSet {
       if tool != .select && cropDraft != nil { cropDraft = nil }
+      let (old, new) = (slot(oldValue), slot(tool))
+      if old != new {
+        var kept = ink
+        kept.pressure = pressure
+        pens[old] = kept
+        ink = pens[new] ?? PenPreset.defaults.first { $0.tool == new }!.ink
+        pressure = ink.pressure ?? true
+      }
       updateTextBar()
     }
   }
@@ -271,6 +283,10 @@ final class Board: ObservableObject {
   var scale = 1.0 {
     didSet {
       zoomLevel.percent = Int(scale * 100)
+      unplaced = false
+      #if os(macOS)
+        if let canvas { canvas.window?.invalidateCursorRects(for: canvas) }
+      #endif
       viewMoved()
     }
   }
@@ -296,6 +312,10 @@ final class Board: ObservableObject {
   var dismissing = false
   var activeCell = (0, 0)
   @Published var editor: Editor?
+  @Published var naming: Naming? { didSet { if naming == nil && oldValue != nil { listRound += 1 } } }
+  var tapped: UUID?  // Page chosen in the list. It is in view already, the list does not move.
+  private(set) var listRound = 0  // Counts finished names, see freshList.
+  var unplaced = false  // The canvas has no size yet.
   @Published var error: String?
   @Published var pick: Pick?
   @Published var lost: UUID?  // Deleted link target.
@@ -380,8 +400,7 @@ final class Board: ObservableObject {
       }
       try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
       if FileManager.default.fileExists(atPath: file.path) {
-        let data = try Data(contentsOf: file)
-        let loaded = try JSONDecoder().decode(Library.self, from: data)
+        let (loaded, data) = try LibraryWriter.load(file)
         guard !loaded.pages.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
         lib = loaded
         if loaded.nodes == nil {
@@ -397,6 +416,8 @@ final class Board: ObservableObject {
           try data.write(to: recovery, options: .withoutOverwriting)
         }
         try data.write(to: root.appendingPathComponent("LetzterStart.json"), options: .atomic)
+      } else {
+        unplaced = true
       }
       adopt()
       purgeArchive()
@@ -405,7 +426,8 @@ final class Board: ObservableObject {
       self.error = "Speicherproblem. Original bleibt geschützt. " + error.localizedDescription
     }
   }
-  func save() {
+  // Not whole: only what changed, for moments that come often.
+  func save(whole: Bool = true) {
     if !damaged { adopt() }
     keepWorkspace()
     generation += 1
@@ -417,7 +439,7 @@ final class Board: ObservableObject {
     let snapshot = lib
     let destination = file
     do {
-      try disk.sync { try writer.encode(snapshot).write(to: destination, options: .atomic) }
+      try disk.sync { try writer.save(snapshot, to: destination, whole: whole) }
       status = "Gesichert"
     } catch {
       self.error = error.localizedDescription
@@ -441,7 +463,7 @@ final class Board: ObservableObject {
       let writer = self.writer
       self.disk.async { [weak self] in
         let result = Result {
-          try writer.encode(snapshot).write(to: destination, options: .atomic)
+          try writer.save(snapshot, to: destination, whole: false)
         }
         DispatchQueue.main.async { [weak self] in
           guard let self, self.generation == revision else { return }
@@ -515,12 +537,7 @@ final class Board: ObservableObject {
     place = page.node
     rememberBook()
     collapsed.remove(page.book)
-    if let v = positions[page.id] {
-      scale = v.0
-      offset = v.1
-    } else {
-      fit()
-    }
+    showPosition()
   }
   func add(_ s: Sheet) {
     checkpoint()
@@ -579,6 +596,25 @@ final class Board: ObservableObject {
     changed()
     notice = "Seite in den Papierkorb gelegt"
   }
+  // How a page opens: 150 percent from its top, narrower only where the sheet would not fit.
+  func standardView() {
+    let area = canvas?.bounds.size ?? .zero
+    let known = area.width > 1
+    let free = page.paper == .free
+    let width = free ? 700 : page.paper.size.width
+    let space = known ? area.width : 1100
+    scale = min(1.5, max(0.1, (space - 36) / width))
+    var start = CGPoint.zero
+    // Endless pages may have everything far away from the origin.
+    if free, !page.extent.isNull {
+      let b = page.extent
+      if !CGRect(x: 0, y: 0, width: width, height: 500).intersects(b) { start = b.origin }
+    }
+    offset = CGPoint(
+      x: (space - width * scale) / 2 - start.x * scale,
+      y: max(50, (canvas?.coveredTop ?? 0) + 18) - start.y * scale)
+    unplaced = !known
+  }
   func fit() {
     let size = canvas?.bounds.size ?? CGSize(width: 900, height: 700)
     var b = CGRect(origin: .zero, size: page.paper.size)
@@ -593,7 +629,7 @@ final class Board: ObservableObject {
       return
     }
     scale = max(
-      0.001, min(2, min((size.width - 70) / max(1, b.width), (size.height - 70) / max(1, b.height)))
+      0.001, min(2, min((size.width - 36) / max(1, b.width), (size.height - 36) / max(1, b.height)))
     )
     offset = CGPoint(x: size.width / 2 - b.midX * scale, y: size.height / 2 - b.midY * scale)
   }

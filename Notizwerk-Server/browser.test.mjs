@@ -87,7 +87,7 @@ test("Kursnotizbuch im Browser", { skip: missing }, async (t) => {
   await teacher.press("Verschieben …");
   await teacher.js("(()=>{const s=document.querySelector('dialog [name=to]');s.value='library';s.onchange()})()");
   await teacher.press("Verschieben", "dialog");
-  await teacher.see("Inhaltsbibliothek", ".crumbs");
+  await teacher.until("[...document.querySelectorAll('.crumbs select')].some(s=>s.selectedOptions[0]?.textContent.includes('Inhaltsbibliothek'))");
   await anna.open(page);
   await anna.see("Zeichne das Molekül.");
   await anna.press("Mein Heft", "aside");

@@ -347,7 +347,7 @@ final class PadOverlay: UIView {
   private var used: Bool {
     let (c, m) = (canvas, canvas.m)
     return !held.isEmpty || c.draft != nil || !c.moving.isEmpty || !c.lasso.isEmpty || c.gap != nil
-      || c.marquee != nil || c.laser != nil || c.mirrorMode != "Aus"
+      || c.marquee != nil || !c.trail.points.isEmpty || c.mirrorMode != "Aus"
       || (m.tool == .select && !m.selection.isEmpty)
   }
   func refresh() {

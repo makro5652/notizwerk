@@ -6,6 +6,7 @@ struct TreeRow: Identifiable {
   var node: Node?
   var page: Int?
   var count = 0
+  var draft: NodeKind?
 }
 
 extension Desk {
@@ -21,6 +22,7 @@ extension Desk {
         result.append(TreeRow(id: n.id, depth: depth, node: n, count: o.treePages(n.id).count))
         if !m.collapsed.contains(n.tag) { add(n.id, depth + 1) }
       }
+      result += draft(in: id, depth)
     }
     add(root.id, 0)
     return result
@@ -35,7 +37,7 @@ extension Desk {
     m.place = n.id
     if m.collapsed.contains(n.tag) { m.collapsed.remove(n.tag) } else { m.collapsed.insert(n.tag) }
   }
-  func nodeRow(_ n: Node, count: Int) -> some View {
+  func nodeLine(_ n: Node, count: Int) -> some View {
     let open = !m.collapsed.contains(n.tag)
     let inside = m.outline.chain(m.page.node).contains { $0.id == n.id }
     return HStack(spacing: 6) {
@@ -72,20 +74,10 @@ extension Desk {
     guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
     return m.move(id, to: page.node, before: page.id)
   }
-  func create(_ kind: NodeKind, in parent: UUID?) {
-    m.prompt(["Heft": "Neues Heft"][kind.rawValue] ?? "Neuer " + kind.rawValue) {
-      query = ""
-      stars = false
-      if let id = m.newNode(kind, $0, in: parent) {
-        for n in m.outline.chain(id) { m.collapsed.remove(n.tag) }
-        if kind != .folder { choosingBook = false }
-      }
-    }
-  }
   @ViewBuilder func createMenu(in parent: UUID?) -> some View {
-    if parent != nil { Button("Neuer Abschnitt …") { create(.section, in: parent) } }
-    Button("Neuer Ordner …") { create(.folder, in: parent) }
-    Button("Neues Heft …") { create(.book, in: parent) }
+    if parent != nil { Button("Neuer Abschnitt") { create(.section, in: parent) } }
+    Button("Neuer Ordner") { create(.folder, in: parent) }
+    Button("Neues Heft") { create(.book, in: parent) }
   }
   @ViewBuilder func nodeMenu(_ n: Node) -> some View {
     let tag = m.courseTag(n.id)
@@ -103,9 +95,7 @@ extension Desk {
       Button("Mit Code zeigen …") { share(n.id, code: true) }
     }
     if movable(n) {
-    Button("Umbenennen …") {
-      m.prompt(n.kind.rawValue + " umbenennen", n.title) { m.renameNode(n.id, $0) }
-    }
+    Button("Umbenennen") { rename(n) }
     Button("Verschieben nach …") { m.pick = .move(n.id) }
     Button("Nach oben") { m.shiftNode(n.id, -1) }
     Button("Nach unten") { m.shiftNode(n.id, 1) }
@@ -155,9 +145,11 @@ extension Desk {
         if n.kind == .folder && !m.collapsed.contains(n.tag) {
           add((o.children[n.id] ?? []).filter { $0.kind != .section }, depth + 1)
         }
+        result += draft(in: n.id, depth + 1)
       }
     }
     add(o.children[nil] ?? [], 0)
+    result += draft(in: nil, 0)
     return result
   }
   func folderRow(_ n: Node, count: Int) -> some View {

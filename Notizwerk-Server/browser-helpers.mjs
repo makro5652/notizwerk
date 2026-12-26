@@ -98,6 +98,14 @@ export async function browser(t) {
           { type: "pointerMove", ...at(0.2, 0.15) }, { type: "pointerDown", button: 0 },
           { type: "pointerMove", ...at(0.6, 0.3), duration: 80 }, { type: "pointerUp", button: 0 }] }] });
       },
+      // Moves the mouse with the button down along points of the sheet, as parts of its width.
+      async drag(...points) {
+        const r = JSON.parse(await p.js("(()=>{const c=document.querySelector('.sheet canvas');c.scrollIntoView();const r=c.getBoundingClientRect();return JSON.stringify([r.left,r.top,r.width])})()"));
+        const at = ([a, b]) => ({ x: Math.round(r[0] + r[2] * a), y: Math.round(r[1] + r[2] * b) });
+        await cmd("input.performActions", { context, actions: [{ type: "pointer", id: "m", actions: [
+          { type: "pointerMove", ...at(points[0]) }, { type: "pointerDown", button: 0 },
+          ...points.slice(1).map((q) => ({ type: "pointerMove", ...at(q), duration: 60 })), { type: "pointerUp", button: 0 }] }] });
+      },
       async shot(name) {
         if (!process.env.SHOTS) return;
         const { data } = await cmd("browsingContext.captureScreenshot", { context });

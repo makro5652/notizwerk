@@ -1,4 +1,4 @@
-# Notizwerk 0.19.2 · Mac-Unterrichtspilot
+# Notizwerk 0.23 · Mac-Unterrichtspilot
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
 
@@ -7,6 +7,7 @@ Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte 
 In **Zeichnen → Pinsel** oder über **⇧B** bei aktiver Leinwand öffnest du das [Pinselstudio](Vorschau/Pinselstudio.png). Über **Tafel → Pinselstudio** erreichst du es auch mit **⇧⌘B**. Die Heftnavigation weicht vorübergehend der Pinselbibliothek. Schließe das Studio mit Escape, um zum vorherigen Stift zurückzukehren.
 
 - Unter **Malen** und **Muster** gibt es [16 Stricharten](Vorschau/Pinsel.png). Wähle eine Vorschau und passe Größe und Deckkraft an. **Einstellungen** enthält je nach Pinsel Abstand, Verjüngung, Glättung, Stiftdruck, Körnung und Verlauf. Unter einem eindeutigen Namen gespeicherte Pinsel erscheinen unter **Eigene**.
+- Kreide, Kohle und Bleistift tragen die Farbe wie auf rauem Papier auf, Airbrush und Licht laufen weich aus. Der Mauszeiger zeigt bei breiten Pinseln und beim Radierer die wirkliche Größe.
 - **Pipette** übernimmt eine Farbe von der sichtbaren Leinwand. **Fläche füllen** färbt ein geschlossenes Zeichenobjekt. Mit ⌥ und Klick lässt sich dessen Füllung entfernen. **Verformen** verschiebt Strichpunkte auf der aktiven Ebene. Es mischt keine Bildpixel. **⌘Z** nimmt den letzten Arbeitsschritt zurück.
 - **Spiegeln** erzeugt bei jedem Pinselzug zwei oder vier eigenständig bearbeitbare Striche. Die Achsen liegen bei A4 in der Blattmitte und auf der endlosen Leinwand in der sichtbaren Mitte. Beim direkten Annotieren von Medien ist die Spiegelung aus.
 - **⇧** während des Ziehens richtet auch Pinsel und Textmarker auf eine Gerade im 45°-Raster aus. Die mittlere Maustaste halten und ziehen, um die Ansicht zu verschieben. Das Mausrad zoomt um den Zeiger. Auf dem Trackpad mit zwei Fingern verschieben und zum Zoomen zwei Finger spreizen oder zusammenziehen. Das Papierformat bleibt unverändert.
@@ -15,8 +16,12 @@ Die neuen Werkzeuge sind in der nativen Mac-App verfügbar. Der Kursserver zeigt
 
 ## Zeichnen und Formeln am Mac
 
-Die zweite Leiste unter **Zeichnen** bietet Füller, Kugelschreiber, Bleistift, Pinsel, Korrekturstift, Filzstift und Textmarker. Halte den Mauszeiger über ein Symbol, um den Namen zu sehen. Unter **Favoriten** kannst du eigene Varianten speichern. Bei einem schmalen Fenster lässt sich die Werkzeugleiste seitlich scrollen.
+In **Aqua Modern** und **Aqua Klassik** stehen Heft, Reiter und Befehle in einer Zeile, darunter die Werkzeuge. Ein weiterer Klick auf den gewählten Reiter blendet die Werkzeugzeile aus. Die Seitenspalte klappt samt Heftleiste mit **⌃⌘S** weg. Ein Klick auf das aktive Werkzeug öffnet seine Einstellungen. Kurse, Export und Sicherung liegen unter **Mehr**, Design und Ebenen unter **Ansicht**.
 
+Die Leiste unter **Zeichnen** bietet Füller, Kugelschreiber, Bleistift, Pinsel, Korrekturstift, Filzstift und Textmarker. Halte den Mauszeiger über ein Symbol, um den Namen zu sehen. Unter **Favoriten** kannst du eigene Varianten speichern. Bei einem schmalen Fenster lässt sich die Werkzeugleiste seitlich scrollen.
+
+- Stift, Filzstift und Textmarker merken sich Farbe und Breite jeweils selbst, auch nach einem Neustart.
+- Der **Laser** (L) zieht eine Leuchtspur, solange du drückst. Nach dem Loslassen verblasst sie. Sie wird nicht gespeichert und ist auch im Klassenfenster zu sehen.
 - Beim Ziehen einer Linie oder eines Pfeils **⇧** gedrückt halten. Die Richtung rastet in 45°-Schritten ein.
 - Zum Drehen ein Objekt auswählen und den Drehgriff mit **⇧** ziehen. Einzelobjekte rasten auf absolute 15°-Winkel ein, Gruppen drehen sich gemeinsam um Vielfache von 15°. Loslassen der Taste ermöglicht wieder freie Winkel.
 - Mit **Einfügen → Formel** oder **⌃⌘M** einen Term eingeben, anhand der Vorschau prüfen und mit Return setzen. Ein Doppelklick im Auswahlmodus öffnet den ursprünglichen Term. Die Vorlagen hängen Beispiele an den aktuellen Ausdruck an.
@@ -33,7 +38,7 @@ Die Eingabe unterstützt einen Teil der StarMath-Schreibweise. Geschweifte Klamm
 
 ## Ordner, Abschnitte und Links
 
-- **Gliedern** in der Seitenspalte oder ein Rechtsklick legt Abschnitte, Ordner und Hefte an. Hefte und Ordner lassen sich beliebig ineinander legen, Abschnitte enthalten nur Seiten. Ein Klick klappt einen Eintrag auf oder zu.
+- **Gliedern** in der Seitenspalte oder ein Rechtsklick legt Abschnitte, Ordner und Hefte an. Der Name wird direkt in der neuen Zeile getippt: Return übernimmt, Esc oder ein leerer Name bricht ab. Umbenennen geht genauso. Hefte und Ordner lassen sich beliebig ineinander legen, Abschnitte enthalten nur Seiten. Ein Klick klappt einen Eintrag auf oder zu.
 - Verschieben per Ziehen oder über **Verschieben nach …** im Rechtsklickmenü. Eine Seite auf eine andere ziehen sortiert sie davor ein.
 - **Link kopieren** im Rechtsklickmenü und auf einer Seite einfügen. Alternativ **⌘K** und das Ziel suchen. Ein Doppelklick mit der Auswahl öffnet das Ziel. Links überstehen Umbenennen und Verschieben.
 - Gelöschte Hefte, Ordner und Abschnitte liegen im **Archiv** unter der Heftauswahl. Hefte werden dort nach 30 Tagen automatisch endgültig gelöscht. Vorher lassen sie sich zurückholen oder selbst löschen.
@@ -54,7 +59,9 @@ Danach gleicht die App von selbst ab, wenige Sekunden nach einer Schreibpause un
 - Beim Ausschalten fragt die App, ob der Abgleich nur hier endet oder das Heft auch vom Server gelöscht wird. Auf den Geräten bleibt es.
 - Vor dem ersten Einschalten am Tag entsteht eine Kopie der Bibliothek als **Stand-vor-Abgleich-….json**.
 
-**Im Browser ansehen** · Neben einem abgeglichenen Heft auf **Browser …** tippen und **Im Browser anzeigen** einschalten. Nach der Anmeldung steht es auf dem Server unter **Meine Notizbücher**. Lehrkräfte können dort ein Passwort für dieses Heft setzen. Die App zeigt dann Adresse und QR-Code. Private Objekte und ausgeblendete Ebenen fehlen. Der Browser zeigt nur an, geschrieben wird in der App.
+**Im Browser ansehen und schreiben** · Neben einem abgeglichenen Heft auf **Browser …** tippen und **Im Browser anzeigen** einschalten. Nach der Anmeldung steht es auf dem Server unter **Meine Notizbücher**. Lehrkräfte können dort ein Passwort für dieses Heft setzen. Die App zeigt dann Adresse und QR-Code. Private Objekte und ausgeblendete Ebenen fehlen in dieser Ansicht.
+
+Angemeldet kannst du in deinen eigenen Heften auch im Browser schreiben: mit Stift, Textmarker, Text und Radierer, dazu Rückgängig und Wiederholen. **+ Neue Seite** legt eine Seite hinter der geöffneten an. Gesichert wird von selbst, Mac und iPad holen die Änderungen beim nächsten Abgleich. Wurde dieselbe Seite inzwischen auf einem Gerät geändert, bleiben beide Änderungen. Bilder, Tabellen, Formeln und in der App formatierte Texte änderst du weiter in der App. Wer nur das Passwort eines Hefts hat, kann lesen, nicht schreiben. Voraussetzung sind Server und App ab 0.23.
 
 ## Kursnotizbuch
 
@@ -113,6 +120,8 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 
 ## Neu in 0.6
 
+**Speichern** · Beim Arbeiten schreibt Notizwerk nur, was sich geändert hat, in die Datei `Aenderungen.jsonl` neben `Bibliothek.json`. Beim Beenden und mit ⌘S entsteht wieder eine vollständige `Bibliothek.json`. Nach einem Absturz werden die Änderungen beim nächsten Start übernommen. Wer den Ordner von Hand kopiert, nimmt beide Dateien mit oder beendet Notizwerk vorher.
+
 **Speicherort** · Mit ⌘, die Einstellungen öffnen. „Speicherordner wählen“ legt im gewählten Ziel einen neuen Unterordner **Notizwerk-Bibliothek** an. Notizwerk kopiert Hefte, Medien und gespeicherte Stände im Hintergrund und prüft die Kopien. Bis zum Abschluss bleibt der vorige Speicherort aktiv. Warten, bis „Kopie geprüft“ erscheint. Bestehende Bibliotheken werden nicht überschrieben. Die alte Kopie bleibt stehen. Beim Einsatz eines externen Laufwerks dieses vor dem Start verbinden. Die bisherigen Daten unter Application Support/Tafelwerk werden bei der Umbenennung weiterverwendet.
 
 **Kursnotizbücher** · Die [Serveranleitung](Notizwerk-Server/README.md) beschreibt den lokalen Test und Docker. Nach dem Start des Servers zuerst im Browser Konten und Kurs einrichten. In der App oben **Kurse** wählen und die gleiche Adresse eintragen. Der Ablauf steht unter [Kursnotizbuch](#kursnotizbuch).
@@ -121,7 +130,7 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 
 ## Direkt im Dokument arbeiten
 
-**Seitenüberschrift.** Neue Seiten beginnen mit einem Titel und dem heutigen Datum. Auf dem Mac steht der Cursor gleich im Titel, Return beendet ihn. Auf dem iPad den Titel mit dem Finger antippen. Die Seite heißt danach wie ihr Titel, bis dahin wie das Datum. Umbenennen in der Seitenspalte ändert auch den Titel. Abschalten: Ansicht → Papier (klassisch) oder im Menü Ansicht (Kompakt) „Überschrift mit Datum auf neuen Seiten“.
+**Seitenüberschrift.** Neue Seiten beginnen mit einem Titel und dem heutigen Datum. Auf dem Mac steht der Cursor gleich im Titel, Return beendet ihn. Auf dem iPad den Titel mit dem Finger antippen. Die Seite heißt danach wie ihr Titel, bis dahin wie das Datum. Umbenennen in der Seitenspalte ändert auch den Titel. Seiten öffnen mit 150 %, in schmalen Fenstern passend zur Breite. Danach merkt sich jede Seite ihren Ausschnitt. Abschalten: Ansicht → Papier (klassisch) oder im Menü Ansicht (Kompakt) „Überschrift mit Datum auf neuen Seiten“.
 
 **Text.** Unter Zeichnen das Textwerkzeug wählen, auf die Seite klicken oder tippen und schreiben. Jeder Text ist ein Block. Mit dem Textwerkzeug beginnt der nächste Klick an freier Stelle gleich den nächsten Block, Esc oder „Fertig“ beendet das Schreiben. Leere Blöcke verschwinden. Änderungen werden bereits beim Tippen gesichert.
 

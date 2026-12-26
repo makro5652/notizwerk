@@ -1,6 +1,6 @@
 import SwiftUI
 
-private final class BrushSampleView: NSView {
+final class BrushSampleView: NSView {
   override var isFlipped: Bool { true }
   var ink = Ink() { didSet { if oldValue != ink { needsDisplay = true } } }
   override func draw(_ dirtyRect: NSRect) {
@@ -20,10 +20,20 @@ private final class BrushSampleView: NSView {
     c.restoreGState()
   }
 }
-private struct BrushSample: NSViewRepresentable {
+struct BrushSample: NSViewRepresentable {
   var ink: Ink
   func makeNSView(context: Context) -> BrushSampleView { BrushSampleView() }
   func updateNSView(_ view: BrushSampleView, context: Context) { view.ink = ink }
+}
+// Equal steps change the width by equal ratios. Fine pens would otherwise share a few pixels.
+struct WidthSlider: View {
+  @Binding var width: Double
+  var body: some View {
+    Slider(
+      value: Binding(get: { log(min(96, max(0.5, width))) }, set: { width = exp($0) }),
+      in: log(0.5)...log(96)
+    ).accessibilityLabel("Strichbreite").accessibilityValue(String(format: "%.1f pt", width))
+  }
 }
 struct BrushStudio: View {
   @ObservedObject var m: Board
@@ -129,7 +139,14 @@ struct BrushStudio: View {
         }
         BrushSample(ink: m.ink).frame(height: 54).background(
           m.ink.color == "FFFFFF" ? Color.gray : Color.white, in: RoundedRectangle(cornerRadius: 9))
-        slider("Größe", $m.ink.width, 0.5...96, false)
+        VStack(spacing: 2) {
+          HStack {
+            Text("Größe")
+            Spacer()
+            Text(String(format: "%.1f pt", m.ink.width)).monospacedDigit().foregroundStyle(.secondary)
+          }.font(.callout)
+          WidthSlider(width: $m.ink.width).controlSize(.small)
+        }
         slider("Deckkraft", parameter(\.opacity, 1), 0.02...1)
       }
       Picker("Bereich", selection: $edit) {

@@ -400,7 +400,10 @@ import SwiftUI
   @MainActor static func run() async throws {
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-    try await drawingTools(out)
+    // The parts run side by side, see interface.command. Without a number everything runs.
+    let part = CommandLine.arguments.count > 2 ? Int(CommandLine.arguments[2])! : 0
+    func runs(_ n: Int) -> Bool { part == 0 || part == n }
+    if runs(1) { try await drawingTools(out) }
     let m = Board(
       root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
     UserDefaults.standard.set("Aqua Modern", forKey: "NWDesign")
@@ -452,6 +455,7 @@ import SwiftUI
       try rep.representation(using: .png, properties: [:])!.write(
         to: out.appendingPathComponent(name + ".png"))
     }
+    if runs(1) {
     m.studio = true
     m.activateStudio(.bristle)
     try await capture("Pinselstudio")
@@ -472,10 +476,11 @@ import SwiftUI
     window.setContentSize(NSSize(width: 1280, height: 860))
     m.tool = .pen
     try await capture("Zeichnen")
+    }
 
     // The layout "Kompakt", light and dark, wide and at the smallest window.
     let pages = m.lib.pages, side = m.showSide
-    for (name, dark) in [("Kompakt-hell", false), ("Kompakt-dunkel", true)] {
+    for (name, dark) in [("Kompakt-hell", false), ("Kompakt-dunkel", true)] where runs(1) {
       UserDefaults.standard.set("Kompakt", forKey: "NWDesign")
       UserDefaults.standard.set(true, forKey: "NWKompaktStart")
       window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -502,7 +507,7 @@ import SwiftUI
       window.setContentSize(NSSize(width: 1280, height: 860))
     }
     // Read aloud: the bar and the area tool, in both layouts. Only the states, no sound.
-    for design in ["Aqua Modern", "Kompakt"] {
+    for design in ["Aqua Modern", "Kompakt"] where runs(2) {
       for dark in [false, true] {
         UserDefaults.standard.set(design, forKey: "NWDesign")
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -537,12 +542,14 @@ import SwiftUI
     window.appearance = nil
     UserDefaults.standard.set("Aqua Modern", forKey: "NWDesign")
     view.rootView = Desk(m: m).tint(teal).environment(\.colorScheme, .light)
+    if runs(2) {
     m.ribbon = "Ansicht"
     try await capture("Vorlesen-Ansicht-schmal")
     m.ribbon = "Zeichnen"
     m.beginWord(m.page.items[0])
     try await capture("Vorlesen-Textleiste-schmal")
     m.finishInline()
+    }
     m.selection = []
     m.tool = .pen
     m.past = []
@@ -553,6 +560,7 @@ import SwiftUI
     m.showSide = side
     precondition(m.lib.pages == pages)
 
+    guard runs(3) || runs(4) else { return }
     let start = m.page.id
     let book = m.newNode(.book, "Chemie 9b", in: m.newNode(.folder, "Schuljahr 26/27", in: nil))!
     let folder = m.newNode(.folder, "Säuren und Basen", in: book)!
@@ -560,13 +568,48 @@ import SwiftUI
     let deep = m.newNode(.folder, "Versuche", in: folder)!
     let lab = m.newNode(.section, "Titration", in: deep)!
     m.insertLink(folder)
+    if runs(3) {
     try await capture("Baum")
     window.setContentSize(NSSize(width: 960, height: 620))
     try await capture("Baum-schmal")
+    window.setContentSize(NSSize(width: 1280, height: 860))
+    // Names are typed in the row itself.
+    func field(_ view: NSView) -> NSTextField? {
+      if let f = view as? NSTextField, f.isEditable, f.placeholderString?.contains("suchen") != true { return f }
+      return view.subviews.lazy.compactMap { field($0) }.first
+    }
+    func type(_ naming: Naming, _ text: String, _ shot: String) async throws {
+      m.naming = naming
+      try await capture(shot)
+      guard let f = field(window.contentView!) else { fatalError("Kein Namensfeld: " + shot) }
+      window.makeFirstResponder(f)
+      let editor = f.currentEditor() as! NSTextView
+      editor.selectAll(nil)
+      editor.insertText(text, replacementRange: editor.selectedRange())
+      editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+      try await Task.sleep(nanoseconds: 400_000_000)
+      precondition(m.naming == nil && m.editor == nil, shot)
+    }
+    try await type(.create(.section, folder), "Praxis", "Name-neu")
+    let fresh = m.outline.children[folder]!.last!
+    precondition(fresh.title == "Praxis" && fresh.kind == .section && m.page.node == fresh.id)
+    try await type(.rename(folder), "Laugen", "Name-Ordner")
+    precondition(m.outline.nodes[folder]!.title == "Laugen")
+    try await type(.rename(m.page.id), "Blatt 1", "Name-Seite")
+    precondition(m.page.name == "Blatt 1")
+    try await type(.rename(book), "Chemie 9c", "Name-Heft")
+    precondition(m.outline.nodes[book]!.title == "Chemie 9c")
+    let count = m.lib.nodes!.count
+    try await type(.create(.folder, folder), " ", "Name-leer")
+    precondition(m.lib.nodes!.count == count, "leerer Name legt nichts an")
+    print("Namen direkt in der Zeile OK")
+    window.setContentSize(NSSize(width: 960, height: 620))
     m.pick = .move(lab)
     try await capture("Verschieben-schmal")
     m.pick = nil
-    try await courseViews(m, window, out, capture)
+    }
+    if runs(4) { try await courseViews(m, window, out, capture) }
+    if part == 4 { return }
     m.pick = nil
     precondition(m.deleteNode(book))
     let archive = NSHostingView(rootView: ArchiveView(m: m, show: .constant(true)))
@@ -648,6 +691,44 @@ import SwiftUI
     canvas.scrollWheel(with: NSEvent(cgEvent: wheel)!)
     precondition(m.scale != zoom)
     print("Shift, Spiegeln, mittlere Maustaste und Mausrad OK")
+
+    // The laser trail grows while pressed, fades afterwards and leaves nothing on the sheet.
+    m.studio = false
+    m.fit()
+    m.tool = .laser
+    let untouched = m.page.items
+    canvas.mouseDown(with: event(.leftMouseDown, 200, 200))
+    for x in 1...40 { canvas.mouseDragged(with: event(.leftMouseDragged, 200 + 6 * CGFloat(x), 200 + 40 * sin(CGFloat(x) / 5))) }
+    precondition(canvas.trail.points.count == 41 && canvas.trail.released == nil)
+    try await Task.sleep(nanoseconds: 900_000_000)
+    precondition(canvas.trail.points.count == 41, "Spur bleibt beim Halten")
+    let lit = canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds)!
+    canvas.cacheDisplay(in: canvas.bounds, to: lit)
+    try lit.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent("Laser.png"))
+    canvas.mouseUp(with: event(.leftMouseUp, 440, 200))
+    precondition(canvas.laser == nil && !canvas.trail.points.isEmpty)
+    try await Task.sleep(nanoseconds: 1_000_000_000)
+    precondition(canvas.trail.points.isEmpty && m.page.items == untouched)
+
+    // One quick movement of the eraser takes every stroke on its way.
+    m.page.items = (0..<5).map { i in
+      var t = Item(kind: .pen, points: [CGPoint(x: 100 + i * 60, y: 50), CGPoint(x: 100 + i * 60, y: 250)])
+      t.finish()
+      return t
+    }
+    m.scale = 1
+    m.offset = .zero
+    m.eraseMode = "Alles"
+    m.tool = .erase
+    canvas.mouseDown(with: event(.leftMouseDown, 60, 150))
+    canvas.mouseDragged(with: event(.leftMouseDragged, 400, 150))
+    canvas.mouseUp(with: event(.leftMouseUp, 400, 150))
+    precondition(m.page.items.isEmpty, "Radierer lässt \(m.page.items.count) Striche stehen")
+    m.performUndo(false)
+    precondition(m.page.items.count == 5)
+    m.performUndo(true)
+    m.page.items = untouched
+    print("Laserspur und schneller Radierer OK")
 
     func frames(_ label: String) {
       let start = Date()

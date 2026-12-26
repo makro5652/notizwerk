@@ -1,5 +1,5 @@
 // Private notebooks in the browser: after signing in, or with the password of one notebook.
-// Only finished pictures (PDF) of pages leave the server here, never the raw content.
+// Guests only get finished pictures (PDF) of pages. The raw content is for the owner, who may write on it.
 import { randomBytes } from "node:crypto";
 import { bad, limiter, now, requireValue, str, visitor } from "./checks.mjs";
 
@@ -11,7 +11,10 @@ export function web({ db, get, all, run, atomic, hash, valid, guarded, digest, c
   db.exec(`
  CREATE TABLE IF NOT EXISTS sync_web(owner TEXT NOT NULL,book TEXT NOT NULL,link TEXT UNIQUE,pass TEXT,
   PRIMARY KEY(owner,book),FOREIGN KEY(owner,book) REFERENCES sync_books(owner,id) ON DELETE CASCADE);
- CREATE TABLE IF NOT EXISTS sync_guests(key TEXT PRIMARY KEY,link TEXT NOT NULL,expires INTEGER NOT NULL);`);
+ CREATE TABLE IF NOT EXISTS sync_guests(key TEXT PRIMARY KEY,link TEXT NOT NULL,expires INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS sync_shown(owner TEXT NOT NULL,book TEXT NOT NULL,id TEXT NOT NULL,rev INTEGER NOT NULL,
+  sheets TEXT NOT NULL,body TEXT,PRIMARY KEY(owner,book,id),
+  FOREIGN KEY(owner,book) REFERENCES sync_books(owner,id) ON DELETE CASCADE);`);
   const parse = (body) => {
     try {
       return JSON.parse(body) ?? {};
@@ -92,6 +95,7 @@ export function web({ db, get, all, run, atomic, hash, valid, guarded, digest, c
         atomic(() => {
           run("delete from sync_web where owner=? and book=?", me.id, a.book);
           run("delete from sync_views where owner=? and book=?", me.id, a.book);
+          run("delete from sync_shown where owner=? and book=?", me.id, a.book);
         });
       return {};
     },
@@ -115,6 +119,19 @@ export function web({ db, get, all, run, atomic, hash, valid, guarded, digest, c
             "Die Ansicht der Seite fehlt noch auf dem Server.",
             409,
           );
+          // Which state the picture shows, and where its objects are. Older apps do not tell.
+          run("delete from sync_shown where owner=? and book=? and id=? and ? is null", me.id, a.book, p.id, p.rev ?? null);
+          if (p.rev !== undefined) {
+            requireValue(
+              Number.isSafeInteger(p.rev) && typeof p.sheets === "string" && p.sheets.length <= 4e6 &&
+                Array.isArray(JSON.parse(p.sheets)),
+              "Ungültige Seite.",
+              400,
+            );
+            // Changed since then: the picture would not fit. The app sends the next one.
+            if (get("select seq from sync_entries where owner=? and book=? and id=?", me.id, a.book, p.id)?.seq !== p.rev) continue;
+            run("insert or replace into sync_shown values(?,?,?,?,?,null)", me.id, a.book, p.id, p.rev, p.sheets);
+          }
           run(
             "insert or replace into sync_views values(?,?,?,?,?,?,?,?)",
             me.id, a.book, p.id, str(p.source, 100), p.title, p.node, p.text, p.hash,
@@ -139,7 +156,34 @@ export function web({ db, get, all, run, atomic, hash, valid, guarded, digest, c
     },
     webBook(a) {
       known(me, a.book);
-      return read(me.id, a.book);
+      const book = read(me.id, a.book);
+      const there = new Set(book.pages.map((p) => p.id));
+      for (const e of all("select id,body from sync_entries where owner=? and book=? and kind='page' and body is not null", me.id, a.book)) {
+        if (there.has(e.id)) continue;
+        const p = parse(e.body).page ?? {};
+        book.pages.push({ id: e.id, title: String(p.name ?? ""), node: String(p.node ?? "").toLowerCase(), text: "" });
+      }
+      const order = get("select id,seq,body from sync_entries where owner=? and book=? and kind='order' and body is not null", me.id, a.book);
+      return {
+        ...book,
+        born: get("select born from sync_books where owner=? and id=?", me.id, a.book).born,
+        sorting: order && parse(order.body).v === 1 ? { id: order.id, rev: order.seq } : null,
+      };
+    },
+    // One page to write on: its content, and what its picture shows if that is older.
+    webPage(a) {
+      known(me, a.book);
+      shown(me.id, a.book);
+      const e = get(
+        "select seq,body,files from sync_entries where owner=? and book=? and id=? and kind='page' and body is not null",
+        me.id, a.book, str(a.id),
+      ) ?? bad("Diese Seite ist nicht mehr im Heft.", 410);
+      const s = get("select rev,sheets,body from sync_shown where owner=? and book=? and id=?", me.id, a.book, a.id);
+      return {
+        rev: e.seq, body: e.body, files: JSON.parse(e.files),
+        picture: !!get("select 1 from sync_views where owner=? and book=? and id=?", me.id, a.book, a.id),
+        shown: s && (s.rev === e.seq || s.body) ? { sheets: s.sheets, body: s.rev === e.seq ? e.body : s.body } : null,
+      };
     },
   });
 

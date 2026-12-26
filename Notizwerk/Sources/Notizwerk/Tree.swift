@@ -13,6 +13,12 @@ enum NodeKind: String, Codable, CaseIterable {
   }
   func accepts(_ kind: NodeKind) -> Bool { self != .section }
 }
+// Names are typed where they stand, as in OneNote. No window opens for them.
+enum Naming: Equatable {
+  case create(NodeKind, UUID?), rename(UUID)
+  private static let draft = UUID()
+  var row: UUID { if case .rename(let id) = self { id } else { Self.draft } }
+}
 struct Node: Identifiable, Codable, Equatable {
   var id = UUID()
   var parent: UUID?
@@ -235,7 +241,7 @@ extension Board {
       scale = v.0
       offset = v.1
     } else {
-      fit()
+      standardView()
     }
   }
 
@@ -274,11 +280,12 @@ extension Board {
       $0.relabel(id, title)
     }
   }
-  func renamePage(_ title: String) {
-    let id = page.id
-    if let c = page.course, !(c.original && c.tag.staff) {
+  func renamePage(_ title: String, of id: UUID? = nil) {
+    let id = id ?? page.id
+    guard let p = lib.pages.first(where: { $0.id == id }) else { return }
+    if let c = p.course, !(c.original && c.tag.staff) {
       if c.tag.writable && !c.tag.fixed {
-        if page.titleItem.map({ $0.value != title }) == true { edit { $0.setTitle(title) } }
+        if id == page.id, page.titleItem.map({ $0.value != title }) == true { edit { $0.setTitle(title) } }
         course("renameNode", id, ["title": title])
       }
       return

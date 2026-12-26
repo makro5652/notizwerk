@@ -73,6 +73,33 @@ test("Hefte im Browser: Anmeldung, Passwort je Heft, nur Lehrkräfte", async (t)
   assert.equal(r.headers.get("x-robots-tag"), "noindex, nofollow");
   assert.deepEqual(Buffer.from(await r.arrayBuffer()), file);
 
+  // The owner gets the content to write on it, and what the picture shows until the app sends the next one.
+  const load = (c = teacher, status) => c("webPage", { book: a.book, id: a.page }, status);
+  await load(other, 404);
+  await load(client(), 401);
+  assert.deepEqual([(await load()).picture, (await load()).shown], [true, null], "Ältere App ohne Angaben");
+  const sheets = JSON.stringify([{ box: [0, 0, 595, 842], items: ["A"] }]);
+  const view = (rev, source) => teacher("putViews", { book: a.book, pages: [{ id: a.page, source, title: "Zelle", node: a.part, text: "", hash, rev, sheets }] });
+  const first = await load();
+  await view(first.rev, "a2");
+  assert.deepEqual((await load()).shown, { sheets, body: first.body });
+  const put = (base, body) => teacher("push", { book: a.book, born: own.born, entries: [{ id: a.page, kind: "page", base, body, files: [] }] });
+  const next = (await put(first.rev, '{"v":1,"page":{"name":"Zwei"}}')).results[0].rev;
+  assert.equal((await put(first.rev, "{}")).results[0].conflict, true, "Alter Stand überschreibt nichts");
+  const third = (await put(next, '{"v":1,"page":{"name":"Drei"}}')).results[0].rev;
+  const now = await load();
+  assert.deepEqual([now.rev, now.shown.body], [third, first.body], "Das Bild zeigt noch den ersten Stand");
+  await view(next, "a3");
+  assert.equal((await teacher("webViews", { book: a.book })).views[0].source, "a2", "Bild eines überholten Standes zählt nicht");
+  await view(third, "a4");
+  assert.equal((await load()).shown.body, now.body);
+  await teacher("putViews", { book: a.book, pages: [{ id: a.page, source: "a5", title: "Zelle", node: a.part, text: "Mitochondrium", hash }] });
+  assert.equal((await load()).shown, null);
+  // A page from the browser is listed before the app has sent a picture.
+  const extra = randomUUID();
+  await teacher("push", { book: a.book, born: own.born, entries: [{ id: extra, kind: "page", base: 0, body: JSON.stringify({ v: 1, page: { name: "Neu", node: a.part.toUpperCase() } }), files: [] }] });
+  assert.deepEqual((await teacher("webBook", { book: a.book })).pages.at(-1), { id: extra, title: "Neu", node: a.part, text: "" });
+
   // Only teachers share. Every notebook has its own password.
   const p = await fill(pupil, "Annas Heft");
   await pupil("share", { book: p.book, password: "langgenug" }, 403);

@@ -42,15 +42,15 @@ extension Board {
     guard headings else { return sheet }
     var s = sheet
     let width = s.paper == .free ? 700 : s.paper.size.width - 2 * Heading.left
-    var title = Item(kind: .text, box: CGRect(x: Heading.left, y: 30, width: width, height: 37))
+    var title = Item(kind: .text, box: CGRect(x: Heading.left, y: 30, width: width, height: 17))
     title.role = Heading.title
-    title.ink.width = 26
+    title.ink.width = 12
     title.bold = true
     title.textWidth = width
     var date = Item(kind: .text, value: Heading.text(now))
     date.role = Heading.date
     date.ink.color = "5F6875"
-    date.ink.width = 12
+    date.ink.width = 9
     date.box = CGRect(origin: CGPoint(x: Heading.left, y: title.box.maxY + 8), size: Item.textSize(date.styled, width))
     s.items = [title, date] + s.items
     if s.name == Sheet().name { s.name = date.value }
@@ -64,7 +64,7 @@ extension Board {
   }
   // Fingers move the sheet, but a tap on the title opens it.
   func tapTitle(_ p: CGPoint) {
-    if let t = page.titleItem, page.visible(t), !t.locked, t.hit(p, 0) { editTitle() }
+    if let t = page.titleItem, page.visible(t), !t.locked, t.hit(p, 8 / scale) { editTitle() }
   }
   // Belongs to the same undo step as the typing.
   func nameFromTitle() {

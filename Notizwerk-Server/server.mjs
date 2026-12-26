@@ -487,6 +487,7 @@ export async function app({
     "/code": ["public/heft.html", "text/html"],
     "/heft": ["public/heft.html", "text/html"],
     "/heft.js": ["public/heft.js", "text/javascript"],
+    "/seite.js": ["public/seite.js", "text/javascript"],
     "/style.css": ["public/style.css", "text/css"],
     "/pdf.mjs": [
       "node_modules/pdfjs-dist/build/pdf.min.mjs",

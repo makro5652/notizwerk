@@ -9,6 +9,7 @@ final class Paint {
   // On screen, finished brush strokes are reused as images. Exports always stay vector based.
   let screen: Bool
   var drafting = false
+  static let marker = 0.45  // Opacity of the highlighter.
   init(_ url: URL, screen: Bool = false, megabytes: Int = 256) {
     assets = url
     self.screen = screen
@@ -184,7 +185,8 @@ final class Paint {
       c.stroke(b, width: 1)
     default:
       c.translateBy(x: b.minX, y: b.minY)
-      if t.kind == .pen, t.ink.tip != nil {
+      // Everything that is more than a line of constant width.
+      if t.kind == .pen, t.ink.tip != nil || t.ink.nib == "pencil" || t.varies {
         let id = t.id as NSUUID
         let brush: BrushGeometry
         if let cached = brushes.object(forKey: id), cached.matches(t) {
@@ -195,14 +197,17 @@ final class Paint {
         }
         let m = c.ctm
         let before = brush.pictureCost
-        if screen, !drafting,
-          let image = brush.screenImage(b.size, scale: sqrt(abs(m.a * m.d - m.b * m.c)))
+        let scale = sqrt(abs(m.a * m.d - m.b * m.c))
+        // Handwriting stays sharp as an outline. Only the elaborate brushes become images.
+        if !drafting, screen ? t.ink.tip != nil || brush.painterly : brush.painterly,
+          let (image, area) = brush.screenImage(
+            b.size, scale: screen ? scale : max(3, scale), always: !screen)
         {
           if brush.pictureCost != before {
             brushes.setObject(brush, forKey: id, cost: brush.cost + brush.pictureCost)
           }
           c.interpolationQuality = .high
-          c.draw(image, in: brush.extent(b.size))
+          c.draw(image, in: area)
         } else {
           brush.draw(c, b.size)
         }
@@ -213,7 +218,7 @@ final class Paint {
       c.setLineWidth(t.ink.width)
       c.setStrokeColor(col.cgColor)
       if t.kind == .marker {
-        c.setAlpha(0.34)
+        c.setAlpha(Self.marker)
         c.setBlendMode(.multiply)
       }
       let r = CGRect(origin: .zero, size: b.size)
@@ -224,25 +229,11 @@ final class Paint {
       } else {
         let pts = t.filtered
         guard let p = pts.first, let q = pts.last else { return }
-        if t.kind == .pen && t.ink.nib == "pencil" { c.setAlpha(0.7) }
-        if let widths = t.strokeWidths(pts), !t.ink.gradient, pts.count > 2 || p != q {
-          let clip = c.boundingBoxOfClipPath.insetBy(dx: -t.ink.width, dy: -t.ink.width)
-          for i in 1..<pts.count {
-            let (a, b) = (pts[i - 1], pts[i])
-            if max(a.x, b.x) < clip.minX || min(a.x, b.x) > clip.maxX || max(a.y, b.y) < clip.minY
-              || min(a.y, b.y) > clip.maxY
-            {
-              continue
-            }
-            c.setLineWidth(t.ink.width * (widths[i - 1] + widths[i]) / 2)
-            c.move(to: pts[i - 1])
-            c.addLine(to: pts[i])
-            c.strokePath()
-          }
-          return
+        if t.isStroke {
+          c.addPath(StrokeCurve(pts).path)
+        } else {
+          c.addLines(between: pts)
         }
-        c.move(to: p)
-        c.addLines(between: pts)
         if pts.count == 1 || (pts.count == 2 && p == q) {
           c.addLine(to: CGPoint(x: p.x + 0.01, y: p.y))
         }
@@ -297,6 +288,7 @@ extension Board {
   // Touches nothing of the open library, so it may run in the background.
   static func writePDF(
     _ url: URL, _ pages: [Sheet], _ assets: URL, grid: Bool = true, flat: Bool = false,
+    picture: ((CGRect, [UUID]) -> Void)? = nil,
     destination: (String) -> String? = { _ in nil }
   ) throws {
     guard let c = CGContext(url as CFURL, mediaBox: nil, nil) else {
@@ -304,9 +296,16 @@ extension Board {
     }
     let paint = Paint(assets)
     for s in pages {
-      for (n, b) in printRects(s).enumerated() {
+      // In the browser an endless page keeps its size and starts with room to write.
+      let endless = picture != nil && s.paper == .free
+        && !s.items.contains { s.visible($0) && $0.kind == .frame && !$0.hidden }
+      for (n, area) in printRects(s).enumerated() {
+        let b = endless ? area.union(CGRect(origin: .zero, size: a4)) : area
+        let shrink = min(1, 14_000 / max(b.width, b.height))
+        var drawn = [UUID]()
         let size =
-          (s.paper == .landscape || (s.paper == .free && b.width > b.height))
+          endless ? CGSize(width: b.width * shrink, height: b.height * shrink)
+          : (s.paper == .landscape || (s.paper == .free && b.width > b.height))
           ? Paper.landscape.size : a4
         var r = CGRect(origin: .zero, size: size)
         let data = NSData(bytes: &r, length: MemoryLayout<CGRect>.size)
@@ -328,7 +327,13 @@ extension Board {
           for t in s.items
           where s.visible(t) && !t.hidden && t.kind != .frame
             && b.intersects(t.bounds.insetBy(dx: -12, dy: -12))
-          { paint.draw(t) }
+          {
+            // The browser finds every object by its mark and can leave it out.
+            if picture != nil { CGPDFContextBeginTag(c, .span, [:] as CFDictionary) }
+            paint.draw(t)
+            if picture != nil { CGPDFContextEndTag(c) }
+            drawn.append(t.id)
+          }
           NSGraphicsContext.restoreGraphicsState()
           c.restoreGState()
         }
@@ -366,6 +371,7 @@ extension Board {
           }
         }
         c.endPDFPage()
+        picture?(b, drawn)
       }
     }
     c.closePDF()

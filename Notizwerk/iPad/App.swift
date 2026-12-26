@@ -36,7 +36,7 @@ import UniformTypeIdentifiers
           if now == .active { return }
           m.finishInline()
           if now == .background { m.finishRecording() }
-          m.save()
+          m.save(whole: now == .background)
         }
     }.commands {
       CommandGroup(replacing: .newItem) {

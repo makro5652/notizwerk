@@ -340,7 +340,7 @@ extension School {
       board.future = []
     }
     board.lib = l
-    if id == board.page.id && fresh { board.fit() }
+    if id == board.page.id && fresh { board.standardView() }
     board.changed()
   }
   func contents(_ board: Board, _ data: JSON) throws -> (

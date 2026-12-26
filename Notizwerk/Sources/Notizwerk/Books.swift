@@ -51,21 +51,7 @@ extension Desk {
     m.showSide = true
     m.canvas?.window?.makeFirstResponder(m.canvas)
   }
-  func newBook() {
-    choosingBook = false
-    m.showSide = true
-    m.prompt("Neues Notizheft") { name in
-      if let old = m.lib.nodes?.first(where: {
-        $0.kind == .book && $0.parent == nil && $0.title == name
-      }) {
-        switchBook(old.tag)
-      } else {
-        query = ""
-        stars = false
-        m.newNode(.book, name, in: nil)
-      }
-    }
-  }
+  func newBook() { create(.book, in: nil) }
   var bookRail: some View {
     let books = Set((m.lib.nodes ?? []).map(\.tag))
     let pins = m.pinnedBooks.filter(books.contains)
@@ -151,6 +137,7 @@ extension Desk {
         .onSubmit { if let first = books.first { switchBook(first.tag) } }.onEscape {
           choosingBook = false
         }
+      ScrollViewReader { proxy in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 6) {
           if tree.isEmpty { Text("Kein passendes Heft").foregroundStyle(.secondary) }
@@ -162,29 +149,34 @@ extension Desk {
           ForEach(tree) { row in
             if let n = row.node {
               Group {
-                if n.kind == .book {
+                if m.naming == .rename(n.id) {
+                  nameRow(.rename(n.id), n.kind.icon, n.title)
+                } else if n.kind == .book {
                   directoryRow(n, count: row.count, place: q.isEmpty ? "" : o.path(n.parent))
                 } else {
                   folderRow(n, count: row.count)
                 }
               }.padding(.leading, CGFloat(min(row.depth, 6)) * 13)
+            } else if let kind = row.draft, let naming = m.naming {
+              nameRow(naming, kind.icon).padding(.leading, CGFloat(min(row.depth, 6)) * 13)
             }
           }
-        }
-      }
+        }.namingRoom(m.naming != nil)
+      }.modifier(NamingInView(naming: m.naming, proxy: proxy))
+      }.freshList(m.listRound)
       Button {
         newBook()
       } label: {
         Label("Neues Heft", systemImage: "plus").frame(maxWidth: .infinity)
       }.buttonStyle(.borderedProminent).controlSize(.large)
       HStack {
-        Button("Neuer Ordner …") { create(.folder, in: nil) }
+        Button("Neuer Ordner") { create(.folder, in: nil) }
         Spacer()
         Button("Abgleich …") { syncing = true }
         Spacer()
         Button("Archiv …") { archive = true }
       }.buttonStyle(.plain).foregroundStyle(teal)
-    }.padding(14).background(teal.opacity(0.04))
+    }.padding(14).background(teal.opacity(0.04)).behindKeyboard(m.naming != nil)
   }
   func directoryRow(_ n: Node, count: Int, place: String = "") -> some View {
     let pinned = m.pinnedBooks.contains(n.tag)
@@ -225,6 +217,9 @@ extension Desk {
     return VStack(spacing: 10) {
       HStack(spacing: 4) {
         PaletteButton(title: "Heftfarbe", hex: bookColor(book), size: 16)
+        if let n = m.bookNode(book), m.naming == .rename(n.id) {
+          nameField(.rename(n.id), n.title)
+        } else {
         Button {
           showBooks()
         } label: {
@@ -234,6 +229,7 @@ extension Desk {
           }
         }.buttonStyle(.plain).help("Heft wechseln · " + m.bookTitle(book))
           .contextMenu { if let n = m.bookNode(book) { nodeMenu(n) } }
+        }
         Spacer(minLength: 0)
         icon(pinned ? "pin.fill" : "pin", pinned ? "Heft lösen" : "Heft anheften") {
           m.togglePin(book)
@@ -287,6 +283,8 @@ extension Desk {
                 nodeRow(n, count: row.count)
               } else if let i = row.page, m.lib.pages.indices.contains(i) {
                 pageRow(m.lib.pages[i], filter: filter, number: numbers[i] ?? 1)
+              } else if let kind = row.draft, let naming = m.naming {
+                nameRow(naming, kind.icon)
               }
             }.padding(.leading, CGFloat(min(row.depth, 6)) * 11)
           }
@@ -321,15 +319,16 @@ extension Desk {
               }
             }
           }
-        }
+        }.namingRoom(m.naming != nil)
       }.onChange(of: m.page.id, initial: true) { _, id in
-        DispatchQueue.main.async { proxy.scrollTo(id) }
+        if m.tapped != id { DispatchQueue.main.async { proxy.show(id) } }
       }
+      .modifier(NamingInView(naming: m.naming, proxy: proxy))
       .onChange(of: global) { _, flag in
-        if !flag { DispatchQueue.main.async { proxy.scrollTo(m.page.id) } }
+        if !flag { DispatchQueue.main.async { proxy.show(m.page.id) } }
       }
-      .onChange(of: previews) { _, _ in DispatchQueue.main.async { proxy.scrollTo(m.page.id) } }
-    }
+      .onChange(of: previews) { _, _ in DispatchQueue.main.async { proxy.show(m.page.id) } }
+    }.freshList(m.listRound)
   }
 }
 

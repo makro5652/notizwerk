@@ -73,6 +73,9 @@ extension Item {
       }
       t.points = part.points
       t.finish()
+      if let anchor = grain ?? points.first {
+        t.grain = CGPoint(x: anchor.x - t.box.minX, y: anchor.y - t.box.minY)
+      }
       // A gap between two stamps of a pattern brush would leave an invisible object.
       if ink.tip != nil && t.brushSamples(t.points).isEmpty { return nil }
       let p = world(t.box.center)
@@ -258,6 +261,13 @@ extension Board {
     pressure = style.pressure ?? true
     selection = []
   }
+  // Marker and felt pen are broader than the chosen width.
+  var penInk: Ink {
+    var style = ink
+    if tool == .marker { style.width *= 5 }
+    if tool == .felt { style.width *= 2.5 }
+    return style
+  }
   var savedPen: Ink {
     var style = ink
     style.presetTool = [.pen, .felt, .marker].contains(tool) ? tool : .pen
@@ -271,14 +281,48 @@ extension Item {
     guard kind == .pen, samples.count > 1 else { return nil }
     let pressure = tiltWidths?.count == samples.count ? tiltWidths : nil
     guard ink.nib == "fountain" || ink.nib == "brush" else { return pressure }
-    return samples.indices.map { i in
+    var way = [0.0]
+    for (p, q) in zip(samples, samples.dropFirst()) {
+      way.append(way.last! + Double(hypot(q.x - p.x, q.y - p.y)))
+    }
+    let taper = max(0.001, min(way.last! * 0.35, ink.width * 2.5))
+    let raw = samples.indices.map { i in
       let p = samples[max(0, i - 1)]
       let q = samples[min(samples.count - 1, i + 1)]
       let a = Double(atan2(q.y - p.y, q.x - p.x))
-      let factor = pressure?[i] ?? 1
-      if ink.nib == "fountain" { return factor * (0.5 + 0.78 * abs(sin(a - 0.42))) }
-      let edge = min(1, Double(min(i, samples.count - 1 - i)) / 4)
-      return factor * (0.32 + 0.68 * edge) * (0.65 + 0.66 * abs(sin(a)))
+      return ink.nib == "fountain" ? 0.5 + 0.78 * abs(sin(a - 0.42)) : 0.65 + 0.66 * abs(sin(a))
     }
+    return samples.indices.map { i in
+      // Mouse positions are whole pixels. Without an average the width would flicker.
+      let near = raw[max(0, i - 3)...min(raw.count - 1, i + 3)]
+      let factor = (pressure?[i] ?? 1) * near.reduce(0, +) / Double(near.count)
+      if ink.nib == "fountain" { return factor }
+      let edge = min(1, min(way[i], way.last! - way[i]) / taper)
+      return factor * (0.2 + 0.8 * sin(edge * .pi / 2))
+    }
+  }
+  var varies: Bool {
+    ink.nib == "fountain" || ink.nib == "brush" || tiltWidths?.count == points.count
+  }
+  // Points of a pen along its curve, close enough together to look round.
+  var penSamples: [BrushPoint] {
+    let pts = filtered
+    guard let first = pts.first else { return [] }
+    let widths = strokeWidths(pts)
+    func radius(_ i: Int) -> CGFloat { ink.width / 2 * CGFloat(widths?[i] ?? 1) }
+    var result = [BrushPoint(p: first, angle: 0, radius: radius(0), distance: 0, index: 0)]
+    let curve = StrokeCurve(pts)
+    for i in pts.indices.dropFirst() where pts[i] != pts[i - 1] {
+      let n = curve.pieces(i)
+      for k in 1...n {
+        let f = CGFloat(k) / CGFloat(n)
+        let (p, angle) = curve.at(i, f)
+        result.append(
+          .init(
+            p: p, angle: angle, radius: radius(i - 1) * (1 - f) + radius(i) * f, distance: 0,
+            index: result.count))
+      }
+    }
+    return result
   }
 }

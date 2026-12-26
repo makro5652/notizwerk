@@ -4,41 +4,9 @@ extension Desk {
   var ribbon: some View {
     VStack(spacing: 0) {
       HStack(spacing: 5) {
-        ForEach(["Start", "Einfügen", "Zeichnen", "Ansicht"], id: \.self) { s in
-          Button {
-            m.finishInline()
-            if s != "Zeichnen" { m.studio = false }
-            m.ribbon = s
-          } label: {
-            AquaLabel(
-              name: s,
-              art: ["Start": "home", "Einfügen": "plus", "Zeichnen": "pen", "Ansicht": "view"][s]
-                ?? "home"
-            )
-            .font(.system(size: 12.5, weight: .semibold))
-            .padding(.horizontal, 10).frame(height: 29)
-            .foregroundStyle(s == m.ribbon ? Color.white : Color.primary)
-            .shadow(
-              color: s == m.ribbon && design == "Aqua Klassik" ? .black.opacity(0.45) : .clear,
-              radius: 1, y: 1
-            )
-            .background { if s == m.ribbon { Gel() } }
-            .contentShape(Capsule())
-          }.buttonStyle(.plain)
-        }
+        ribbonTabs
         Spacer()
-        Menu {
-          Picker("Design", selection: $design) {
-            ForEach(visualStyles, id: \.self) { Text($0) }
-          }.pickerStyle(.inline)
-          #if !os(macOS)
-            PadSettings()
-          #endif
-        } label: {
-          Image(systemName: "paintpalette")
-        }
-        .menuStyle(.borderlessButton).fixedSize().help("Design wechseln · " + design)
-        .accessibilityLabel("Design wechseln")
+        designMenu
         if m.recording {
           Button("● Aufnahme stoppen") { m.finishRecording() }.foregroundStyle(.red)
         }
@@ -50,25 +18,7 @@ extension Desk {
         }
       }.padding(.horizontal, 12).frame(height: design == "Revu" ? 36 : 44).background(AquaChrome())
       Divider()
-      if !m.tabs.isEmpty && !m.privacy {
-        ScrollView(.horizontal, showsIndicators: false) {
-          HStack {
-            ForEach(m.tabs, id: \.self) { id in
-              if let i = m.lib.pages.firstIndex(where: { $0.id == id }) {
-                HStack {
-                  Button(m.lib.pages[i].name) { m.go(i) }
-                  Button {
-                    m.tabs.removeAll { $0 == id }
-                  } label: {
-                    Image(systemName: "xmark")
-                  }
-                }.buttonStyle(.plain).padding(6).background(
-                  teal.opacity(i == m.current ? 0.2 : 0.06), in: RoundedRectangle(cornerRadius: 7))
-              }
-            }
-          }.padding(.horizontal, 12)
-        }.frame(height: 33)
-      }
+      tabStrip
       if let word = m.writing {
         ScrollView(.horizontal, showsIndicators: false) { WordTools(session: word).fixedSize() }
           .frame(height: editorHeight)
@@ -109,6 +59,68 @@ extension Desk {
         }
       }
     }.background(Color(nsColor: .controlBackgroundColor).opacity(0.65))
+  }
+  @ViewBuilder var ribbonTabs: some View {
+        ForEach(["Start", "Einfügen", "Zeichnen", "Ansicht"], id: \.self) { s in
+          Button {
+            m.finishInline()
+            rowHidden = aqua && s == m.ribbon && !rowHidden
+            if s != "Zeichnen" { m.studio = false }
+            m.ribbon = s
+          } label: {
+            AquaLabel(
+              name: s,
+              art: ["Start": "home", "Einfügen": "plus", "Zeichnen": "pen", "Ansicht": "view"][s]
+                ?? "home"
+            )
+            .font(.system(size: 12.5, weight: .semibold))
+            .padding(.horizontal, 10).frame(height: 29)
+            .foregroundStyle(s == m.ribbon ? Color.white : Color.primary)
+            .shadow(
+              color: s == m.ribbon && design == "Aqua Klassik" ? .black.opacity(0.45) : .clear,
+              radius: 1, y: 1
+            )
+            .background { if s == m.ribbon { Gel() } }
+            .contentShape(Capsule())
+          }.buttonStyle(.plain).accessibilityLabel(s)
+            .accessibilityAddTraits(s == m.ribbon ? .isSelected : [])
+            .help(aqua && s == m.ribbon ? "Zeile ein- oder ausblenden" : s)
+        }
+  }
+  var designMenu: some View {
+        Menu {
+          Picker("Design", selection: $design) {
+            ForEach(visualStyles, id: \.self) { Text($0) }
+          }.pickerStyle(.inline)
+          #if !os(macOS)
+            PadSettings()
+          #endif
+        } label: {
+          Image(systemName: "paintpalette")
+        }
+        .menuStyle(.borderlessButton).fixedSize().help("Design wechseln · " + design)
+        .accessibilityLabel("Design wechseln")
+  }
+  @ViewBuilder var tabStrip: some View {
+      if !m.tabs.isEmpty && !m.privacy {
+        ScrollView(.horizontal, showsIndicators: false) {
+          HStack {
+            ForEach(m.tabs, id: \.self) { id in
+              if let i = m.lib.pages.firstIndex(where: { $0.id == id }) {
+                HStack {
+                  Button(m.lib.pages[i].name) { m.go(i) }
+                  Button {
+                    m.tabs.removeAll { $0 == id }
+                  } label: {
+                    Image(systemName: "xmark")
+                  }
+                }.buttonStyle(.plain).padding(6).background(
+                  teal.opacity(i == m.current ? 0.2 : 0.06), in: RoundedRectangle(cornerRadius: 7))
+              }
+            }
+          }.padding(.horizontal, 12)
+        }.frame(height: 33)
+      }
   }
   var editorHeight: CGFloat {
     #if os(macOS)
@@ -284,7 +296,7 @@ extension Desk {
       ForEach(Paper.allCases, id: \.self) { p in
         Button(p.rawValue) {
           m.edit { $0.paper = p }
-          m.fit()
+          m.standardView()
         }
       }
     }

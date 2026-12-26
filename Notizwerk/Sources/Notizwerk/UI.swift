@@ -29,7 +29,7 @@ let teal = Color(nsColor: .dynamic(light: "0069BC", dark: "78D6FF"))
           m.save()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in
-          m.save()
+          m.save(whole: false)
         }
     }.defaultSize(width: 1270, height: 830).commands {
       CommandGroup(replacing: .newItem) {
@@ -157,6 +157,7 @@ struct Desk: View {
   @State var compactAnchor = Tool.pen
   @State var timerAsked = false
   @State var topInset = CGFloat.zero
+  @AppStorage("NWZeileAus") var rowHidden = false
   @AppStorage("NWToolEdge") var toolEdge = "links"
   @AppStorage("NWSidePinned") var sidePinned = false
   @AppStorage("AquaTheme") var appearance = "Aqua"
@@ -164,7 +165,7 @@ struct Desk: View {
     @AppStorage(PadInput.key) var fingerDraws = true
   #endif
   @ViewBuilder var layout: some View {
-    if design == "Kompakt" { compactLayout } else { classicLayout }
+    if design == "Kompakt" { compactLayout } else if aqua { aquaLayout } else { classicLayout }
   }
   var classicLayout: some View {
     VStack(spacing: 0) {
@@ -539,7 +540,6 @@ struct Desk: View {
         .compositingGroup().shadow(color: .black.opacity(0.25), radius: 12, x: 4)
     }
   }
-  func rename() { m.prompt("Seite umbenennen", m.page.name) { m.renamePage($0) } }
   var side: some View {
     VStack(alignment: .leading, spacing: 12) {
       pageHeader
@@ -604,7 +604,7 @@ struct Desk: View {
     }.padding(14).background(
       LinearGradient(
         colors: [teal.opacity(0.095), teal.opacity(0.02), Color.blue.opacity(0.08)],
-        startPoint: .topLeading, endPoint: .bottomTrailing))
+        startPoint: .topLeading, endPoint: .bottomTrailing)).behindKeyboard(m.naming != nil)
   }
   var toolOrder: [Tool] {
     [
@@ -691,7 +691,7 @@ struct Desk: View {
               ForEach(Paper.allCases, id: \.self) { p in
                 Button((p == m.page.paper ? "✓ " : "") + p.rawValue) {
                   m.edit { $0.paper = p }
-                  m.fit()
+                  m.standardView()
                 }
               }
             }
@@ -720,6 +720,7 @@ struct Desk: View {
           VStack(spacing: 2) {
             Image(systemName: pen.symbol).font(.system(size: 16, weight: .medium)).frame(height: 19)
             Capsule().fill(Color(nsColor: NSColor(hex: pen.ink.color))).frame(width: 20, height: 4)
+              .overlay(Capsule().stroke(.secondary.opacity(0.6), lineWidth: 0.5))
           }.frame(width: 44, height: 44).background(
             active ? teal.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 6)
           )
@@ -768,8 +769,7 @@ struct Desk: View {
             Text("\(Int(m.fontSize)) pt")
           } else {
             if proxy.size.width > 820 {
-              Slider(value: $m.ink.width, in: 0.5...96).frame(width: 94).accessibilityLabel(
-                "Strichbreite")
+              WidthSlider(width: $m.ink.width).frame(width: 94)
             }
             if proxy.size.width > 720 {
               Text(String(format: "%.1f pt", m.ink.width)).monospacedDigit()
@@ -823,10 +823,22 @@ struct Desk: View {
       "Stift · schreiben und zeichnen, Druck verändert die Breite.\nDoppeltipp am Stift · Radierer und zurück.\nEin Finger · Seite verschieben, sobald ein Stift benutzt wurde.\n(Umschalten: Ansicht oder Farbpalette oben rechts · Mit dem Finger zeichnen)\nZwei Finger · verschieben und zoomen.\n\nAuswahl · Ecken skalieren, Seiten strecken, Kreis dreht.\nDoppeltipp auf Text, Audio oder Link öffnet ihn.\nDruckrahmen bestimmen den PDF-Ausschnitt.\nPrivate Objekte fehlen in Klassenansicht und PDF.\n\nMit Tastatur: B Stift, M Marker, E Radierer, T Text, V Auswahl, H Hand"
     }
   #endif
+  // The stroke as it will look on the sheet.
+  var penSample: Ink {
+    var ink = m.penInk
+    if m.tool == .marker { ink.opacity = Paint.marker }
+    return ink
+  }
   var penSettings: some View {
     VStack(alignment: .leading, spacing: 14) {
       Text("Stifteinstellungen").font(.headline)
-      Slider(value: $m.ink.width, in: 0.5...96).accessibilityLabel("Strichbreite")
+      BrushSample(ink: penSample).frame(height: 48).background(
+        m.ink.color == "FFFFFF" ? Color.gray : Color.white, in: RoundedRectangle(cornerRadius: 8)
+      ).accessibilityHidden(true)
+      HStack {
+        WidthSlider(width: $m.ink.width)
+        Text(String(format: "%.1f pt", m.ink.width)).monospacedDigit().frame(width: 58, alignment: .trailing)
+      }
       HStack {
         ForEach([0.25, 0.35, 0.5, 0.7, 1.0], id: \.self) { width in
           Button(String(format: "%g", width)) { m.ink.width = width * 72 / 25.4 }
@@ -850,12 +862,6 @@ struct Desk: View {
         Text("Ende")
         PaletteButton(title: "Endfarbe", hex: $m.ink.end)
       }
-      Capsule().fill(
-        LinearGradient(
-          colors: [
-            color(\.color).wrappedValue, color(m.ink.gradient ? \.end : \.color).wrappedValue,
-          ], startPoint: .leading, endPoint: .trailing)
-      ).frame(height: m.ink.width)
     }.padding(20).frame(width: 340)
   }
   @ViewBuilder var undoNotice: some View {

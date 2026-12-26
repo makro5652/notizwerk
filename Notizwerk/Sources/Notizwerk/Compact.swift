@@ -60,10 +60,10 @@ extension Desk {
     Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
       .overlay { TextBarLayer(m: m, state: m.textBar) }
       .overlay(alignment: .bottom) { undoNotice.padding(.bottom, narrow ? 52 : 0) }
-      .overlay(alignment: toolEdge == "rechts" ? .bottomLeading : .bottomTrailing) { compactHUD }
+      .overlay(alignment: toolEdge == "rechts" && !aqua ? .bottomLeading : .bottomTrailing) { compactHUD }
       .overlay(alignment: .top) { compactPanels }
       .overlay(alignment: .topTrailing) {
-        if m.focusMode {
+        if m.focusMode && !aqua {
           icon("rectangle.compress.vertical", "Fokus beenden") { m.toggleFocus() }
             .background(.regularMaterial, in: Circle()).padding(8)
         }
@@ -77,7 +77,8 @@ extension Desk {
   }
 
   var floating: Bool {
-    !m.privacy && !m.focusMode && !m.studio
+    if aqua { return narrow && aquaSide }
+    return !m.privacy && !m.focusMode && !m.studio
       && (choosingBook || (m.showSide && (!sidePinned || narrow)))
   }
   @ViewBuilder var compactFloatingSide: some View {
@@ -197,7 +198,7 @@ extension Desk {
                 .accessibilityLabel("Seite \(number + 1)")
             }
           }.padding(4)
-        }.onAppear { proxy.scrollTo(m.current) }
+        }.onAppear { proxy.show(m.current) }
       }
     }.padding(14).frame(width: 440, height: 500).presentationCompactAdaptation(.popover)
   }
@@ -370,6 +371,7 @@ extension Desk {
     }
   }
   var popEdge: Edge {
+    if aqua { return .top }
     switch toolEdge {
     case "rechts": return .trailing
     case "oben": return .top
@@ -381,7 +383,7 @@ extension Desk {
     Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(width: 44, height: 44)
       .foregroundStyle(active ? Color.white : Color.primary)
       .background(
-        active ? Color(nsColor: NSColor(hex: "007984")) : .clear,
+        active ? Color(nsColor: NSColor(hex: design == "Aqua Klassik" ? "0069BC" : "007984")) : .clear,
         in: RoundedRectangle(cornerRadius: 8)
       ).contentShape(Rectangle())
   }
@@ -471,7 +473,7 @@ extension Desk {
   }
   var compactPen: some View {
     VStack(alignment: .leading, spacing: 0) {
-      presetStrip.padding([.horizontal, .top], 20)
+      presetStrip.padding(.top, 20).padding(.horizontal, 7)
       penSettings.frame(width: 340)
       VStack(alignment: .leading, spacing: 0) {
         Divider()
@@ -593,7 +595,7 @@ extension Desk {
           get: { m.page.paper },
           set: { p in
             m.edit { $0.paper = p }
-            m.fit()
+            m.standardView()
           })
       ) { ForEach(Paper.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
         .labelsHidden()
@@ -739,7 +741,7 @@ extension Desk {
         }
         if !m.selection.isEmpty && m.tool == .select { selectionBar.panel() }
       }
-    }.padding(8).padding(.leading, floating ? 290 : 0).padding(.trailing, m.focusMode ? 52 : 0)
+    }.padding(8).padding(.leading, floating ? 290 : 0).padding(.trailing, m.focusMode && !aqua ? 52 : 0)
       .onGeometryChange(for: CGFloat.self) {
         $0.size.height
       } action: { height in

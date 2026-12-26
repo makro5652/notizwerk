@@ -255,6 +255,39 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
     await a.sync.showInBrowser()
     seen = try await a.school.call("webBook", ["book": web.uuidString.lowercased()])
     check(own().text("title") == "Atmung", "Änderung erscheint")
+    // Written on in the browser: the picture says where its objects are, the app understands the result.
+    let id = web.uuidString.lowercased(), pid = shownPage.uuidString.lowercased()
+    let raw = try await a.school.call("webPage", ["book": id, "id": pid])
+    let shown = raw["shown"] as? JSON ?? [:]
+    let sheets = try JSONSerialization.jsonObject(with: Data(shown.text("sheets").utf8)) as! [JSON]
+    let page = a.page("Atmung")!
+    check(sheets.count == 1 && sheets[0]["items"] as? [String] == [page.items[0].id.uuidString], "Nur Sichtbares im Bild")
+    check((sheets[0]["box"] as? [Double])?.first == 0 && shown.text("body") == raw.text("body"), "Endlose Seite beginnt links oben")
+    var content = try JSONSerialization.jsonObject(with: Data(raw.text("body").utf8)) as! JSON
+    var inner = content["page"] as! JSON
+    let browser = try JSONSerialization.jsonObject(with: Data(ProcessInfo.processInfo.environment["BROWSER_PAGE"]!.utf8)) as! JSON
+    var made = browser["page"] as! JSON
+    inner["items"] = (inner["items"] as! [Any]) + (made["items"] as! [Any])
+    content["page"] = inner
+    made["node"] = web.uuidString
+    func body(_ x: JSON) throws -> String { String(decoding: try JSONSerialization.data(withJSONObject: x), as: UTF8.self) }
+    let fresh = made.text("id").lowercased()
+    _ = try await a.school.call("push", ["book": id, "born": seen["born"]!, "entries": [
+      ["id": pid, "kind": "page", "base": raw["rev"]!, "body": try body(content), "files": [Any]()],
+      ["id": fresh, "kind": "page", "base": 0, "body": try body(["v": 1, "page": made]), "files": [Any]()],
+    ]])
+    await a.run()
+    let written = a.page("Atmung")!.items
+    check(written.count == 6 && written[1].hidden, "Aus dem Browser, Privates bleibt: \(written.count)")
+    let line = written.last!
+    check(line.kind == .marker && line.points.count == 3 && line.hit(CGPoint(x: 150, y: 210), 4), "Strich liegt richtig")
+    let sheet = a.page("Im Browser")!
+    check(sheet.titleItem?.value == "Im Browser" && sheet.items.count == 4 && sheet.node == web, "Neue Seite aus dem Browser")
+    await a.run()
+    await a.sync.showInBrowser()
+    let after = try await a.school.call("webPage", ["book": id, "id": pid])
+    check((after["shown"] as? JSON)?.text("body") == after.text("body"), "Neues Bild nach dem Abgleich: " + a.sync.status)
+    print("✓ Im Browser geschrieben")
     try await a.sync.share(web, "Glucose1")
     check(a.sync.address(web)?.contains("/heft#") == true && BookSyncer.code(a.sync.address(web)!) != nil, "Adresse und QR-Code")
     try await a.sync.share(web, nil)

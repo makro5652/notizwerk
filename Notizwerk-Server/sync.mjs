@@ -61,6 +61,11 @@ export function books({ db, get, all, run, atomic, directory, quota = 5120, larg
        where e.owner=sync_views.owner and e.book=sync_views.book and e.id=sync_views.id and e.body is not null)`,
       owner,
     );
+    run(
+      `delete from sync_shown where owner=? and not exists(select 1 from sync_views v
+       where v.owner=sync_shown.owner and v.book=sync_shown.book and v.id=sync_shown.id)`,
+      owner,
+    );
     for (const v of all("select file from sync_views where owner=?", owner)) keep.add(v.file);
     for (const b of all("select hash from sync_blobs where owner=? and added<?", owner, now() - 86400))
       if (!keep.has(b.hash)) {
@@ -190,6 +195,11 @@ export function books({ db, get, all, run, atomic, directory, quota = 5120, larg
           size += (e.body?.length ?? 0) - (old?.body?.length ?? 0);
           requireValue(size <= quota * MB || e.body === null, "Dein Speicherplatz auf dem Server ist voll.", 507);
           const seq = next(me.id);
+          // Remembers what the picture of the page still shows.
+          run(
+            "update sync_shown set body=? where owner=? and book=? and id=? and rev=? and body is null",
+            old?.body ?? null, me.id, a.book, e.id, old?.seq ?? 0,
+          );
           run(
             "insert or replace into sync_entries values(?,?,?,?,?,?,?)",
             me.id, a.book, e.id, e.kind, seq, e.body, JSON.stringify(files),

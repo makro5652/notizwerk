@@ -111,7 +111,7 @@ struct JumpPanel: View {
                 }.buttonStyle(.plain).id(i)
               }
             }
-          }.onChange(of: index) { _, i in reader.scrollTo(i) }.onChange(of: query) { _, _ in
+          }.onChange(of: index) { _, i in reader.show(i) }.onChange(of: query) { _, _ in
             reader.scrollTo(0, anchor: .top)
           }
         }.frame(height: 310)

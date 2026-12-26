@@ -80,7 +80,7 @@ extension Desk {
       choice(n, n.parent == nil ? n.title : o.path(n.id), o, here: n.id == current)
     }
     Divider()
-    Button("Neues Notizbuch …") { newBook() }
+    Button("Neues Notizbuch") { newBook() }
     Button("Alle Notizbücher anzeigen …") { allBooks() }
   }
 
@@ -90,7 +90,7 @@ extension Desk {
       ForEach(o.children[book.id] ?? []) { branchChoice($0, o) }
       if m.courseTag(book.id)?.writable != false {
         Divider()
-        Button("Neuer Abschnitt …") { create(.section, in: book.id) }
+        Button("Neuer Abschnitt") { create(.section, in: book.id) }
       }
     }
   }
@@ -138,7 +138,7 @@ extension Desk {
     if m.courseTag(m.page.node)?.writable != false {
       Button("Neue Seite") { m.newPage(in: m.page.node) }
     }
-    Button("Seite umbenennen …") { rename() }
+    Button("Seite umbenennen") { rename() }
     Button("Angeheftete Seiten …") { leave { pop = .tabs } }
   }
 

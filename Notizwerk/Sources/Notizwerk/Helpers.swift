@@ -7,8 +7,10 @@ struct WorkspaceState: Codable {
   }
   var current: UUID
   var views: [UUID: Position]
+  var standard: Bool?  // Views from before 0.22 were fitted automatically and are left out once.
   var tabs: [UUID]
   var ink: Ink
+  var pens: [String: Ink]?
   var collapsed: Set<String>
   var pinnedBooks: [String]?, recentBooks: [String]?, lastPages: [String: UUID]?, showSide: Bool?
 }
@@ -79,7 +81,8 @@ extension Board {
       current: page.id,
       views: positions.filter { ids.contains($0.key) }.mapValues {
         .init(zoom: $0.0, origin: $0.1)
-      }, tabs: tabs.filter { ids.contains($0) }, ink: ink, collapsed: collapsed,
+      }, standard: true, tabs: tabs.filter { ids.contains($0) }, ink: ink,
+      pens: Dictionary(uniqueKeysWithValues: pens.map { ($0.key.rawValue, $0.value) }), collapsed: collapsed,
       pinnedBooks: pinnedBooks, recentBooks: recentBooks, lastPages: lastPages, showSide: showSide)
     do { try JSONEncoder().encode(state).write(to: workspaceFile, options: .atomic) } catch {
       status = "Ansicht nicht gesichert"
@@ -88,14 +91,16 @@ extension Board {
   func resumeWorkspace() {
     guard let data = try? Data(contentsOf: workspaceFile),
       let state = try? JSONDecoder().decode(WorkspaceState.self, from: data)
-    else { return }
-    positions = state.views.mapValues { (max(0.001, min(12, $0.zoom)), $0.origin) }
+    else {
+      unplaced = true
+      return
+    }
+    positions = (state.standard == true ? state.views : [:]).mapValues { (max(0.001, min(12, $0.zoom)), $0.origin) }
     tabs = state.tabs.filter { id in lib.pages.contains { $0.id == id } }
     current = lib.pages.firstIndex { $0.id == state.current } ?? 0
-    if let v = positions[page.id] {
-      scale = v.0
-      offset = v.1
-    }
+    showPosition()
+    for (name, ink) in state.pens ?? [:] { if let t = Tool(rawValue: name) { pens[t] = ink } }
+    if let preset = state.ink.presetTool { tool = preset }  // Before the ink, it brings its own.
     ink = state.ink
     // Once: the former standard blue becomes the new standard black.
     if !UserDefaults.standard.bool(forKey: "NWSchwarz") {
@@ -103,7 +108,6 @@ extension Board {
       if ink.color == "194B98" { ink.color = Ink().color }
     }
     pressure = ink.pressure ?? true
-    if let preset = ink.presetTool { tool = preset }
     collapsed = state.collapsed
     let books = Set((lib.nodes ?? []).map(\.tag))
     pinnedBooks = (state.pinnedBooks ?? []).filter(books.contains)

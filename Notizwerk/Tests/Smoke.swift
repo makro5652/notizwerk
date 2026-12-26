@@ -43,7 +43,26 @@ import PDFKit
       precondition(before.contains { $0 != 255 }, name)
       let onScreen = bitmap([stroke], screen: true)
       let deviation = zip(before, onScreen).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
-      precondition(deviation < before.count, "\(name): Bildschirmbild weicht ab (\(deviation))")
+      let grained = BrushGeometry(stroke).coats.contains { $0.paper != nil }
+      if grained {
+        // Single grains are as fine as pixels and depend on the resolution. Their tone must not.
+        var tone = 0
+        for y in stride(from: 0, to: 240, by: 8) {
+          for x in stride(from: 0, to: 800, by: 8) {
+            for k in 0..<3 {
+              var sum = 0
+              for i in 0..<64 {
+                let at = ((y + i / 8) * 800 + x + i % 8) * 4 + k
+                sum += Int(before[at]) - Int(onScreen[at])
+              }
+              tone += abs(sum)
+            }
+          }
+        }
+        precondition(tone < before.count / 2, "\(name): Tonwert weicht ab (\(tone))")
+      } else {
+        precondition(deviation < before.count, "\(name): Bildschirmbild weicht ab (\(deviation))")
+      }
       let first = stroke.fragments(at: CGPoint(x: 150, y: 60 + 22 * sin(150 / 38.0)), radius: 6)
       precondition(first.count == 2, "\(name): \(first.count) Teile")
       let second = first[1].fragments(
@@ -51,12 +70,14 @@ import PDFKit
       precondition(second.count == 2, "\(name): \(second.count) Teile nach zweitem Schnitt")
       let after = bitmap([first[0]] + second)
       var different = 0
+      // A grain that moved changes by up to 255. Brushes drawn as images round by up to 50.
+      let limit = BrushGeometry(stroke).painterly ? 64 : 24
       for y in 0..<240 {
         for x in 0..<800 {
           let world = Double(x) / 2
           if abs(world - 150) < 42 || abs(world - 270) < 42 { continue }
           let i = (y * 800 + x) * 4
-          if (0..<3).contains(where: { abs(Int(before[i + $0]) - Int(after[i + $0])) > 24 }) {
+          if (0..<3).contains(where: { abs(Int(before[i + $0]) - Int(after[i + $0])) > limit }) {
             different += 1
           }
         }
@@ -64,6 +85,48 @@ import PDFKit
       precondition(different <= 12, "\(name): \(different) Bildpunkte verändert")
     }
     print("Teilradierer erhält Druck, Körnung, Muster und Verjüngung bei", styles.count, "Stiften")
+  }
+  // Every kind of pen keeps its own colour, also through the studio and a restart.
+  static func pens(_ tmp: URL) {
+    let root = tmp.appendingPathComponent("stifte")
+    let m = Board(root: root)
+    m.usePen(PenPreset.defaults[1].ink)
+    m.ink.color = "0033A0"
+    m.tool = .marker
+    expect(m.ink.color == "FFCF12" && !m.pressure)
+    m.ink.color = "00FF00"
+    m.tool = .rect
+    expect(m.ink.color == "0033A0" && m.ink.width == 1.4)
+    m.toggleStudio()
+    expect(m.ink.tip != nil && m.tool == .pen)
+    m.tool = .marker
+    m.studio = false
+    expect(m.tool == .marker && m.ink.color == "00FF00")
+    m.toggleStudio()
+    m.studio = false
+    expect(m.tool == .marker && m.ink.color == "00FF00" && m.ink.tip == nil)
+    m.save()
+    m.keepWorkspace()
+    let again = Board(root: root)
+    again.resumeWorkspace()
+    expect(again.tool == .marker && again.ink.color == "00FF00")
+    again.tool = .pen
+    expect(again.ink.color == "0033A0" && again.ink.tip == nil)
+
+    // The curve meets the recorded points, keeps corners and rounds the rest.
+    let bend = StrokeCurve([.init(x: 0, y: 0), .init(x: 40, y: 0), .init(x: 78, y: 12)])
+    expect(bend.at(1, 1).p == CGPoint(x: 40, y: 0) && bend.at(1, 0.5).p.y < -0.5)
+    let corner = StrokeCurve([.init(x: 0, y: 0), .init(x: 40, y: 0), .init(x: 40, y: 40)])
+    expect(abs(corner.at(1, 0.5).p.y) < 0.001 && corner.pieces(1) == 1)
+    let same = StrokeCurve([.zero, .zero, .zero])
+    expect(same.at(1, 0.5).p == .zero && same.pieces(1) == 1)
+
+    var trail = LaserTrail(points: [.zero])
+    expect(trail.strength() == 1)
+    let now = Date.now
+    trail.released = now
+    expect(abs(trail.strength(now + LaserTrail.fade / 2) - 0.5) < 0.01 && trail.strength(now + 9) == 0)
+    print("Eigene Farbe je Stift, Kurven und Laserspur OK")
   }
   static func writerMatchesEncoder() throws {
     var lib = Library()
@@ -98,6 +161,75 @@ import PDFKit
       String(
         format: "Speichern geprüft · alles %.0f ms, eine geänderte Seite %.0f ms", full * 1000,
         partial * 1000))
+  }
+  // Only changes are written while working, and a crash at any point loses nothing complete.
+  static func changesSurviveCrash() throws {
+    let fm = FileManager.default
+    let folder = fm.temporaryDirectory.appendingPathComponent("NWChanges-" + UUID().uuidString)
+    try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: folder) }
+    let file = folder.appendingPathComponent("Bibliothek.json")
+    let list = folder.appendingPathComponent(LibraryWriter.journalName)
+    let aside = folder.appendingPathComponent("Aenderungen-ungenutzt.jsonl")
+    var lib = Library()
+    lib.pages = (0..<50).map { n in
+      Sheet(name: "Seite \(n)\n", items: [Item(points: (0..<300).map { CGPoint(x: Double($0) / 3, y: Double(n)) })])
+    }
+    let writer = LibraryWriter()
+    try writer.save(lib, to: file, whole: false)
+    let first = try Data(contentsOf: file)
+    var states = [lib]
+    func step(_ change: (inout Library) -> Void) throws {
+      change(&lib)
+      try writer.save(lib, to: file, whole: false)
+      states.append(lib)
+    }
+    try step { $0.pages[7].items[0].hidden = true }
+    try step { $0.pages.swapAt(0, 9); $0.colors = ["a": "FF0000"] }
+    try step { l in
+      let page = l.pages.remove(at: 3)
+      l.trash = [page]
+      l.versions = [l.pages[7], l.pages[7]]
+      l.versions![1].name = "Gleiche Kennung"
+    }
+    try step { $0.trash = nil; $0.pages.insert(Sheet(name: "Neu"), at: 0) }
+    precondition(try! Data(contentsOf: file) == first, "Nur die Änderungen dürfen geschrieben werden")
+    let journal = try Data(contentsOf: list)
+    precondition(journal.count < first.count / 4, "\(journal.count) von \(first.count)")
+    let ends = journal.indices.filter { journal[$0] == 10 }.map { $0 + 1 }
+    precondition(ends.count == states.count)
+    func open(_ changes: Data, _ base: Data) throws -> Library {
+      try base.write(to: file)
+      try changes.write(to: list)
+      try? fm.removeItem(at: aside)
+      let loaded = try LibraryWriter.load(file).library
+      precondition(try! JSONDecoder().decode(Library.self, from: Data(contentsOf: file)) == loaded)
+      precondition(try! LibraryWriter.load(file).library == loaded)
+      return loaded
+    }
+    for (n, end) in ends.enumerated() {
+      precondition(try! open(journal[..<end], first) == states[n])
+      precondition(!fm.fileExists(atPath: aside.path))
+      // Cut off in the middle of the next line.
+      if n + 1 < ends.count {
+        precondition(try! open(journal[..<(ends[n + 1] - 9)], first) == states[n])
+        precondition(fm.fileExists(atPath: aside.path))
+      }
+    }
+    var broken = journal
+    broken[ends[1] + 100] ^= 1
+    precondition(try! open(broken, first) == states[1])
+    // The complete file is newer than the list, as after a crash between the two.
+    precondition(try! open(journal, try JSONEncoder().encode(lib)) == lib && fm.fileExists(atPath: aside.path))
+    // Somebody else touched the files: everything is written.
+    try writer.save(lib, to: file, whole: false)
+    precondition(try! LibraryWriter.load(file).library == lib)
+    try step { $0.pages[1].name = "Danach" }
+    precondition(try! LibraryWriter.load(file).library == lib)
+    try step { $0.pages[2].name = "Ganz" }
+    try writer.save(lib, to: file, whole: true)
+    precondition(try! JSONDecoder().decode(Library.self, from: Data(contentsOf: file)) == lib)
+    print("Änderungen einzeln gesichert, Absturz an jeder Stelle geprüft")
   }
   static func palette() {
     let hexes = Palette.colors.map(\.hex)
@@ -408,6 +540,16 @@ import PDFKit
       precondition(m.page.items.last!.role == nil && m.page.items.last!.ink.color == "000000" && m.page.name.hasPrefix("Neutral"))
       m.tool = .pen
     }
+    // Pages open at 150 percent. Another page than the open one can be named, too.
+    for paper in Paper.allCases {
+      m.newPage(paper, in: book)
+      precondition(m.scale == (paper == .landscape ? 1064 / a4.height : 1.5) && m.offset.y == 50, "Standardansicht \(m.scale)")
+      precondition(m.page.titleItem!.ink.width == 12)
+    }
+    let other = m.lib.pages[m.current - 1].id
+    let open = m.page
+    m.renamePage("Andere", of: other)
+    precondition(m.lib.pages.first { $0.id == other }!.name == "Andere" && m.page == open)
     m.headings = false
     m.newPage(in: book)
     precondition(m.page.items.isEmpty && m.page.name == "Neue Seite")
@@ -577,7 +719,7 @@ import PDFKit
       let pieces = stroke.fragments(at: CGPoint(x: 120, y: y), radius: 8)
       precondition(pieces.count == 2 && pieces.allSatisfy { $0.ink.tip == tip })
       let geometry = BrushGeometry(stroke)
-      precondition(geometry.layers.contains { !$0.isEmpty })
+      precondition(!geometry.dabs.isEmpty || geometry.layers.contains { !$0.isEmpty })
       let mirrored = stroke.reflected("Vierfach", around: anchor)
       precondition(Set(mirrored.map(\.id)).count == 4)
       art.page.items.append(stroke)
@@ -604,9 +746,11 @@ import PDFKit
       "16 Pinsel, Shift, Winkel, Teilradierer, Spiegelungen, Füllung, Verformen, Zoom, Speichern und PDF OK"
     )
     try eraserKeepsAppearance(tmp)
+    pens(tmp)
     try heading(tmp)
     try speech(tmp)
     try writerMatchesEncoder()
+    try changesSurviveCrash()
     try crop(tmp)
     try stickers(tmp)
     try handwriting(tmp)

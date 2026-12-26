@@ -486,7 +486,7 @@ enum DeviceKey {
           uniquingKeysWith: { a, _ in a })
         // The number in front changes when pages have to be rendered again by a newer app.
         let list = o.treePages(UUID(uuidString: book)!).map { board.lib.pages[$0] }.compactMap { s in
-          state.marks[s.id.uuidString]?.hash.map { (sheet: s, source: "1-" + $0) }
+          state.marks[s.id.uuidString].flatMap { m in m.hash.map { (sheet: s, source: "2-" + $0, rev: m.rev) } }
         }.filter { there[$0.sheet.id.uuidString] != $0.source }
         for (n, e) in list.enumerated() {
           try await pause()
@@ -495,11 +495,17 @@ enum DeviceKey {
           let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
           defer { try? FileManager.default.removeItem(at: tmp) }
           let (sheet, assets) = (e.sheet, board.assets)
-          let (hash, size, text) = try await Task.detached(priority: .utility) {
-            try Board.writePDF(tmp, [sheet], assets)
+          let (hash, size, text, sheets) = try await Task.detached(priority: .utility) {
+            var sheets = [[String: Any]]()
+            try Board.writePDF(tmp, [sheet], assets) { b, ids in
+              sheets.append([
+                "box": [b.minX, b.minY, b.width, b.height].map(Double.init), "items": ids.map(\.uuidString),
+              ])
+            }
             // Only what can be seen in the picture can be found.
             return (try MediaIndex.hash(tmp), try tmp.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0,
-              String((PDFDocument(url: tmp)?.string ?? "").prefix(50_000)))
+              String((PDFDocument(url: tmp)?.string ?? "").prefix(50_000)),
+              try JSONSerialization.data(withJSONObject: sheets))
           }.value
           let missing = try await school.call("blobs", ["hashes": [hash]])
           if let m = missing.rows("missing").first {
@@ -522,6 +528,8 @@ enum DeviceKey {
                 [
                   "id": e.sheet.id.uuidString.lowercased(), "source": e.source, "title": String(e.sheet.name.prefix(500)),
                   "node": (e.sheet.node?.uuidString ?? book).lowercased(), "text": text, "hash": hash,
+                  // Which state of the page this is, and where its objects are. Needed to write on it.
+                  "rev": e.rev, "sheets": String(decoding: sheets, as: UTF8.self),
                 ]
               ],
             ])

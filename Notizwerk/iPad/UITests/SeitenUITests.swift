@@ -23,17 +23,19 @@ final class SeitenUITests: XCTestCase {
       from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: dx, dy: dy)))
     }
     let newPage = app.buttons["Neue Seite"].firstMatch
-    let rename = app.buttons["Umbenennen …"].firstMatch
+    let rename = app.buttons["Umbenennen"].firstMatch
     func dismiss() {
       app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.6)).tap()
       XCTAssertTrue(rename.waitForNonExistence(timeout: 5))
     }
 
     app.buttons["Gliedern"].firstMatch.tap()
-    app.buttons["Neuer Ordner …"].firstMatch.tap()
-    sleep(1)
-    app.typeText("Chemie")
-    app.buttons["Speichern"].firstMatch.tap()
+    app.buttons["Neuer Ordner"].firstMatch.tap()
+    let name = app.textFields["Name"].firstMatch
+    XCTAssertTrue(name.waitForExistence(timeout: 5))
+    sleep(2)
+    shot("Neuer Ordner")
+    app.typeText("Chemie\n")
     let folder = row("Ordner Chemie")
     XCTAssertTrue(folder.waitForExistence(timeout: 5))
     folder.tap()
@@ -58,10 +60,12 @@ final class SeitenUITests: XCTestCase {
     }
     drag(first, -140, 0)
     rename.tap()
-    XCTAssertTrue(app.buttons["Speichern"].firstMatch.waitForExistence(timeout: 5), "Befehl wirkt")
-    app.buttons["Abbrechen"].firstMatch.tap()
+    XCTAssertTrue(app.textFields["Name"].firstMatch.waitForExistence(timeout: 5), "Name wird in der Zeile geändert")
+    sleep(1)
+    app.typeText("\n")
+    XCTAssertTrue(app.textFields["Name"].firstMatch.waitForNonExistence(timeout: 5))
     drag(row("Ordner Chemie"), -140, 0)
-    XCTAssertTrue(app.buttons["Neuer Ordner …"].firstMatch.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Neuer Ordner"].firstMatch.waitForExistence(timeout: 5))
     shot("Menü Ordner")
     dismiss()
     first.press(forDuration: 1)
@@ -71,12 +75,12 @@ final class SeitenUITests: XCTestCase {
 
     for _ in 0..<14 { newPage.tap() }
     sleep(1)
-    let middle = row("15, ")  // Has to be in view, the list ends at page 16.
+    let middle = row("15, ")  // Next to the new page, which is in the middle.
     XCTAssertTrue(middle.waitForExistence(timeout: 5))
     let before = middle.frame.minY
-    drag(middle, 0, 250)
+    drag(middle, 0, 130)  // Stays in view, rows outside do not exist.
     sleep(1)
-    XCTAssertGreaterThan(middle.frame.minY, before + 100, "senkrechtes Wischen blättert")
+    XCTAssertGreaterThan(middle.frame.minY, before + 60, "senkrechtes Wischen blättert")
     XCTAssertFalse(rename.exists)
     shot("Geblättert")
     newPage.press(forDuration: 1)

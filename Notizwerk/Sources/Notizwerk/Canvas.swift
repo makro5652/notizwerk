@@ -62,6 +62,7 @@ final class Canvas: NSView {
   var lasso = [CGPoint](), gap: CGPoint?
   var cropGrip: CropGrip?
   var hovered: UUID?, reopen: (UUID, NSRange)?
+  var trail = LaserTrail()
   var start = CGPoint.zero, last = CGPoint.zero, draft: Item?, marquee: CGRect?, laser: CGPoint?,
     moving = [Item](), resizing = false, space = false, panning = false, erasing = false
   #if !os(macOS)
@@ -84,6 +85,7 @@ final class Canvas: NSView {
     }
     override func layoutSubviews() {
       super.layoutSubviews()
+      if m.unplaced { m.standardView() }
       _ = input
       tiles.update()
       guard bounds.size != shown else { return }
@@ -104,13 +106,46 @@ final class Canvas: NSView {
   }
   required init?(coder: NSCoder) { fatalError() }
   #if os(macOS)
+  override func setFrameSize(_ size: NSSize) {
+    super.setFrameSize(size)
+    // Later: the first sizes of a new window are not final yet.
+    if m.unplaced { DispatchQueue.main.async { [weak m] in if let m, m.unplaced { m.standardView() } } }
+  }
   override func resetCursorRects() {
-    addCursorRect(
-      bounds,
-      cursor: m.reading.picking
-        ? .crosshair
-        : space || m.tool == .hand
-          ? .openHand : m.tool == .select ? .arrow : m.tool == .text ? .iBeam : .crosshair)
+    addCursorRect(bounds, cursor: pointer)
+  }
+  private static var rings = [Int: NSCursor]()
+  // Shows the true size of the eraser and of broad pens.
+  private static func ring(_ diameter: CGFloat) -> NSCursor {
+    let d = Int(min(160, diameter).rounded())
+    if let cursor = rings[d] { return cursor }
+    let side = CGFloat(d + 4)
+    let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { r in
+      let circle = NSBezierPath(ovalIn: r.insetBy(dx: 2, dy: 2))
+      circle.lineWidth = 3
+      NSColor.white.withAlphaComponent(0.85).setStroke()
+      circle.stroke()
+      circle.lineWidth = 1.2
+      NSColor.darkGray.setStroke()
+      circle.stroke()
+      return true
+    }
+    let cursor = NSCursor(image: image, hotSpot: NSPoint(x: side / 2, y: side / 2))
+    rings[d] = cursor
+    return cursor
+  }
+  var pointer: NSCursor {
+    if m.reading.picking { return .crosshair }
+    if space || m.tool == .hand { return .openHand }
+    switch m.tool {
+    case .select: return .arrow
+    case .text: return .iBeam
+    case .erase: return Self.ring(2 * Self.eraser)
+    case .pen, .marker, .felt:
+      let width = m.penInk.width * m.scale
+      return width < 9 ? .crosshair : Self.ring(width)
+    default: return .crosshair
+    }
   }
   #endif
   func local(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
@@ -147,8 +182,8 @@ final class Canvas: NSView {
   #endif
   var backdrop: NSColor {
     let design = UserDefaults.standard.string(forKey: "NWDesign")
-    return NSColor(
-      hex: design == "Revu" ? "505052" : design == "Aqua Klassik" ? "BDCEE1" : "E6EFF1")
+    if design == "Revu" { return NSColor(hex: "505052") }
+    return .dynamic(light: design == "Aqua Klassik" ? "BDCEE1" : "E6EFF1", dark: "1E2128")
   }
   // Part of the sheet that the view shows.
   var viewport: CGRect {
@@ -294,14 +329,9 @@ final class Canvas: NSView {
       c.setStrokeColor(NSColor.systemBlue.cgColor)
       c.stroke(b, width: 1 / z)
     }
-    if let p = laser {
-      for w in [24.0, 10.0] {
-        c.setFillColor(NSColor.systemRed.withAlphaComponent(w == 10 ? 1 : 0.23).cgColor)
-        c.fillEllipse(
-          in: CGRect(x: p.x - w / 2 / z, y: p.y - w / 2 / z, width: w / z, height: w / z))
-      }
-    }
+    trail.draw(c, z, dot: laser)
   }
+  static let eraser = 10.0  // Radius on screen.
   func hit(_ p: CGPoint) -> Item? {
     m.page.items.last {
       m.page.visible($0) && (!m.privacy || !$0.hidden) && !$0.locked && $0.hit(p, 6 / m.scale)
@@ -338,7 +368,7 @@ final class Canvas: NSView {
         erasing = true
       }
       if m.eraseMode == "Teilstück", let i = m.page.items.firstIndex(where: { $0.id == t.id }) {
-        m.page.items.replaceSubrange(i...i, with: t.fragments(at: p, radius: 10 / m.scale))
+        m.page.items.replaceSubrange(i...i, with: t.fragments(at: p, radius: Self.eraser / m.scale))
       } else {
         m.page.items.removeAll { $0.id == t.id }
       }
@@ -485,15 +515,17 @@ final class Canvas: NSView {
         m.write(at: p)
       }
     case .erase: erase(p)
-    case .laser: laser = p
+    case .laser:
+      laser = p
+      trail = LaserTrail(points: [p])
     case .frame: m.insert(Item(kind: .frame, box: CGRect(origin: p, size: a4)))
     case .triangle, .square, .pentagon, .hexagon:
       draft = Polygons.outline(m.tool.sides!, p, p, m.ink)
     case .pen, .marker, .felt, .line, .arrow, .rect, .oval:
-      var style = m.ink
-      if m.tool == .marker { style.width *= 5 }
-      if m.tool == .felt { style.width *= 2.5 }
-      draft = Item(kind: m.tool, box: CGRect(origin: p, size: .zero), ink: style, points: [p])
+      draft = Item(kind: m.tool, box: CGRect(origin: p, size: .zero), ink: m.penInk, points: [p])
+      #if os(macOS)
+        NSEvent.isMouseCoalescingEnabled = false  // Every position, for round strokes.
+      #endif
       if m.pressure && m.tool == .pen && e.subtype == .tabletPoint {
         draft?.tiltWidths = [inputStrength(e)]
       }
@@ -530,6 +562,7 @@ final class Canvas: NSView {
     if !moving.isEmpty { last = pos }
     if laser != nil {
       laser = p
+      trail.points.append(p)
     } else if marquee != nil {
       marquee = dragRect(p)
     } else if draft != nil {
@@ -546,7 +579,14 @@ final class Canvas: NSView {
         draft!.box = dragRect(p)
       }
     } else if m.tool == .erase {
-      erase(p)
+      // A quick movement must not jump over strokes.
+      let from = world(last)
+      let steps = max(1, Int(ceil(hypot(p.x - from.x, p.y - from.y) * m.scale / Self.eraser)))
+      for i in 1...steps {
+        let f = CGFloat(i) / CGFloat(steps)
+        erase(CGPoint(x: from.x + (p.x - from.x) * f, y: from.y + (p.y - from.y) * f))
+      }
+      last = pos
     }
     needsDisplay = true
   }
@@ -562,6 +602,10 @@ final class Canvas: NSView {
   }
   #endif
   func cancelInput() {
+    #if os(macOS)
+      NSEvent.isMouseCoalescingEnabled = true
+    #endif
+    if laser != nil { releaseLaser() }
     warpStart = nil
     hull = nil
     grip = .move
@@ -698,17 +742,7 @@ final class Canvas: NSView {
     window?.invalidateCursorRects(for: self)
     resetPointer()
   }
-  func resetPointer() {
-    if space || m.tool == .hand {
-      NSCursor.openHand.set()
-    } else if m.tool == .select {
-      NSCursor.arrow.set()
-    } else if m.tool == .text {
-      NSCursor.iBeam.set()
-    } else {
-      NSCursor.crosshair.set()
-    }
-  }
+  func resetPointer() { pointer.set() }
   override func scrollWheel(with e: NSEvent) {
     let precise = e.hasPreciseScrollingDeltas
     let gesture = e.phase != [] || e.momentumPhase != []
