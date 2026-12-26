@@ -156,6 +156,7 @@ test("Kursnotizbuch im Browser", { skip: missing }, async (t) => {
   for (let i = 0; i < 1500; i++) {
     const cls = 5 + Math.floor(i / 250) + "abcdefghij"[Math.floor((i % 250) / 25)];
     db.prepare("insert into users(id,login,name,role,pass) values(?,?,?,'student','x')").run("s" + i, "kind" + i, `Kind${i} Müller`);
+    db.prepare("insert into people(user,org) select ?,id from orgs").run("s" + i);
     db.prepare("insert into user_class values(?,?)").run("s" + i, cls);
   }
   db.exec("COMMIT");

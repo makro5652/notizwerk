@@ -43,7 +43,7 @@ function dueDate(x) {
   return x;
 }
 
-export function notebook({ db, get, all, run, atomic, directory }) {
+export function notebook({ db, get, all, run, atomic, directory, license }) {
   let shareCode;
   const version = get("PRAGMA user_version").user_version;
   if (version > 2) throw Error("Die Datenbank stammt von einer neueren Notizwerk-Version.");
@@ -213,8 +213,13 @@ export function notebook({ db, get, all, run, atomic, directory }) {
         "select 1 from members m where course=? and user=? and (? or not exists(select 1 from course_archive a where a.course=m.course))",
         course, me.id, Number(staff),
       );
+    // The administration of one organisation has no access to another one.
+    const administers = (course) =>
+      me.role === "admin" &&
+      !!me.org &&
+      !!get("select 1 from courses c join people p on p.user=c.owner where c.id=? and p.org=?", course, me.org);
     const manage = (course) =>
-      me.role === "admin" ||
+      administers(course) ||
       (staff && (!!get("select 1 from courses where id=? and owner=?", course, me.id) || member(course)));
     const visible = (n) => staff || n.area === "library" || (n.area === "student" && n.owner === me.id);
     const mayRead = (n) => (staff ? manage(n.course) : member(n.course)) && visible(n);
@@ -257,7 +262,7 @@ export function notebook({ db, get, all, run, atomic, directory }) {
     // Renaming, archiving and co-teachers are up to the owner and the administration.
     function owned(id) {
       const c = get("select * from courses where id=?", id);
-      requireValue(c && staff && (me.role === "admin" || c.owner === me.id));
+      requireValue(c && staff && (c.owner === me.id || administers(c.id)));
       return c;
     }
     const publicNode = (n) => ({
@@ -526,6 +531,7 @@ export function notebook({ db, get, all, run, atomic, directory }) {
       // Library, preparation and default sections for a new school year. Nothing about people.
       copyCourse(a) {
         requireValue(staff && get("select 1 from courses where id=?", a.course) && manage(a.course));
+        license.need(me, "courses");
         const title = str(a.title), id = uid();
         return atomic(() => {
           // A moved node may come before its parent.
@@ -549,13 +555,13 @@ export function notebook({ db, get, all, run, atomic, directory }) {
         });
       },
       teachers() {
-        requireValue(staff);
-        return { teachers: all("select id,name from users where role='teacher' and disabled=0 order by name") };
+        requireValue(staff && me.org);
+        return { teachers: all("select id,name from accounts where org=? and role='teacher' and disabled=0 order by name", me.org) };
       },
       coTeacher(a) {
         const c = owned(a.course);
         requireValue(typeof a.add === "boolean", "Eingaben prüfen.", 400);
-        const u = get("select id,disabled from users where id=? and role='teacher'", a.user);
+        const u = get("select id,disabled from accounts where id=? and org=? and role='teacher'", a.user, me.org);
         // A locked account can still be taken out.
         requireValue(u && u.id !== c.owner && !(a.add && u.disabled), "Lehrkraft prüfen.", 400);
         run(

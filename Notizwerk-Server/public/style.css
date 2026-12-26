@@ -1556,3 +1556,143 @@ button:disabled[data-do="peer"] {
   z-index: 3;
   box-shadow: 0 2px 9px #0004;
 }
+/* Account and administration */
+a.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 15px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 560;
+  text-decoration: none;
+}
+a.button:hover {
+  background: var(--hover);
+}
+a.button.primary {
+  background: var(--gel);
+  border-color: transparent;
+  color: #fff;
+}
+nav a.button {
+  border-color: transparent;
+  color: var(--dim);
+}
+header b a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+footer,
+.legal {
+  text-align: center;
+  color: var(--dim);
+  font-size: 13px;
+}
+footer {
+  padding: 10px 4vw 30px;
+}
+footer a,
+.legal a {
+  color: inherit;
+}
+:is([data-page="konto"], [data-page="verwaltung"]) main {
+  max-width: 900px;
+}
+.legalText .body {
+  line-height: 1.6;
+}
+progress {
+  flex-basis: 100%;
+  width: 100%;
+  height: 7px;
+  accent-color: var(--link);
+}
+.plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+}
+.plans section {
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 16px;
+}
+.plans ul {
+  padding-left: 19px;
+}
+.price {
+  font-size: 18px;
+  font-weight: 650;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.entry {
+  border-bottom: 1px solid var(--rule);
+}
+.entry details {
+  margin-bottom: 12px;
+}
+.fields,
+[data-page="konto"] details form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.fields + .fields {
+  margin-top: 18px;
+}
+:is(.fields, [data-page="konto"] details, .plans, .login) label:not(.check) {
+  display: grid;
+  gap: 5px;
+}
+:is(.fields, [data-page="konto"] details form) > :is(button, fieldset, .check, label:has(textarea)) {
+  grid-column: 1 / -1;
+}
+:is(.fields, [data-page="konto"] details form) > button {
+  justify-self: start;
+}
+[data-page="konto"] .login :is(input:not([type="checkbox"]), select) {
+  padding: 11px 12px;
+  border: 1px solid var(--edge);
+  background: var(--field);
+}
+[data-page="konto"] .login .check input {
+  flex: none;
+}
+[data-page="konto"] .login .check span {
+  display: block;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 400;
+}
+.login a:not(.button, .legal a) {
+  color: var(--link);
+}
+[data-page="konto"] .login #org {
+  display: grid;
+  gap: 15px;
+}
+mark {
+  background: #ffe5b2;
+  color: #6a4100;
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.todo {
+  border-color: #e0a63c;
+}

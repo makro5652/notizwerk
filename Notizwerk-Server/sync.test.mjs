@@ -148,8 +148,8 @@ test("Speicherplatz ist begrenzt, Löschen geht immer", async (t) => {
   const a = await person("anna", "student"), book = randomUUID(), id = randomUUID();
   const { born } = await a("bookOn", { book, title: "Bio" });
   const { results } = await a("push", { book, born, entries: [{ id, kind: "page", base: 0, body: "x".repeat(900_000) }] });
-  await a("push", { book, born, entries: [{ id: randomUUID(), kind: "page", base: 0, body: "x".repeat(900_000) }] }, 507);
-  await a.put(sha("x"), 0, 900_000, Buffer.alloc(10), 507);
+  await a("push", { book, born, entries: [{ id: randomUUID(), kind: "page", base: 0, body: "x".repeat(900_000) }] }, 402);
+  await a.put(sha("x"), 0, 900_000, Buffer.alloc(10), 402);
   await a("push", { book, born, entries: [{ id, kind: "page", base: results[0].rev, body: null }] });
 });
 
