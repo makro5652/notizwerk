@@ -55,6 +55,7 @@ export async function browser(t) {
     const { context } = await cmd("browsingContext.create", { type: "tab", userContext });
     await cmd("browsingContext.setViewport", { context, viewport: { width, height } });
     const p = {
+      context,
       open: (path = "") => cmd("browsingContext.navigate", { context, url: url + "/" + path, wait: "complete" }),
       async js(expression) {
         const r = await cmd("script.evaluate", { expression, awaitPromise: true, target: { context }, userActivation: true });
