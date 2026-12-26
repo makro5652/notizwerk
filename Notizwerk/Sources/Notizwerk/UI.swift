@@ -227,7 +227,60 @@ struct Desk: View {
       }
     }
   }
+  // Four parts, because the compiler gives up on one long chain on slower machines.
   var body: some View {
+    watched
+      .sheet(isPresented: $m.study) { StudyPanel(m: m) }
+      .modifier(DrawingSheets(m: m))
+      .sheet(isPresented: $archive) { ArchiveView(m: m, show: $archive) }
+      .confirmationDialog(
+        "Das Ziel dieses Links liegt im Archiv.",
+        isPresented: Binding(get: { m.lost != nil }, set: { if !$0 { m.lost = nil } }),
+        titleVisibility: .visible
+      ) {
+        Button("Zurückholen und öffnen") {
+          if let id = m.lost { m.recover(id) }
+          m.lost = nil
+        }
+        Button("Abbrechen", role: .cancel) { m.lost = nil }
+      }
+      .onReceive(
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+      ) { _ in m.purgeArchive() }
+      .sheet(item: $m.clip) { PlayerSheet(clip: $0) }
+
+      .alert(
+        "Notizwerk",
+        isPresented: Binding(get: { m.error != nil }, set: { if !$0 { m.error = nil } })
+      ) {
+        Button("OK") { m.error = nil }
+      } message: {
+        Text(m.error ?? "")
+      }
+      .onChange(of: m.page.book) { _, _ in
+        m.rememberBook()
+        if !courses, sharing == nil, courseSheet == nil, let id = school.courseID(m), school.cid != id {
+          school.cid = id
+          school.act { try await school.refresh() }
+        }
+      }
+      .onChange(of: m.privacy) { _, v in if v { choosingBook = false } }
+      .onChange(of: m.current) { _, _ in
+        if narrow { m.showSide = false }
+        if !m.page.matches(query, place: m.outline.path(m.page.node)) { query = "" }
+        if m.page.star != true { stars = false }
+      }
+      .onChange(of: m.tool) { _, t in
+        if m.reading.picking { m.reading.stop() }
+        if t != .select { m.selection = [] }
+        if ![Tool.pen, .marker, .felt, .erase, .hand].contains(t) { m.annotationID = nil }
+      }
+      .onReceive(Timer.publish(every: 0.4, on: .main, in: .common).autoconnect()) { _ in
+        if m.replay && m.player != nil { m.canvas?.needsDisplay = true }
+        if m.playing != nil && m.player?.isPlaying != true { m.playing = nil }
+      }
+  }
+  var covered: some View {
     layout.background(Color(nsColor: .windowBackgroundColor))
       .onChange(of: design) { _, _ in
         m.finishInline()
@@ -280,6 +333,9 @@ struct Desk: View {
             .padding(.top, 70).allowsHitTesting(false)
         }
       }
+  }
+  var connected: some View {
+    covered
       .onAppear {
         school.attach(m)
         sync.attach(m, school)
@@ -328,6 +384,9 @@ struct Desk: View {
         }
         Button("Abbrechen", role: .cancel) {}
       }
+  }
+  var watched: some View {
+    connected
       .onChange(of: m.page.id) { _, _ in
         school.opened(m.page.id)
         guard !school.user.isEmpty, school.outdated(m.page) else { return }
@@ -361,55 +420,6 @@ struct Desk: View {
           }
           school.busy = false
         }
-      }
-      .sheet(isPresented: $m.study) { StudyPanel(m: m) }
-      .modifier(DrawingSheets(m: m))
-      .sheet(isPresented: $archive) { ArchiveView(m: m, show: $archive) }
-      .confirmationDialog(
-        "Das Ziel dieses Links liegt im Archiv.",
-        isPresented: Binding(get: { m.lost != nil }, set: { if !$0 { m.lost = nil } }),
-        titleVisibility: .visible
-      ) {
-        Button("Zurückholen und öffnen") {
-          if let id = m.lost { m.recover(id) }
-          m.lost = nil
-        }
-        Button("Abbrechen", role: .cancel) { m.lost = nil }
-      }
-      .onReceive(
-        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
-      ) { _ in m.purgeArchive() }
-      .sheet(item: $m.clip) { PlayerSheet(clip: $0) }
-
-      .alert(
-        "Notizwerk",
-        isPresented: Binding(get: { m.error != nil }, set: { if !$0 { m.error = nil } })
-      ) {
-        Button("OK") { m.error = nil }
-      } message: {
-        Text(m.error ?? "")
-      }
-      .onChange(of: m.page.book) { _, _ in
-        m.rememberBook()
-        if !courses, sharing == nil, courseSheet == nil, let id = school.courseID(m), school.cid != id {
-          school.cid = id
-          school.act { try await school.refresh() }
-        }
-      }
-      .onChange(of: m.privacy) { _, v in if v { choosingBook = false } }
-      .onChange(of: m.current) { _, _ in
-        if narrow { m.showSide = false }
-        if !m.page.matches(query, place: m.outline.path(m.page.node)) { query = "" }
-        if m.page.star != true { stars = false }
-      }
-      .onChange(of: m.tool) { _, t in
-        if m.reading.picking { m.reading.stop() }
-        if t != .select { m.selection = [] }
-        if ![Tool.pen, .marker, .felt, .erase, .hand].contains(t) { m.annotationID = nil }
-      }
-      .onReceive(Timer.publish(every: 0.4, on: .main, in: .common).autoconnect()) { _ in
-        if m.replay && m.player != nil { m.canvas?.needsDisplay = true }
-        if m.playing != nil && m.player?.isPlaying != true { m.playing = nil }
       }
   }
   func icon(_ name: String, _ hint: String, _ action: @escaping () -> Void) -> some View {
