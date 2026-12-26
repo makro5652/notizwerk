@@ -398,6 +398,15 @@ import SwiftUI
     redesign("Aqua Modern", false)
   }
   @MainActor static func run() async throws {
+    setvbuf(stdout, nil, _IOLBF, 0)  // A crash must not swallow what was printed before.
+    // Slow computers get more time, but the result has to come.
+    func settled(_ what: String, _ done: () -> Bool) async throws {
+      for _ in 0..<100 where !done() { try await Task.sleep(nanoseconds: 100_000_000) }
+      guard done() else {
+        print("FEHLER: " + what)
+        exit(1)
+      }
+    }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     // The parts run side by side, see interface.command. Without a number everything runs.
@@ -587,8 +596,8 @@ import SwiftUI
       editor.selectAll(nil)
       editor.insertText(text, replacementRange: editor.selectedRange())
       editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-      try await Task.sleep(nanoseconds: 400_000_000)
-      precondition(m.naming == nil && m.editor == nil, shot)
+      try await settled(shot) { m.naming == nil }
+      precondition(m.editor == nil, shot)
     }
     try await type(.create(.section, folder), "Praxis", "Name-neu")
     let fresh = m.outline.children[folder]!.last!
@@ -707,8 +716,8 @@ import SwiftUI
     try lit.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent("Laser.png"))
     canvas.mouseUp(with: event(.leftMouseUp, 440, 200))
     precondition(canvas.laser == nil && !canvas.trail.points.isEmpty)
-    try await Task.sleep(nanoseconds: 1_000_000_000)
-    precondition(canvas.trail.points.isEmpty && m.page.items == untouched)
+    try await settled("Laserspur verblasst") { canvas.trail.points.isEmpty }
+    precondition(m.page.items == untouched)
 
     // One quick movement of the eraser takes every stroke on its way.
     m.page.items = (0..<5).map { i in
