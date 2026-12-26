@@ -1,4 +1,4 @@
-# Notizwerk 0.23 · Mac-Unterrichtspilot
+# Notizwerk 1.0 · Mac-Unterrichtspilot
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
 
@@ -44,11 +44,21 @@ Die Eingabe unterstützt einen Teil der StarMath-Schreibweise. Geschweifte Klamm
 - Gelöschte Hefte, Ordner und Abschnitte liegen im **Archiv** unter der Heftauswahl. Hefte werden dort nach 30 Tagen automatisch endgültig gelöscht. Vorher lassen sie sich zurückholen oder selbst löschen.
 - Beim ersten Start mit 0.13 wird die bisherige Bibliothek als **Stand-vor-0.13.json** gesichert. Diese Datei enthält auch später gelöschte Inhalte und lässt sich bei Bedarf von Hand entfernen.
 
+## Mit oder ohne Konto
+
+Notizwerk läuft vollständig ohne Konto und nimmt dann keine Verbindung zum Server auf. Bei einer neuen Bibliothek fragt die App einmal: **Nur auf diesem Gerät** oder **Anmelden …**. Später geht beides unter **Konto …** (Kompakt: **Mehr**, sonst **Ansicht**, oder über die Suche).
+
+- Anmelden mit E-Mail-Adresse oder Benutzername, in Einrichtungen auch `name@kuerzel`. Ein Startpasswort zuerst im Browser ändern.
+- **Konto erstellen** öffnet die Registrierung im Browser, sobald sie geöffnet ist.
+- Voreingestellt ist https://notizwerk.clawclaw.cloud. Einen eigenen Server unter **Anderer Server …** eintragen. Eine schon gespeicherte Adresse bleibt.
+- **Konto** zeigt Tarif, Hefte und Speicher. Dort auch **Abmelden**. Was der Tarif nicht enthält, ist gesperrt und beschriftet. Hefte auf dem Gerät bleiben davon unberührt.
+- Ist der Speicher auf dem Server voll, warten nur Seiten mit neuen Medien. Nach dem Freiräumen unter **Abgleich …** auf **Jetzt abgleichen** tippen.
+
 ## Eigene Hefte auf Mac und iPad abgleichen
 
 Braucht den Kursserver ab 0.17 und auf allen Geräten dasselbe Konto.
 
-1. Unter **Kurse** anmelden. **Auf diesem Gerät angemeldet bleiben** erspart die Anmeldung beim nächsten Start.
+1. Unter **Konto** oder **Kurse** anmelden. **Auf diesem Gerät angemeldet bleiben** erspart die Anmeldung beim nächsten Start.
 2. In der Heftauswahl **Abgleich …** öffnen und den Schalter beim gewünschten Heft einschalten. Jedes Heft wird einzeln eingeschaltet, alle anderen bleiben nur auf diesem Gerät.
 3. Auf dem anderen Gerät **Abgleich …** öffnen. Unter **Nur auf dem Server** steht das Heft bereit. Mit **Auf dieses Gerät holen** laden.
 
@@ -189,7 +199,7 @@ Ein Bild oder PDF-Objekt auswählen und „Beschriften“ drücken oder doppelkl
 
 - „Stift“ neben der Palette öffnet Glättung, Breiten in mm, Farbübergang, optionale Formerkennung und Grafiktablettdruck. Unter Favoriten eigene Kombinationen sichern. Der Druck wirkt bei unterstützten Tablett-Ereignissen auf den normalen einfarbigen Stift. Der Schalter „Formen erkennen“ versucht Linien, Rechtecke und Ellipsen nach dem Abheben zu erkennen.
 - Zum nachträglichen Glätten erst den Stift einstellen, dann die Striche auswählen und „Anordnen → Nur Glättung anwenden“ nutzen. Beim Teilradieren entstehen eigenständige Strichsegmente. Druck, Körnung, Muster und Verjüngung bleiben erhalten. Farbverläufe beginnen je Segment neu.
-- Die freie Tafel wächst in alle Richtungen. Mit der Hand oder Leertaste und Ziehen bewegen. Trackpad-Geste oder ⌘ und Scrollen ändern den Zoom. Über ⌘0 findest du den gesamten Inhalt wieder. Mit „Platz einfügen“ senkrecht ziehen. Objekte unterhalb des Startpunkts wandern mit.
+- Die freie Tafel wächst in alle Richtungen. Mit der Hand oder Leertaste und Ziehen bewegen. Trackpad-Geste oder ⌘ und Scrollen ändern den Zoom. Über ⌘0 findest du den gesamten Inhalt wieder. Der Knopf **Ansicht zentrieren** unten rechts führt zur Standardansicht zurück. Von dort geht es nach oben oder links erst weiter, wenn du zweimal in diese Richtung wischst oder ziehst. Beim Verschieben von Objekten läuft die Ansicht von selbst mit. Mit „Platz einfügen“ senkrecht ziehen. Objekte unterhalb des Startpunkts wandern mit.
 - Auf der freien Tafel erzeugt das Druckersymbol per Klick A4-Hochformatrahmen. Mit dem Pfeil am Rand verschieben. Sobald Rahmen vorhanden sind, werden nur deren Ausschnitte exportiert. Ohne Rahmen wird die freie Tafel auf ein Blatt eingepasst. Bei sehr großen Tafeln zusätzliche Rahmen setzen.
 - Auf festen A4-Seiten können Objekte am Rand abgeschnitten werden. Mit „Endlos“ findest du den Außenbereich wieder. Ein Wechsel des Papierformats ordnet die Inhalte nicht automatisch neu an.
 - Die Stecknadel legt Seitentabs für die laufende Sitzung an. Vorige und nächste Seite behalten Zoom und Position. Im Kontextmenü der Seite findest du Verschieben, Umbenennen, Duplizieren und Löschen. Gelöschte Seiten unter Ansicht → Papierkorb wiederherstellen. Seitenversionen sind manuelle Schnappschüsse und werden als Kopie geöffnet.
