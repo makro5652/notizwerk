@@ -1524,6 +1524,8 @@ document.onclick = (e) => {
     if (!(await settle())) return;
     if (a === "logout") {
       await api(a);
+      // Notebooks the web app keeps in this browser go as well.
+      await import("/app/store.js").then((s) => s.forgetOthers(null)).catch(() => {});
       user = null;
       history.replaceState(null, "", "/");
       return login();

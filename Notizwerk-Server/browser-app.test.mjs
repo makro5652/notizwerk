@@ -70,5 +70,12 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   const [physik] = await load(list);
   assert.ok(physik.body.page.items.some((x) => x.value === "Kraft\nWeg"));
   assert.equal((await load(list, "order")).length, 1);
+  // Signing out on the overview leaves no notebooks in the browser.
+  assert.equal(await p.js("indexedDB.databases().then(l=>l.length)"), 1);
+  await p.open("");
+  await p.until("document.querySelector('[data-do=logout]') && document.querySelector('main a[href^=\"/app\"]')");
+  await p.js("document.querySelector('[data-do=logout]').click()");
+  await p.until("document.querySelector('[name=login]')");
+  assert.equal(await p.js("indexedDB.databases().then(l=>l.length)"), 0);
   assert.deepEqual(errors, []);
 });
