@@ -144,18 +144,29 @@ function image(key, size, [r, g, b], alpha) {
   images.set(key, found);
   return found;
 }
+// Finer grain than pixels has to be averaged, a pattern would only pick single grains.
+function reduced(key, image, size) {
+  let found = images.get(key + "/" + size);
+  if (found) return found;
+  found = new OffscreenCanvas(size, size);
+  const c = found.getContext("2d");
+  c.imageSmoothingQuality = "high";
+  c.drawImage(image, 0, 0, size, size);
+  images.set(key + "/" + size, found);
+  return found;
+}
 const clamp = (v) => Math.min(1, Math.max(0, v));
-// Paper that takes colour on the given share of its surface.
+// Paper that takes colour on the given share of its surface, with its name.
 function paper(coverage) {
   const step = Math.round(clamp(coverage) * 40), level = (step / 40) * 1.16 - 0.08;
   tooth ??= field([[256, 0.3], [128, 0.45], [32, 0.25]], 7);
-  return image("p" + step, side, [0, 0, 0], (x, y) => (level - tooth[y * side + x]) / 0.16 + 0.5);
+  return ["p" + step, image("p" + step, side, [0, 0, 0], (x, y) => (level - tooth[y * side + x]) / 0.16 + 0.5)];
 }
 // Pigment that dried unevenly.
 function pigment(strength) {
   const step = Math.round(clamp(strength) * 20);
   cloud ??= field([[8, 0.4], [20, 0.3], [64, 0.2], [256, 0.1]], 11);
-  return image("w" + step, side, [0, 0, 0], (x, y) => 1 - (step / 20) * 0.62 * cloud[y * side + x]);
+  return ["w" + step, image("w" + step, side, [0, 0, 0], (x, y) => 1 - (step / 20) * 0.62 * cloud[y * side + x])];
 }
 const dab = (rgb) =>
   image("d" + rgb, 128, rgb, (x, y) => {
@@ -326,8 +337,10 @@ function render(t, geo, [x, y, w, h], density) {
   const size = [Math.max(1, Math.round(w * density)), Math.max(1, Math.round(h * density))];
   const picture = new OffscreenCanvas(...size), c = picture.getContext("2d"), { ink } = t, box = t.box[1];
   const place = (c) => c.setTransform(density, 0, 0, density, -x * density, -y * density);
-  const tile = (c, image, unit) => {
-    const pattern = c.createPattern(image, "repeat");
+  const tile = (c, [key, whole], unit) => {
+    const pixels = Math.round(side * unit * density), small = pixels < side;
+    const pattern = c.createPattern(small ? reduced(key, whole, pixels) : whole, "repeat");
+    if (small) unit *= side / pixels;
     // The app draws its grain bottom up.
     pattern.setTransform(new DOMMatrix([unit, 0, 0, -unit, geo.anchor[0], geo.anchor[1]]));
     c.globalCompositeOperation = "destination-in";

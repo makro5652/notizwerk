@@ -155,7 +155,7 @@ export function formula(source, size) {
     const greek = word.startsWith("%") && symbols[word.toLowerCase()];
     if (greek) return glyph(word === word.toUpperCase() ? greek.toUpperCase() : greek, em);
     const mapped = Object.hasOwn(symbols, word) ? symbols[word] : word;
-    return glyph(padded.has(mapped) ? ` ${mapped} ` : mapped, ["sum", "prod", "int"].includes(word) ? em * 1.5 : em, /^\p{L}$/u.test(word));
+    return glyph(padded.has(mapped) ? `\u2009${mapped}\u2009` : mapped, ["sum", "prod", "int"].includes(word) ? em * 1.5 : em, /^\p{L}$/u.test(word));
   }
   const value = sequence(size, 0);
   if (now()) fail(`Unerwartetes Zeichen „${now()}“`);

@@ -3,9 +3,11 @@ import { color } from "./format.js";
 
 // Ascent, descent and leading for size 1, as macOS reports them. Lines then fit the boxes of the app everywhere.
 const metrics = {
-  System: [0.9668, 0.2109, 0], Mono: [0.9668, 0.2109, 0], "Times New Roman": [0.8911, 0.2163, 0.0425], "Helvetica Neue": [0.952, 0.213, 0.028],
+  System: [0.9668, 0.2109, 0], Mono: [0.9668, 0.2109, 0], "Times New Roman": [0.8911, 0.2163, 0.0425], "Helvetica Neue": [0.952, 0.213, 0.028], "Helvetica Neue bold": [0.975, 0.217, 0.029],
   Arial: [0.9053, 0.2119, 0.0327], Georgia: [0.917, 0.2192, 0], "Courier New": [0.8325, 0.3003, 0], Menlo: [0.9282, 0.2358, 0],
   "Avenir Next": [1, 0.366, 0], "Comic Sans MS": [1.1021, 0.2915, 0],
+  Helvetica: [0.77, 0.23, 0], Times: [0.75, 0.25, 0], Verdana: [1.0054, 0.21, 0], Futura: [1.0386, 0.2598, 0.0298], Optima: [0.919, 0.268, 0.025], Didot: [0.9409, 0.299, 0.024],
+  Chalkboard: [0.9801, 0.2829, 0.0133], Chalkduster: [0.9801, 0.2829, 0.0133], Monaco: [1, 0.25, 0.0835], Copperplate: [0.763, 0.248, 0.019],
 };
 const stacks = {
   System: '-apple-system, system-ui, "Segoe UI", Roboto, sans-serif', Mono: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace',
@@ -22,7 +24,7 @@ const family = (face) => {
 export const font = (r) => `${r.italic ? "italic " : ""}${r.weight ?? (r.bold ? 700 : 400)} ${r.size}px ${family(r.face ?? "System")}`;
 function height(r) {
   const face = r.face ?? "System";
-  let m = metrics[face];
+  let m = (r.bold && metrics[face + " bold"]) || metrics[face];
   if (!m) {
     const c = measuring();
     c.font = font({ ...r, size: 100 });
@@ -45,10 +47,15 @@ export function width(css, text) {
   return w;
 }
 
+// Firefox sets the system font of the Mac up to 0.7 percent wider than the app. Lines may stick out by that much,
+// so that they break at the same words. 304.1 is the width in the app.
+let slack;
+const wider = () => (slack ??= ((v) => (v > 1 && v < 1.02 ? v - 1 : 0))(width(font({ size: 18 }), "Größe, Übung und Maß: unterstrichen") / 304.1));
+
 const tab = 28;
 // Runs as in rtf.js. Without `limit` only line ends break. Result: { width, height, parts }.
 export function layout(runs, limit = Infinity, leading = true) {
-  const out = { width: 0, height: 0, parts: [] };
+  const out = { width: 0, height: 0, parts: [] }, edge = limit * (1 + wider()) + 0.01;
   const paragraphs = [[]];
   runs.forEach((run) =>
     run.text.split("\n").forEach((text, i) => {
@@ -122,8 +129,8 @@ export function layout(runs, limit = Infinity, leading = true) {
       const space = /^\s$/.test(word) && word !== "\u00a0";
       let w = 0;
       for (const p of parts) w += p.w = width(p.css, p.text);
-      if (!space && x + w > limit + 0.01 && line.length) finish(false);
-      if (!space && x + w > limit + 0.01) {
+      if (!space && x + w > edge && line.length) finish(false);
+      if (!space && x + w > edge) {
         // Longer than a line: broken between letters.
         for (const p of parts)
           for (const letter of p.text.match(/\P{M}\p{M}*/gsu) ?? []) {
@@ -158,8 +165,8 @@ export function paint(c, { parts }, x, y) {
       c.font = css;
       c.fillText(text, x + left, y + base);
     }
-    const thick = Math.max(0.5, run.size * 0.0586);
-    if (run.underline) c.fillRect(x + left, y + base + run.size * 0.105, w, thick);
+    const thick = Math.max(0.5, run.size * 0.08);
+    if (run.underline) c.fillRect(x + left, y + base + run.size * 0.03, w, thick);
     if (run.strike) c.fillRect(x + left, y + base - run.size * 0.29, w, thick);
   }
 }

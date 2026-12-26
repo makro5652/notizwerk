@@ -87,8 +87,7 @@ export function measure(t) {
   const w = t.textWidth, high = Math.ceil(l.height) + 6;
   if (t.role === "title") return [w ?? 400, Math.max(t.ink.width * 1.4, high)];
   if (w == null) return [Math.ceil(l.width) + 8, Math.ceil(l.height) + 8];
-  const aligned = l.parts[0]?.run.align;
-  return [aligned || l.parts.some((p) => p.top > 0 && p.top !== l.parts[0].top) && /\n/.test(t.value) ? w : Math.min(w, Math.ceil(l.width) + 6), high];
+  return [l.parts[0]?.run.align || /\n/.test(t.value) ? w : Math.min(w, Math.ceil(l.width) + 6), high];
 }
 
 function drawTable(c, t) {
@@ -260,34 +259,26 @@ function shown(c) {
   const p = [[0, 0], [width, 0], [0, height], [width, height]].map((q) => apply(back, q)), xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
 }
-// Sheet with everything on it. `area` is the visible part, `scale` the zoom on screen: screen points per point.
-// `skip` leaves out objects by id. `plain` is the view for others and for printing: no hidden objects and frames.
-export function drawPage(c, page, media, { skip, area = shown(c), scale = 1, plain = false, playing } = {}) {
-  const size = papers[page.paper];
-  let [x, y, r, b] = [area[0], area[1], area[0] + area[2], area[1] + area[3]];
-  const seen = [x, y, r, b];
-  if (size) (x = Math.max(0, x)), (y = Math.max(0, y)), (r = Math.min(size[0], r)), (b = Math.min(size[1], b));
-  if (!(r > x && b > y)) return;
+// Paper and objects of a rectangle [left, top, right, bottom] of the sheet.
+function paintArea(c, page, media, list, [x, y, r, b], { scale, playing }) {
+  const size = papers[page.paper], left = size ? Math.max(0, x) : x, top = size ? Math.max(0, y) : y;
+  const w = (size ? Math.min(size[0], r) : r) - left, h = (size ? Math.min(size[1], b) : b) - top;
+  if (!(w > 0 && h > 0)) return;
   within(c, () => {
-    clip(c, x, y, r - x, b - y);
-    within(c, () => drawPaper(c, page.grid, [x, y, r - x, b - y], scale, page.tint));
-    let frames = 0;
-    for (const t of page.items ?? []) {
-      if (!sound(t) || !visible(page, t)) continue;
-      const frame = t.kind === "Druckrahmen";
-      if (frame) frames++;
-      if (skip?.has(t.id) || (plain && (frame || t.hidden))) continue;
-      const [u, v, w, h] = bounds(t);
-      if (u - 24 > seen[2] || v - 24 > seen[3] || u + w + 24 < seen[0] || v + h + 24 < seen[1]) continue;
+    clip(c, left, top, w, h);
+    within(c, () => drawPaper(c, page.grid, [left, top, w, h], scale, page.tint));
+    for (const { t, frame, room } of list) {
+      if (room[0] > r || room[1] > b || room[2] < x || room[3] < y) continue;
       try {
         drawItem(c, t, media, { playing });
       } catch (e) {
         console.error(e);
         within(c, () => unknown(c, t));
       }
-      if (frame) label(c, `A4  ·  ${frames}`, t.box[0][0] + 5, t.box[0][1] + 4, 13 / scale, teal, true);
+      if (frame) label(c, `A4  ·  ${frame}`, t.box[0][0] + 5, t.box[0][1] + 4, 13 / scale, teal, true);
       if (t.hidden)
         within(c, () => {
+          const [u, v, w, h] = bounds(t);
           c.strokeStyle = orange;
           c.lineWidth = 1 / scale;
           c.strokeRect(u, v, w, h);
@@ -295,4 +286,71 @@ export function drawPage(c, page, media, { skip, area = shown(c), scale = 1, pla
         });
     }
   });
+}
+// Everything that decides how an object looks, also after a change in place.
+const look = ({ points = [], tiltWidths, marks, ...rest }) =>
+  JSON.stringify([rest, points.length, points[0], points[points.length >> 1], points.at(-1), tiltWidths?.length, tiltWidths?.at(-1), marks && Object.values(marks).map((l) => l.map(look))]);
+
+// While the zoom stays, finished parts of the sheet are kept as tiles. Moving it then only copies pictures.
+const boards = new WeakMap(), side = 512, most = 120;
+function drawTiles(c, page, media, list, area, options, board, m) {
+  const now = new Map(), unit = side / m.a, { tiles } = board, dirty = [];
+  let last = -1;
+  list.forEach(({ t, frame, room }, i) => {
+    const found = t.asset && (isMedia(t) || t.kind === "PDF") ? media?.get(t.asset, t.index) : null;
+    const entry = { room, order: i, points: t.points, picture: found?.image ?? found?.page ?? found?.missing, look: look(t) + frame + (options.playing === t.id) };
+    const old = board.items?.get(t.id);
+    now.set(t.id, entry);
+    if (!old) return void dirty.push(room);
+    if (old.look !== entry.look || old.points !== entry.points || old.picture !== entry.picture) dirty.push(room, old.room);
+    if (old.order < last) tiles.clear(); // Another order can change every overlap.
+    last = old.order;
+  });
+  board.items?.forEach((old, id) => now.has(id) || dirty.push(old.room));
+  board.items = now;
+  for (const [key, { i, j }] of tiles)
+    if (dirty.some((d) => d[0] < (i + 1) * unit && d[2] > i * unit && d[1] < (j + 1) * unit && d[3] > j * unit)) tiles.delete(key);
+  const [ox, oy] = [Math.round(m.e), Math.round(m.f)], size = papers[page.paper];
+  const [x, y, r, b] = size ? [Math.max(0, area[0]), Math.max(0, area[1]), Math.min(size[0], area[2]), Math.min(size[1], area[3])] : area;
+  within(c, () => {
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    // The offset is rounded, so one more pixel around.
+    for (let j = Math.floor((y - 1 / m.a) / unit); j * unit < b + 1 / m.a; j++)
+      for (let i = Math.floor((x - 1 / m.a) / unit); i * unit < r + 1 / m.a; i++) {
+        const key = i + "," + j, tile = tiles.get(key) ?? { i, j };
+        if (!tile.picture) {
+          tile.picture = Object.assign(document.createElement("canvas"), { width: side, height: side });
+          const on = tile.picture.getContext("2d");
+          on.setTransform(m.a, 0, 0, m.a, -i * side, -j * side);
+          paintArea(on, page, media, list, [i * unit, j * unit, (i + 1) * unit, (j + 1) * unit], options);
+        }
+        tiles.delete(key); // Used last, dropped last.
+        tiles.set(key, tile);
+        c.drawImage(tile.picture, ox + i * side, oy + j * side);
+      }
+  });
+  for (const key of tiles.keys()) {
+    if (tiles.size <= most) break;
+    tiles.delete(key);
+  }
+}
+
+// Sheet with everything on it. `area` is the visible part, `scale` the zoom on screen: screen points per point.
+// `skip` leaves out objects by id. `plain` is the view for others and for printing: no hidden objects and frames.
+// Use a canvas element, not an OffscreenCanvas: Firefox spaces text differently there.
+export function drawPage(c, page, media, { skip, area: [x, y, w, h] = shown(c), scale = 1, plain = false, playing } = {}) {
+  const list = [], area = [x, y, x + w, y + h], options = { scale, playing };
+  let frames = 0;
+  for (const t of page.items ?? []) {
+    if (!sound(t) || !visible(page, t)) continue;
+    const frame = t.kind === "Druckrahmen" && ++frames;
+    if (skip?.has(t.id) || (plain && (frame || t.hidden))) continue;
+    const [u, v, w, h] = bounds(t), more = 24 + (t.hidden ? 20 / scale : 0);
+    list.push({ t, frame, room: [u - more, v - more, u + w + more, v + h + more] });
+  }
+  const m = c.getTransform(), mode = JSON.stringify([m.a, scale, page.id, page.paper, page.grid, page.tint]), board = boards.get(c.canvas);
+  if (board?.mode === mode && !m.b && !m.c && m.a === m.d && m.a > 0) return drawTiles(c, page, media, list, area, options, board, m);
+  // First time or zooming: straight to the canvas.
+  boards.set(c.canvas, { mode, tiles: new Map(), items: null });
+  paintArea(c, page, media, list, area, options);
 }
