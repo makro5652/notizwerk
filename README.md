@@ -42,7 +42,7 @@ Für einen Linux-VPS mit x86_64, Bash, curl, Docker und aktuellem Docker Compose
 curl -fsSL https://raw.githubusercontent.com/makro5652/notizwerk/main/install.sh -o /root/notizwerk-install.sh && bash /root/notizwerk-install.sh
 ```
 
-Der [Installer](install.sh) fragt nach der Subdomain ohne https:// und dem neuen Passwort für **admin**. Er lädt das [öffentliche Docker-Archiv](https://github.com/makro5652/notizwerk/releases/tag/server-6127bb44d2e1), prüft die Dateien und startet den Kursserver und Caddy unter /opt/notizwerk. Keine GitHub-Anmeldung erforderlich. Bei bestehenden Installationen oder belegten Webports bricht er ab. Der Befehl dient ausschließlich der Erstinstallation. Für einen VPS mit laufendem Traefik oder Nginx den Dienst manuell in den vorhandenen Proxy einbinden.
+Der [Installer](install.sh) fragt nach der Subdomain ohne https:// und dem neuen Passwort für **admin**. Er lädt das [öffentliche Docker-Archiv](https://github.com/makro5652/notizwerk/releases/tag/server-ba1f0c06b084), prüft die Dateien und startet den Kursserver und Caddy unter /opt/notizwerk. Keine GitHub-Anmeldung erforderlich. Bei bestehenden Installationen oder belegten Webports bricht er ab. Der Befehl dient ausschließlich der Erstinstallation. Für einen VPS mit laufendem Traefik oder Nginx den Dienst manuell in den vorhandenen Proxy einbinden.
 
 Nach dem Start die HTTPS-Adresse im Browser öffnen. [Caddy](https://caddyserver.com/docs/automatic-https) übernimmt die Zertifikate. Für eine Statusabfrage im VPS-Terminal `cd /opt/notizwerk && docker compose ps` ausführen. Vor dem Schuleinsatz die [Hinweise zu Pilotbetrieb und Sicherung](Notizwerk-Server/README.md) beachten.
 
