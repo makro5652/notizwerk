@@ -37,8 +37,9 @@ import UniformTypeIdentifiers
           m.finishInline()
           if now == .background { m.finishRecording() }
           m.save(whole: now == .background)
+          if now == .background { BookSyncer.plan() }
         }
-    }.commands {
+    }.backgroundTask(.appRefresh(BookSyncer.wake)) { await BookSyncer.woken() }.commands {
       CommandGroup(replacing: .newItem) {
         Button("Neue Seite") { m.newPage() }.keyboardShortcut("n")
         Button("PDF importieren …") { m.choose(.pdf) }.keyboardShortcut("o")

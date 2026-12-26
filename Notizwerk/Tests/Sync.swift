@@ -76,7 +76,13 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
   } catch { check(SchoolError.refused(error) && error.localizedDescription.contains("Tarif"), "\(error)") }
   check(!c.sync.isOn(book) && c.m.outline.nodes[book] != nil, "Heft bleibt nur hier")
   try await deny("")
+  func light(_ l: SyncLight, _ what: String, line: Int = #line) {
+    let now = c.sync.light(book)
+    check(now?.light == l, "Licht \(what): \(String(describing: now))", line: line)
+  }
+  light(.bad, "nicht eingeschaltet")
   try await c.sync.turnOn(book, "Tarif")
+  light(.good, "eingeschaltet")
 
   // No room for a picture: text still goes out, the page with the picture waits.
   var before = try await deny("upload")
@@ -86,15 +92,19 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
   c.edit("Bild") { $0.items = [Item(kind: .image, box: CGRect(x: 0, y: 0, width: 9, height: 9), asset: picture)] }
   await c.sync.run()
   check(mark(text) != nil && mark(image) == nil && c.sync.status.contains("nicht gesendet"), c.sync.status)
+  light(.bad, "Bild fehlt")
   await c.sync.run(again: false)
   var count = try await deny("")
   check(count == before + 1 && c.page("Bild")?.items.count == 1, "Bild nur einmal versucht")
   await c.run()
   check(mark(image) != nil, "Nachgeholt")
+  light(.good, "nachgeholt")
 
   // Refused altogether: waits instead of trying every second.
   before = try await deny("pull")
   c.edit("Text") { $0.items.append(stroke(10)) }
+  c.sync.tick()
+  light(.busy, "geschrieben")
   let pages = c.m.lib.pages
   await c.sync.run()
   c.sync.tick()
@@ -105,6 +115,27 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
   check(c.sync.halted && count == before + 1 && c.m.lib.pages == pages, "Keine Wiederholung: \(count - before)")
   await c.run()
   check(!c.sync.halted, "Weiter nach Aufforderung")
+  light(.good, "nach Aufforderung")
+  // Written during a transfer: not yet on the server, so not green either.
+  c.edit("Text") { $0.items.append(stroke(20)) }
+  let round = Task { await c.sync.run() }
+  while !c.sync.running { await Task.yield() }
+  try await Task.sleep(nanoseconds: 1_000_000)
+  c.edit("Text") { $0.items.append(stroke(30)) }
+  await round.value
+  let after = c.sync.light(book)?.light
+  try await deny("push")
+  await c.sync.run()
+  check(after != .good || !c.sync.halted, "Grün, obwohl noch etwas fehlte")
+  try await deny("")
+  await c.run()
+  light(.good, "danach")
+  c.school.server = "http://127.0.0.1:9"
+  await c.sync.run()
+  light(.bad, "ohne Verbindung")
+  c.school.server = gate
+  await c.run()
+  light(.good, "wieder verbunden")
 
   // The same for a course.
   s.attach(c.m)

@@ -124,6 +124,7 @@ test("Einrichtungen sehen und ändern nichts voneinander", async (t) => {
     await no("setClass", { user: pupil.user.id, class: "x" });
     await no("disable", { user: pupil.user.id, disabled: true });
     await no("reset", { user: teacher.user.id, password: w.password });
+    await no("deleteUser", { user: pupil.user.id });
   }
   // The other way round: nobody from outside comes into an own course.
   await teacher("member", { course, user: other.user.id, add: true }, 403);
@@ -152,6 +153,49 @@ test("Einrichtungen sehen und ändern nichts voneinander", async (t) => {
   await foreign("me");
   await w.admin("operatorLock", { org: a.user.org.id, disabled: false });
   await teacher("me");
+});
+
+test("Einrichtung löscht Konten, Kurse bleiben", async (t) => {
+  const w = await world(t);
+  const a = await w.school("Schule", "aaa", 4);
+  const teacher = await w.member(a, "lehrer", "teacher"), anna = await w.member(a, "anna", "student"), ben = await w.member(a, "ben", "student");
+  const { id: course } = await teacher("createCourse", { title: "Chemie" });
+  for (const p of [anna, ben]) await teacher("member", { course, user: p.user.id, add: true });
+  await teacher("saveGroup", { course, title: "G", members: [anna.user.id, ben.user.id] });
+  const { id: page } = await teacher("createNode", { course, area: "library", kind: "page", title: "Blatt", pages: [{ title: "Blatt" }] });
+  await teacher("distribute", { id: page, all: true });
+  await teacher("setCode", { id: page, expires: now() + 600 });
+  const work = async (c) => (await c("course", { course })).nodes.find((n) => n.owner && n.kind === "page").id;
+  const kept = await work(ben), gone = await work(anna);
+  for (const p of [teacher, anna]) {
+    const book = randomUUID(), { born } = await p("bookOn", { book, title: "Privat" });
+    await p("push", { book, born, entries: [{ id: book, kind: "node", base: 0, body: "{}" }] });
+    await p.put(Buffer.from("Bild"));
+  }
+  const { token } = await anna("linkDevice", { name: "iPad" });
+
+  for (const c of [teacher, anna]) await c("deleteUser", { user: ben.user.id }, 403);
+  for (const user of [a.user.id, "gibt-es-nicht"]) await a("deleteUser", { user }, 403);
+  await a("deleteUser", { user: anna.user.id });
+  await anna("me", {}, 401);
+  await w.client()("resume", { token }, 401);
+  await w.client()("login", { login: "anna@aaa", password: anna.pass }, 401);
+  await a("page", { id: gone }, 403);
+  await teacher("page", { id: kept });
+
+  await a("deleteUser", { user: teacher.user.id });
+  await teacher("me", {}, 401);
+  assert.deepEqual((await a("users")).users.map((u) => u.login).sort(), ["ben@aaa", "leitung@aaa"]);
+  assert.deepEqual((await a("courses")).courses.map((c) => [c.id, c.owner]), [[course, a.user.id]]);
+  await a("page", { id: kept });
+  await ben("page", { id: kept });
+  const sql = (q) => w.sql("select count(*) as n from " + q)[0].n;
+  assert.deepEqual([sql("sync_books"), sql("sync_entries"), sql("sync_blobs"), sql("node_codes")], [0, 0, 0, 1]);
+  assert.equal(sql("sheets where id not in (select sheet from leaves)"), 0);
+  for (const p of [teacher, anna]) assert.throws(() => statSync(`${w.directory}/medien/${p.user.id}`));
+  assert.deepEqual(w.sql("pragma foreign_key_check"), []);
+  // The seat and the name are free again.
+  await w.member(a, "anna", "student");
 });
 
 test("Lizenzen: Anzahl, Speicher, Funktionen, Plätze, Ende", async (t) => {

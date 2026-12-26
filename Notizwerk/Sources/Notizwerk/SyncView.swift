@@ -8,7 +8,7 @@ struct SyncPanel: View {
   @Binding var show: Bool
   let connect: () -> Void
   @State private var ending: Node?
-  @State private var busy: UUID?
+  @State private var busy = Set<UUID>()
   @State private var problem = ""
   @State private var web: UUID?
   @State private var password = ""
@@ -40,7 +40,11 @@ struct SyncPanel: View {
           Text(sync.status).font(.caption).foregroundStyle(.secondary).lineLimit(3)
         }
         if school.license.number("books") != nil { Text("Hefte in deinem Tarif: " + school.booksText).font(.callout) }
-        if let p = sync.progress { ProgressView(value: p) }
+        if let p = sync.progress {
+          ProgressView(value: p)
+          Text("Du kannst das Fenster schließen und weiterarbeiten, der Abgleich läuft im Hintergrund weiter.")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
       } else {
         HStack {
           Text("Zum Abgleichen bitte mit deinem Konto anmelden.")
@@ -69,9 +73,9 @@ struct SyncPanel: View {
                     Text(pages(b["pages"] as? Int ?? 0)).font(.caption).foregroundStyle(.secondary)
                   }
                   Spacer()
-                  if busy == uuid { ProgressView().controlSize(.small) }
+                  if busy.contains(uuid) { ProgressView().controlSize(.small) }
                   Button("Auf dieses Gerät holen") { act(uuid) { try await sync.turnOn(uuid, b.text("title")) } }
-                    .disabled(busy != nil || sync.running || !school.allows("sync"))
+                    .disabled(busy.contains(uuid) || !school.allows("sync"))
                 }.padding(.vertical, 5)
               }
             }
@@ -123,8 +127,10 @@ struct SyncPanel: View {
           )
             .font(.caption).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading)
-      }.toggleStyle(.switch).disabled(!sync.online || foreign || locked || busy != nil || sync.running)
-      if busy == n.id { ProgressView().controlSize(.small) }
+      }.toggleStyle(.switch).disabled(
+        !sync.online || foreign || locked || busy.contains(n.id) || sync.isOn(n.id) && sync.running)
+      if busy.contains(n.id) { ProgressView().controlSize(.small) }
+      if sync.isOn(n.id), let s = sync.light(n.id) { SyncDot(light: s.light).help(s.text) }
       if sync.isOn(n.id) && sync.online && !foreign {
         Button {
           web = web == n.id ? nil : n.id
@@ -144,7 +150,7 @@ struct SyncPanel: View {
         isOn: Binding(
           get: { sync.isShown(n.id) },
           set: { on in act(n.id) { try await sync.show(n.id, on) } })
-      ).disabled(busy != nil || sync.running)
+      ).disabled(busy.contains(n.id))
       Text(
         "Nach der Anmeldung steht das Heft auf \(school.server) unter „Meine Notizbücher“. Als privat markierte Objekte und ausgeblendete Ebenen fehlen dort. Änderungen erscheinen etwa eine halbe Minute nach dem Schreiben."
       ).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -174,7 +180,7 @@ struct SyncPanel: View {
               try await sync.share(n.id, password)
               password = ""
             }
-          }.disabled(password.count < 8 || busy != nil)
+          }.disabled(password.count < 8 || busy.contains(n.id))
         }.disabled(!school.allows("share"))
         Text(
           "Wer Adresse und Passwort hat, kann das ganze Heft ohne Konto lesen. Namen und Leistungen von Lernenden gehören nicht hinein."
@@ -184,10 +190,10 @@ struct SyncPanel: View {
   }
   private func pages(_ n: Int) -> String { n == 1 ? "1 Seite" : "\(n) Seiten" }
   private func act(_ id: UUID?, _ step: @escaping @MainActor () async throws -> Void) {
-    busy = id
+    if let id { busy.insert(id) }
     Task {
       await attempt(step)
-      busy = nil
+      if let id { busy.remove(id) }
     }
   }
   private func attempt(_ step: @MainActor () async throws -> Void) async {

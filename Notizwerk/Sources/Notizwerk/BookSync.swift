@@ -1,3 +1,6 @@
+#if !os(macOS)
+  import BackgroundTasks
+#endif
 import CoreImage
 import CryptoKit
 import PDFKit
@@ -33,6 +36,19 @@ enum DeviceKey {
   }
 }
 
+enum SyncLight {
+  case good, busy, bad
+  var color: Color { self == .good ? .green : self == .busy ? .yellow : .red }
+  var name: String { self == .good ? "Synchron" : self == .busy ? "Wird aktualisiert" : "Nicht synchron" }
+}
+struct SyncDot: View {
+  let light: SyncLight
+  var body: some View {
+    Circle().fill(light.color).frame(width: 11, height: 11).overlay(Circle().stroke(.primary.opacity(0.3), lineWidth: 1))
+      .accessibilityLabel(light.name)
+  }
+}
+
 // Keeps chosen private notebooks in step with the server: fetch, combine, send.
 @MainActor final class BookSyncer: ObservableObject {
   weak var board: Board?
@@ -43,6 +59,10 @@ enum DeviceKey {
   @Published var used = 0.0
   @Published var quota = 0.0
   @Published private(set) var running = false
+  @Published private(set) var pending = true  // Something here is not on the server yet.
+  @Published private(set) var failed = false  // Stays until a round succeeds.
+  @Published private var pictureFailed: Date?
+  private(set) static weak var current: BookSyncer?
   private(set) var halted = false  // Refused because of the licence. Until the user asks for it or comes back.
   private var refused = Set<String>(), refusal = ""  // Media the server has no room for.
   @Published private(set) var web = [String: String]()  // Notebooks shown in the browser, with their shared address.
@@ -52,8 +72,10 @@ enum DeviceKey {
   private let files = MediaIndex()
 
   func attach(_ board: Board, _ school: School) {
+    objectWillChange.send()  // The light needs both.
     self.board = board
     self.school = school
+    Self.current = self
   }
   func key(_ id: UUID) -> String { id.uuidString }
   var online: Bool { school?.user.isEmpty == false }
@@ -70,13 +92,84 @@ enum DeviceKey {
 
   // MARK: When
 
+  // The light of a notebook. Nil without an account: nobody asked for a sync.
+  func light(_ id: UUID?) -> (light: SyncLight, text: String)? {
+    guard let board, let school, let id, School.saved != nil || online || board.lib.sync != nil else { return nil }
+    if board.lib.nodes?.first(where: { $0.id == id })?.course != nil {
+      guard online else { return (.bad, "Nicht angemeldet") }
+      let text = school.syncStatus
+      return (text.hasPrefix("Aktualisiert") ? .good : text.isEmpty ? .busy : .bad, text.isEmpty ? "Kurs wird aktualisiert" : text)
+    }
+    guard isOn(id) else { return (.bad, "Dieses Heft liegt nur auf diesem Gerät") }
+    guard online else { return (.bad, "Nicht angemeldet. Dieses Heft wird gerade nicht abgeglichen") }
+    if foreign(id) { return (.bad, "Dieses Heft gehört zu einem anderen Konto") }
+    if board.damaged { return (.bad, "Abgleich pausiert · Speichern gesperrt") }
+    if progress != nil { return (.busy, status) }
+    if failed || pictureFailed != nil { return (.bad, status) }
+    return pending ? (.busy, "Wird gleich abgeglichen") : (.good, status)
+  }
+  private func look() {
+    let now = board?.generation != done
+    if pending != now { pending = now }
+  }
+  // Keeps the system from slowing down or suspending the app during a round.
+  private func awake() -> () -> Void {
+    #if os(macOS)
+      let activity = ProcessInfo.processInfo.beginActivity(
+        options: .userInitiatedAllowingIdleSystemSleep, reason: "Abgleich der Hefte")
+      return { ProcessInfo.processInfo.endActivity(activity) }
+    #else
+      var id = UIBackgroundTaskIdentifier.invalid
+      let end = {
+        if id != .invalid { UIApplication.shared.endBackgroundTask(id) }
+        id = .invalid
+      }
+      id = UIApplication.shared.beginBackgroundTask { end() }
+      return end
+    #endif
+  }
+  #if os(macOS)
+    // Between the rounds too, as long as notebooks are kept in step. Otherwise a hidden app nearly stops.
+    private var alert: NSObjectProtocol?
+    private func stayAlert(_ on: Bool) {
+      if on, alert == nil {
+        alert = ProcessInfo.processInfo.beginActivity(
+          options: .userInitiatedAllowingIdleSystemSleep, reason: "Abgleich der Hefte")
+      } else if !on, let old = alert {
+        ProcessInfo.processInfo.endActivity(old)
+        alert = nil
+      }
+    }
+  #else
+    static let wake = "de.tafelwerk.notizwerk.abgleich"
+    // The system decides when, at the earliest after a quarter of an hour.
+    static func plan() {
+      guard current?.active.isEmpty == false else { return }
+      let request = BGAppRefreshTaskRequest(identifier: wake)
+      request.earliestBeginDate = Date(timeIntervalSinceNow: 900)
+      try? BGTaskScheduler.shared.submit(request)
+    }
+    // Woken up while the app is not on screen.
+    static func woken() async {
+      plan()
+      guard let sync = current, !sync.halted else { return }
+      if !sync.online { _ = try? await sync.school?.resume() }
+      await sync.run(again: false)
+    }
+  #endif
+
   // Called every second. Sends after a pause in writing and looks for news now and then.
   func tick() {
+    look()
+    #if os(macOS)
+      stayAlert(!active.isEmpty)
+    #endif
     guard let board, !running, !halted, !active.isEmpty, idle else { return }
     if board.generation != seen {
       seen = board.generation
       changedAt = .now
     }
+    if let at = pictureFailed, Date.now.timeIntervalSince(at) > 300 { pictured = -1 }
     if seen == done, pictured != seen, Date.now.timeIntervalSince(changedAt) > 30 {
       Task { await showInBrowser() }
       return
@@ -89,20 +182,11 @@ enum DeviceKey {
   func hurry() {
     checked = .distantPast
     guard !active.isEmpty else { return }
-    #if os(macOS)
-      Task { await run() }
-    #else
-      var id = UIBackgroundTaskIdentifier.invalid
-      let end = {
-        if id != .invalid { UIApplication.shared.endBackgroundTask(id) }
-        id = .invalid
-      }
-      id = UIApplication.shared.beginBackgroundTask { end() }
-      Task {
-        await run()
-        end()
-      }
-    #endif
+    let end = awake()
+    Task {
+      await run()
+      end()
+    }
   }
   private var idle: Bool {
     guard let board else { return false }
@@ -121,14 +205,22 @@ enum DeviceKey {
   func run(again: Bool = true) async {
     guard !running, online, let board else { return }
     running = true
+    let end = awake()
     if again {
       halted = false
       refused = []
+      if pictureFailed != nil { pictured = -1 }
     }
     defer {
       running = false
       progress = nil
       checked = .now
+      look()
+      #if !os(macOS)
+        // Suspended before the delayed saving would come.
+        if UIApplication.shared.applicationState == .background, board.status == "Sichere …" { board.save(whole: false) }
+      #endif
+      end()
     }
     do {
       let start = board.generation
@@ -138,6 +230,7 @@ enum DeviceKey {
       }
       // Whatever was written in the meantime starts the next round.
       done = max(start, applied)
+      failed = !refused.isEmpty
       status =
         active.isEmpty
         ? ""
@@ -147,6 +240,7 @@ enum DeviceKey {
     } catch is CancellationError {
       status = "Wartet auf eine Schreibpause"
     } catch {
+      failed = true
       halted = SchoolError.refused(error)
       status = "Abgleich pausiert · " + error.localizedDescription
     }
@@ -308,6 +402,7 @@ enum DeviceKey {
     guard let board, let school else { return true }
     try await pause()
     let lib = board.lib
+    var own = board.generation
     let states = active
     let scan = scan
     var list = try await Task.detached(priority: .utility) { () throws -> [Outgoing] in
@@ -376,8 +471,13 @@ enum DeviceKey {
       if all, let c = state?.cursor, let before = d["before"] as? Int, before <= c { state?.cursor = max(c, last) }
       if state != nil {
         board.lib.sync![first.book] = state
+        // Whatever somebody changed during the transfer is not sent yet.
+        let untouched = board.generation == own
         board.changed()
-        applied = board.generation
+        if untouched {
+          own = board.generation
+          applied = own
+        }
       }
       try await keep(part.compactMap { e in e.body.map { (e.id, $0) } }, folder)
       clean = clean && all
@@ -494,11 +594,16 @@ enum DeviceKey {
   func showInBrowser() async {
     guard !running, online, let board, let school else { return }
     running = true
+    let end = awake()
     defer {
       running = false
       progress = nil
+      end()
     }
     let start = board.generation
+    // Set first: a switch used meanwhile resets it, and the next round starts.
+    pictured = start
+    pictureFailed = nil
     do {
       try await loadWeb()
       let o = board.outline
@@ -514,7 +619,10 @@ enum DeviceKey {
         for (n, e) in list.enumerated() {
           try await pause()
           // Somebody went on writing: later, with the new state.
-          guard board.generation == start else { return }
+          guard board.generation == start else {
+            pictured = -1
+            return
+          }
           let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
           defer { try? FileManager.default.removeItem(at: tmp) }
           let (sheet, assets) = (e.sheet, board.assets)
@@ -560,12 +668,12 @@ enum DeviceKey {
           progress = Double(n + 1) / Double(list.count)
         }
       }
-      pictured = start
       if progress != nil { status = "Browseransicht ist aktuell" }
     } catch is CancellationError {
+      pictured = -1
     } catch {
       // Not again every second.
-      pictured = start
+      pictureFailed = .now
       status = "Browseransicht pausiert · " + error.localizedDescription
     }
   }

@@ -910,6 +910,18 @@ struct Desk: View {
         }
     }
   }
+  // Green, yellow or red for the open notebook, in every layout next to the zoom.
+  @ViewBuilder var syncLight: some View {
+    if !m.privacy, let id = m.outline.shelf(m.page.node)?.id, let s = sync.light(id) {
+      Button {
+        m.finishInline()
+        if m.lib.nodes?.first(where: { $0.id == id })?.course != nil { courses = true } else { syncing = true }
+      } label: {
+        SyncDot(light: s.light).frame(width: 36, height: 44).contentShape(Rectangle())
+      }.buttonStyle(.plain).help(s.light.name + " · " + s.text).accessibilityLabel("Abgleich: " + s.light.name)
+        .accessibilityHint(s.text)
+    }
+  }
   var bottom: some View {
     HStack(spacing: 4) {
       if m.focusMode && m.recording {
@@ -967,6 +979,7 @@ struct Desk: View {
       ZoomButton(m: m, level: m.zoomLevel)
       icon("plus", "Vergrößern") { m.zoom(1.25) }
       icon("arrow.up.left.and.arrow.down.right", "Alles zeigen") { m.fit() }
+      syncLight
       icon("dot.viewfinder", "Ansicht zentrieren") { m.standardView() }
       icon("questionmark.circle", "Kurzhilfe") { help.toggle() }.popover(isPresented: $help) {
         Text(

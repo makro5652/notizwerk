@@ -707,6 +707,7 @@ extension Desk {
             .lineLimit(1).padding(.horizontal, 8)
         }
         LessonClock(ask: $timerAsked)
+        syncLight
         icon("dot.viewfinder", "Ansicht zentrieren") { m.standardView() }
         ZoomTap(m: m, level: m.zoomLevel)
         icon("chevron.left", "Vorige Seite") { m.neighbor(-1) }.disabled(number <= 1)

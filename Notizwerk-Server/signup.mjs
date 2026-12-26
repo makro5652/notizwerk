@@ -150,6 +150,23 @@ export function signup({ db, get, all, run, atomic, directory, hash, valid, guar
     count("own" + me.id, 10);
     requireValue(await guarded(() => valid(password, me.pass)), "Das Passwort stimmt nicht.", 403);
   }
+  // Everything of an account but its files. Courses and what was written for them go to the heir.
+  function erase(u, heir = null) {
+    signOut(u.id);
+    const sheets = all("select distinct l.sheet from leaves l join nodes n on n.id=l.node where n.owner=?", u.id);
+    for (const table of ["corrections", "leaves"]) run(`delete from ${table} where node in (select id from nodes where owner=?)`, u.id);
+    run("delete from nodes where owner=?", u.id);
+    for (const x of sheets) run("delete from sheets where id=? and id not in (select sheet from leaves)", x.sheet);
+    run("update courses set owner=? where owner=?", heir, u.id);
+    for (const table of ["leaves", "corrections", "node_codes"]) run(`update ${table} set author=? where author=?`, heir, u.id);
+    run("delete from sync_guests where link in (select link from sync_web where owner=?)", u.id);
+    run("delete from licenses where holder=?", u.id);
+    run("delete from mail_tokens where login=? or json_extract(data,'$.user')=?", u.login, u.id);
+    for (const table of ["sync_books", "sync_blobs", "sync_seq"]) run(`delete from ${table} where owner=?`, u.id);
+    for (const table of ["user_class", "members", "group_members", "course_seen", "node_seen", "people"]) run(`delete from ${table} where user=?`, u.id);
+    run("delete from users where id=?", u.id);
+  }
+  const dropMedia = (id) => rmSync(resolve(directory, "medien", id), { recursive: true, force: true });
   const ops = (me) => ({
     account: () => ({
       license: license.entitled(me),
@@ -187,17 +204,23 @@ export function signup({ db, get, all, run, atomic, directory, hash, valid, guar
       await confirmed(me, a.password);
       await billing.cancel(me);
       atomic(() => {
-        signOut(me.id);
-        run("delete from sync_guests where link in (select link from sync_web where owner=?)", me.id);
-        run("delete from sync_books where owner=?", me.id);
-        run("delete from licenses where holder=?", me.id);
-        run("delete from mail_tokens where login=? or json_extract(data,'$.user')=?", me.login, me.id);
-        for (const table of ["sync_blobs", "sync_seq"]) run(`delete from ${table} where owner=?`, me.id);
-        for (const table of ["user_class", "members", "course_seen", "node_seen", "people"]) run(`delete from ${table} where user=?`, me.id);
-        run("delete from users where id=?", me.id);
+        erase(me);
         org.note(me.id, "Konto gelöscht", me.id);
       });
-      rmSync(resolve(directory, "medien", me.id), { recursive: true, force: true });
+      dropMedia(me.id);
+      return {};
+    },
+    // The administration of an organisation removes a teacher or student of its own.
+    deleteUser(a) {
+      requireValue(me.role === "admin" && me.org);
+      const id = str(a.user);
+      atomic(() => {
+        const u = get("select * from accounts where id=? and org=? and role!='admin' and operator=0", id, me.org);
+        requireValue(u);
+        erase(u, me.id);
+        org.note(me.id, "Konto gelöscht", id, "durch die Einrichtung");
+      });
+      dropMedia(id);
       return {};
     },
   });

@@ -339,7 +339,7 @@ function drawHits() {
     if (inCourse()) return isMember(u) ? (u.role === "student" && !u.disabled && !archived ? btn("Passwort zurücksetzen", "resetPupil", u.id) : "") + btn("Entfernen", "member", u.id) : u.disabled ? "" : btn("Hinzufügen", "member", u.id, "primary");
     if (!admin || u.role === "admin") return "";
     return (u.role === "student" ? btn("Klasse …", "setClass", u.id) : "") +
-      btn(u.disabled ? "Aktivieren" : "Sperren", "disable", u.id) + btn("Passwort zurücksetzen", "reset", u.id);
+      btn(u.disabled ? "Aktivieren" : "Sperren", "disable", u.id) + btn("Passwort zurücksetzen", "reset", u.id) + btn("Löschen …", "deleteUser", u.id);
   };
   const open = inCourse() && (seek.text.trim() || seek.cls) ? missing().length : 0;
   box.innerHTML =
@@ -1584,6 +1584,16 @@ document.onclick = (e) => {
     if (a === "disable") {
       await api(a, { user: id, disabled: !users.find((u) => u.id === id).disabled });
       return accounts();
+    }
+    if (a === "deleteUser") {
+      const u = users.find((u) => u.id === id);
+      const rest = u.role === "teacher"
+        ? "Die Kurse samt den Arbeiten der Lernenden bleiben und gehen an dich über."
+        : "Auch die Kurshefte und Abgaben dieser Person werden gelöscht.";
+      if (!confirm(`Konto „${u.name}“ (${u.login}) endgültig löschen?\n\nAlle privaten Hefte und Medien dieser Person auf dem Server werden entfernt. ${rest}\n\nDas lässt sich nicht rückgängig machen.`)) return;
+      await api(a, { user: id });
+      await accounts();
+      return msg("Konto gelöscht.");
     }
     if (a === "reset") {
       const r = $("#reset");
