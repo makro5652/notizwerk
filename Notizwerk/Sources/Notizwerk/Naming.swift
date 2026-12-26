@@ -145,7 +145,9 @@ extension Desk {
           if kind != .folder { choosingBook = false }
         }
       }
-    }.id(naming.row)
+    }
+    .id(m.listRound)  // A list may keep the finished field of the same place. Every name gets a new one.
+    .id(naming.row)
   }
   func nameRow(_ naming: Naming, _ icon: String, _ old: String = "") -> some View {
     HStack(spacing: 6) {

@@ -591,6 +591,10 @@ import SwiftUI
       m.naming = naming
       try await capture(shot)
       guard let f = field(window.contentView!) else { fatalError("Kein Namensfeld: " + shot) }
+      if case .create = naming, !f.stringValue.isEmpty {
+        print("FEHLER: \(shot) beginnt mit „\(f.stringValue)“")
+        exit(1)
+      }
       window.makeFirstResponder(f)
       let editor = f.currentEditor() as! NSTextView
       editor.selectAll(nil)
