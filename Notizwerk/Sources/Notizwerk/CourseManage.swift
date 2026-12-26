@@ -25,7 +25,7 @@ struct ActiveCodes: View {
             ForEach(CodeView.spans, id: \.0) { span in
               Button("Noch " + span.1) { extend(id, span.0) }
             }
-          }.fixedSize().disabled(codes[id] == nil)
+          }.fixedSize().disabled(codes[id] == nil || !school.allows("codes"))
           Button("Beenden", role: .destructive) { change("endCode", ["id": id]) }
         }
       }
@@ -76,8 +76,10 @@ struct CourseSettings: View {
         }
         HStack {
           TextField("Name für das neue Schuljahr", text: $next).textFieldStyle(.roundedBorder).frame(maxWidth: 300)
-          Button("Für neues Schuljahr kopieren") { copy() }.disabled(next.trimmingCharacters(in: .whitespaces).isEmpty)
+          Button("Für neues Schuljahr kopieren") { copy() }
+            .disabled(next.trimmingCharacters(in: .whitespaces).isEmpty || !school.allows("courses"))
         }
+        if !school.allows("courses") { NotIncluded() }
         Text("Kopiert Inhaltsbibliothek, Vorbereitung und Standardabschnitte, ohne Personen und Arbeiten.")
           .font(.caption).foregroundStyle(.secondary)
         if school.owns {

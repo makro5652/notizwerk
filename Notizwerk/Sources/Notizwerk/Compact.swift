@@ -218,6 +218,11 @@ extension Desk {
         } label: {
           Label("Abgleich …", systemImage: "arrow.triangle.2.circlepath")
         }
+        Button {
+          openAccount()
+        } label: {
+          Label("Konto …", systemImage: "person.crop.circle")
+        }
       }
       Menu {
         exportItems

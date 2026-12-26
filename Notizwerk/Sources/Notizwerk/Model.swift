@@ -378,6 +378,7 @@ final class Board: ObservableObject {
   let writer = LibraryWriter()  // Only used on the disk queue.
   var generation = 0
   var damaged = false
+  var fresh = false  // The own library did not exist before this start.
   var assets: URL { root.appendingPathComponent("Medien") }
   init(root explicit: URL? = nil) {
     let custom = explicit == nil ? UserDefaults.standard.url(forKey: Board.storageKey) : nil
@@ -419,6 +420,7 @@ final class Board: ObservableObject {
         try data.write(to: root.appendingPathComponent("LetzterStart.json"), options: .atomic)
       } else {
         unplaced = true
+        fresh = explicit == nil
       }
       adopt()
       purgeArchive()

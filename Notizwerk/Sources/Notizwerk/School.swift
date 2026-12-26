@@ -5,6 +5,7 @@ typealias JSON = [String: Any]
 extension Dictionary where Key == String, Value == Any {
   func text(_ key: String) -> String { self[key] as? String ?? "" }
   func rows(_ key: String) -> [JSON] { self[key] as? [JSON] ?? [] }
+  func number(_ key: String) -> Double? { (self[key] as? NSNumber)?.doubleValue }
 }
 struct SchoolError: LocalizedError {
   var errorDescription: String?
@@ -13,6 +14,8 @@ struct SchoolError: LocalizedError {
     errorDescription = message
     self.status = status
   }
+  // The licence does not allow it. Trying again changes nothing.
+  static func refused(_ error: Error) -> Bool { (error as? SchoolError)?.status == 402 }
 }
 struct PDFPreview: NSViewRepresentable {
   let doc: PDFDocument
@@ -47,8 +50,15 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
 @MainActor final class School: ObservableObject {
   weak var board: Board?
   @Published var syncStatus = ""
-  @Published var server = UserDefaults.standard.string(forKey: "Kursserver") ?? ""
+  static let home = "https://notizwerk.clawclaw.cloud"
+  static let missing = "Nicht in deinem Tarif enthalten"
+  // Address of the last sign-in. Without one the app never contacts a server by itself.
+  static var saved: String? { UserDefaults.standard.string(forKey: "Kursserver") }
+  @Published var server = School.saved ?? School.home
   @Published var user = JSON()
+  @Published var license = JSON()  // Empty with a server before 1.0: nothing is restricted.
+  var refused = [UUID: String]()  // Course pages and sections the licence does not allow to send.
+  var halted = false  // Not even fetching is allowed. Until the user asks for it or comes back.
   @Published var courses = [JSON]()
   @Published var details = [String: JSON]()
   @Published var cid = ""
@@ -66,9 +76,26 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
   @Published var busy = false
   var session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
   var teacher: Bool { user.text("role") != "student" }
+  func allows(_ feature: String) -> Bool { (license["features"] as? [String])?.contains(feature) ?? true }
+  var booksFull: Bool { license.number("books").map { (license.number("booksUsed") ?? 0) >= $0 } ?? false }
+  var booksText: String {
+    let used = "\(Int(license.number("booksUsed") ?? 0))"
+    return license.number("books").map { used + " von \(Int($0))" } ?? used + " · unbegrenzt"
+  }
+  static func size(_ bytes: Double) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+  func take(_ answer: JSON) {
+    user = answer["user"] as? JSON ?? [:]
+    license = answer["license"] as? JSON ?? [:]
+  }
+  func renew() async {
+    guard !user.isEmpty, let d = try? await call("me"), !user.isEmpty,
+      (d["user"] as? JSON)?.text("id") == user.text("id")
+    else { return }
+    take(d)
+  }
   func call(_ op: String, _ args: JSON = [:]) async throws -> JSON {
     do { return try await request(op, args) } catch let e as SchoolError
-      where e.status == 401 && !["login", "resume", "logout"].contains(op)
+      where e.status == 401 && !["login", "resume", "logout", "site"].contains(op)
     {
       // Sessions end after twelve hours, the access of the device does not.
       guard try await resume() else {
@@ -113,6 +140,9 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
   }
   func reset() {
     user = [:]
+    license = [:]
+    refused = [:]
+    halted = false
     courses = []
     details = [:]
     cid = ""
