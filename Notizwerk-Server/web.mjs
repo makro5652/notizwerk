@@ -7,7 +7,7 @@ const isID = (x) => typeof x === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9
 const isLink = (x) => typeof x === "string" && /^[0-9a-f]{32}$/.test(x);
 const stay = 43200;
 
-export function web({ db, get, all, run, atomic, hash, valid, guarded, digest, cookie, token, download }) {
+export function web({ db, get, all, run, atomic, hash, valid, guarded, digest, cookie, token, download, license }) {
   db.exec(`
  CREATE TABLE IF NOT EXISTS sync_web(owner TEXT NOT NULL,book TEXT NOT NULL,link TEXT UNIQUE,pass TEXT,
   PRIMARY KEY(owner,book),FOREIGN KEY(owner,book) REFERENCES sync_books(owner,id) ON DELETE CASCADE);
@@ -58,13 +58,16 @@ export function web({ db, get, all, run, atomic, hash, valid, guarded, digest, c
       404,
     );
   // Ends as soon as the owner may not share any more.
-  const shared = (link) =>
-    isLink(link) &&
-    get(
-      `select w.* from sync_web w join users u on u.id=w.owner
-       where w.link=? and w.pass is not null and u.disabled=0 and u.role in('teacher','admin')`,
-      link,
-    );
+  const shared = (link) => {
+    const w =
+      isLink(link) &&
+      get(
+        `select w.*,u.id,u.org from sync_web w join accounts u on u.id=w.owner
+         where w.link=? and w.pass is not null and u.disabled=0 and (u.role in('teacher','admin') or u.org is null)`,
+        link,
+      );
+    return w && license.has(w, "share") ? w : null;
+  };
   function guest(link, req) {
     const w = shared(link);
     requireValue(
@@ -142,8 +145,9 @@ export function web({ db, get, all, run, atomic, hash, valid, guarded, digest, c
     },
     // Without a password sharing ends. A new password ends all visits so far.
     async share(a) {
-      requireValue(me.role !== "student", "Nur Lehrkräfte können Hefte freigeben.");
+      requireValue(me.role !== "student" || !me.org, "Nur Lehrkräfte können Hefte freigeben.");
       known(me, a.book);
+      if (a.password !== null) license.need(me, "share");
       const pass = a.password === null ? null : await guarded(() => hash(a.password, undefined, 8));
       return atomic(() => {
         known(me, a.book);
@@ -173,6 +177,7 @@ export function web({ db, get, all, run, atomic, hash, valid, guarded, digest, c
     // One page to write on: its content, and what its picture shows if that is older.
     webPage(a) {
       known(me, a.book);
+      license.need(me, "webapp");
       shown(me.id, a.book);
       const e = get(
         "select seq,body,files from sync_entries where owner=? and book=? and id=? and kind='page' and body is not null",

@@ -7,7 +7,7 @@ const letters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const clean = (x) => (typeof x === "string" ? x.toUpperCase().replace(/[\s-]/g, "") : "");
 const wrong = "Dieser Code gilt nicht oder ist abgelaufen.";
 
-export function codes({ db, get, all, run, atomic }) {
+export function codes({ db, get, all, run, atomic, license }) {
   db.exec(`CREATE TABLE IF NOT EXISTS node_codes(node TEXT PRIMARY KEY REFERENCES nodes(id) ON DELETE CASCADE,
    code TEXT UNIQUE NOT NULL,expires INTEGER NOT NULL,author TEXT NOT NULL REFERENCES users(id));`);
   const count = limiter();
@@ -25,6 +25,7 @@ export function codes({ db, get, all, run, atomic }) {
       code: (a) => state(own(a.id).id),
       setCode(a) {
         const n = own(a.id);
+        license.need(me, "codes");
         requireValue(!get("select 1 from course_archive where course=?", n.course), "Der Kurs ist archiviert.", 409);
         const code = a.code ? clean(a.code) : Array.from({ length: 8 }, () => letters[randomInt(letters.length)]).join("");
         requireValue(/^[\p{L}\p{N}]{8,40}$/u.test(code), "Der Code braucht 8 bis 40 Buchstaben oder Ziffern.", 400);
@@ -33,7 +34,9 @@ export function codes({ db, get, all, run, atomic }) {
           "Das Ablaufdatum muss in der Zukunft liegen, höchstens ein Jahr.",
           400,
         );
-        return atomic(() => {
+        // Trying codes here must not tell which ones other people use.
+        const back = count("own" + me.id, 20);
+        const result = atomic(() => {
           run("delete from node_codes where expires<=?", now());
           requireValue(
             !get("select 1 from node_codes where code=? and node!=?", code, n.id),
@@ -43,6 +46,8 @@ export function codes({ db, get, all, run, atomic }) {
           run("insert or replace into node_codes values(?,?,?,?)", n.id, code, a.expires, me.id);
           return state(n.id);
         });
+        back();
+        return result;
       },
       endCode(a) {
         run("delete from node_codes where node=?", own(a.id).id);
@@ -56,10 +61,10 @@ export function codes({ db, get, all, run, atomic }) {
     // Only wrong codes count, a whole class can come in behind one address.
     const back = [count(visitor(req), 40), count("", 2000)];
     const c = get(
-      `select c.node,c.expires,n.course,n.area from node_codes c join nodes n on n.id=c.node join users u on u.id=c.author
+      `select c.node,c.expires,n.course,n.area from node_codes c join nodes n on n.id=c.node join accounts u on u.id=c.author
        join courses k on k.id=n.course where c.code=? and c.expires>? and u.disabled=0 and n.area!='student'
        and not exists(select 1 from course_archive x where x.course=k.id)
-       and (u.role='admin' or (u.role='teacher' and (k.owner=u.id or exists(select 1 from members m where m.course=k.id and m.user=u.id))))`,
+       and ((u.role='admin' and exists(select 1 from people p where p.user=k.owner and p.org=u.org)) or (u.role='teacher' and (k.owner=u.id or exists(select 1 from members m where m.course=k.id and m.user=u.id))))`,
       clean(a.code),
       now(),
     );

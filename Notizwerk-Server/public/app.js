@@ -172,7 +172,8 @@ let user,
   timer,
   editor,
   locked = false,
-  archived = false;
+  archived = false,
+  license;
 const msg = (t) => ($("#notice").textContent = t || "");
 async function api(op, data = {}) {
   const r = await fetch("/api", {
@@ -213,18 +214,22 @@ window.onbeforeunload = (e) => {
 };
 function login() {
   nav.innerHTML = "";
-  main.innerHTML = `<div class="entrance"><div class="scene">${art}<div class="caption">Notizwerk</div><div class="subline">Dein digitales Kursnotizbuch</div></div>
+  document.body.dataset.page = "login";
+  main.innerHTML = `<div class="entrance"><div class="scene">${art}<div class="caption">Notizwerk</div><div class="subline">Dein digitales Notizbuch</div></div>
  <article class="login">
 
- <h1>Anmelden</h1><p>Verwende dein Schulkonto.</p>
+ <h1>Anmelden</h1><p>Mit deinem Notizwerk-Konto.</p>
  <form data-form="login">
- <label>Benutzername<span>${ico("user")}<input name="login" autocomplete="username" autocapitalize="none" placeholder="Dein Benutzername" required maxlength="60"></span></label>
+ <label>Benutzername<span>${ico("user")}<input name="login" autocomplete="username" autocapitalize="none" placeholder="Benutzername oder E-Mail" required maxlength="150"></span></label>
  <label>Passwort<span>${ico("key")}<input name="password" type="password" autocomplete="current-password" placeholder="Dein Passwort" required minlength="12" maxlength="256"><button type="button" id="reveal" aria-label="Passwort anzeigen">${ico("eye")}</button></span></label>
  <button type="submit">Anmelden ${ico("next")}</button>
  </form>
+ <p id="signup" hidden><a href="/registrieren">Konto erstellen</a></p>
  <p><a href="/code">Mit einem Code ansehen, ohne Konto</a></p>
- <details><summary>Hilfe bei der Anmeldung</summary>Deine Schule vergibt die Zugangsdaten. Falls du dein Passwort vergessen hast, kann die Administration es zurücksetzen.</details>
+ <details><summary>Hilfe bei der Anmeldung</summary>Mit E-Mail-Adresse angemeldet? <a href="/konto#vergessen">Neues Passwort anfordern</a>. Zugangsdaten einer Schule vergibt deren Administration und setzt auch vergessene Passwörter zurück.</details>
+ <p class="legal"><a href="/impressum">Impressum</a> · <a href="/datenschutz">Datenschutz</a> · <a href="/agb">AGB</a></p>
  </article></div>`;
+  api("site").then((s) => s.signup && $("#signup")?.removeAttribute("hidden"), () => {});
   $("#reveal").onclick = (e) => {
     const b = e.currentTarget,
       i = b.previousElementSibling,
@@ -251,6 +256,7 @@ function password() {
 }
 async function start(v) {
   user = v.user;
+  license = v.license;
   staff = user.role !== "student";
   cid = course = null;
   cur = "";
@@ -260,11 +266,16 @@ async function start(v) {
       ? ""
       : btn("Kurse", "home") +
         (staff ? btn("Nutzer", "users") : "") +
-        btn("Passwort", "password")) +
+        btn("Passwort", "password") +
+        '<a class="button" href="/konto">Konto</a>' +
+        (user.operator ? '<a class="button" href="/verwaltung">Verwaltung</a>' : "")) +
     btn("Abmelden", "logout");
   if (user.reset) return password();
   await follow();
 }
+// The way into the app, in the browser.
+const webapp = () =>
+  license?.features.includes("webapp") ? '<a class="button primary webapp" href="/app/">Notizwerk im Browser öffnen</a>' : "";
 // Opens the address of the page. Without a course the server knows where the node is.
 async function follow() {
   let [id, key = ""] = location.hash.slice(1).split("/");
@@ -699,7 +710,7 @@ function treeHTML() {
   const marked = cid ? freshPlaces() : null;
   const listed = archived ? [...courses, { id: cid, title: course.course.title + " (Archiv)" }] : courses;
   return (
-    `<h2>Kursnotizbücher</h2>` +
+    (user.org ? `<h2>Kursnotizbücher</h2>` : own.length ? "" : "<h2>Meine Notizbücher</h2><small>Noch keine.</small>") +
     listed.map((c) =>
       `<button data-do="course" data-id="${c.id}" class="${c.id === cid && !cur ? "active" : ""}">${line("course")}<span class="grow">${esc(c.title)}</span>${c.waiting ? `<span class="tag submitted">${c.waiting}<span class="sr"> ${staff ? "zu korrigieren" : "zu erledigen"}</span></span>` : ""}</button>`).join("") +
     (staff ? btn("Archiv", "archiveList") : "") +
@@ -713,10 +724,10 @@ function treeHTML() {
           : rootHTML("book:" + user.id, "Mein Heft", marked))
       : "") +
     (own.length
-      ? "<hr><h2>Meine Notizbücher</h2>" +
+      ? (user.org ? "<hr>" : "") + "<h2>Meine Notizbücher</h2>" +
         own.map((b) => `<a class="own" href="/heft#mein/${esc(b.id)}">${line("book")}<span class="grow">${esc(b.title)}</span></a>`).join("")
       : "") +
-    (staff ? "<hr>" + form("createCourse", field("title", "Neuer Kurs"), "+ Kurs anlegen") : "")
+    (staff && license?.features.includes("courses") ? "<hr>" + form("createCourse", field("title", "Neuer Kurs"), "+ Kurs anlegen") : "")
   );
 }
 function drawTree() {
@@ -755,7 +766,9 @@ async function show() {
   drawTree();
   const view = $("#view");
   if (!cid) {
-    view.innerHTML = `<article class="empty">${art}<h2>Dein Kursbereich</h2>${staff ? "Erstelle deinen ersten Kurs und füge die Klasse hinzu." : "Dir wurde noch kein Kurs zugewiesen."}</article>`;
+    view.innerHTML = !user.org
+      ? `<article class="empty">${art}<h2>Deine Notizbücher</h2><p>Schreibe hier im Browser oder in der App auf Mac und iPad. Melde dich dort mit demselben Konto an.</p>${webapp()}</article>`
+      : `<article class="empty">${art}<h2>Dein Kursbereich</h2>${webapp()}${staff ? "Erstelle deinen ersten Kurs und füge die Klasse hinzu." : "Dir wurde noch kein Kurs zugewiesen."}</article>`;
     return;
   }
   const n = node(cur);
@@ -848,7 +861,7 @@ function manageHTML() {
     ${may ? btn("Lehrkraft hinzufügen …", "addTeacher") : '<p class="muted">Umbenennen, Archivieren und Lehrkräfte verwaltet, wem der Kurs gehört, oder die Administration.</p>'}</details>`;
 }
 async function courseHTML() {
-  const head = crumbs() + `<div class="row banner"><div class="grow"><div class="eyebrow">KURSNOTIZBUCH${archived ? " · ARCHIV" : ""}</div><h1>${esc(course.course.title)}</h1></div>${archived && ownsCourse() ? btn("Zurückholen", "unarchive", cid) : ""}${btn("Aktualisieren", "home")}</div>` +
+  const head = crumbs() + `<div class="row banner"><div class="grow"><div class="eyebrow">KURSNOTIZBUCH${archived ? " · ARCHIV" : ""}</div><h1>${esc(course.course.title)}</h1></div>${archived && ownsCourse() ? btn("Zurückholen", "unarchive", cid) : ""}${webapp()}${btn("Aktualisieren", "home")}</div>` +
     (archived ? '<p class="warn">Dieser Kurs ist archiviert. Lernende haben keinen Zugriff, Verteilen und Codes sind nicht möglich.</p>' : "");
   const recent = (list, title, empty) =>
     `<article><h2>${title}</h2>${list.slice().sort((a, b) => b.updated - a.updated).slice(0, 8).map((n) => `<div class="row line"><span class="grow"><strong>${esc(n.title)}</strong>${staff && n.owner ? " · " + esc(person(n.owner)) : ""}${n.fresh ? newMark : ""}</span>${n.state ? `<span class="tag ${n.state}">${states[n.state]}</span>` : ""}${btn("Öffnen", "go", n.id)}</div>`).join("") || empty}</article>`;

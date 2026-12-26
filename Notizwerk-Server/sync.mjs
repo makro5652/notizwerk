@@ -32,15 +32,26 @@ const schema = `
   title TEXT NOT NULL,node TEXT NOT NULL,text TEXT NOT NULL,file TEXT NOT NULL,PRIMARY KEY(owner,book,id),
   FOREIGN KEY(owner,book) REFERENCES sync_books(owner,id) ON DELETE CASCADE);`;
 
-export function books({ db, get, all, run, atomic, directory, quota = 5120, largest = 1024, chunk = 8 }) {
+export function books({ db, get, all, run, atomic, directory, license, largest = 1024, chunk = 8 }) {
   db.exec(schema);
   const root = resolve(directory, "medien");
   const place = (owner, hash) => resolve(root, owner, hash);
   const part = (owner, hash) => place(owner, hash) + ".teil";
   const busy = new Set();
-  const used = (owner) =>
-    get("select coalesce(sum(size),0) as n from sync_blobs where owner=?", owner).n +
-    get("select coalesce(sum(length(body)),0) as n from sync_entries where owner=?", owner).n;
+  const used = (owner) => license.text(owner) + license.media(owner);
+  // Size of the files that are still on their way. What was given up a week ago goes.
+  function arriving(owner) {
+    const folder = resolve(root, owner);
+    let size = 0;
+    if (existsSync(folder))
+      for (const name of readdirSync(folder)) {
+        if (!name.endsWith(".teil")) continue;
+        const s = statSync(resolve(folder, name));
+        if (s.mtimeMs < Date.now() - 7 * 864e5) rmSync(resolve(folder, name), { force: true });
+        else size += s.size;
+      }
+    return size;
+  }
   function next(owner) {
     run("insert into sync_seq values(?,1) on conflict(owner) do update set seq=seq+1", owner);
     return get("select seq from sync_seq where owner=?", owner).seq;
@@ -72,11 +83,7 @@ export function books({ db, get, all, run, atomic, directory, quota = 5120, larg
         run("delete from sync_blobs where owner=? and hash=?", owner, b.hash);
         rmSync(place(owner, b.hash), { force: true });
       }
-    const folder = resolve(root, owner);
-    if (existsSync(folder))
-      for (const name of readdirSync(folder))
-        if (name.endsWith(".teil") && statSync(resolve(folder, name)).mtimeMs < Date.now() - 7 * 864e5)
-          rmSync(resolve(folder, name), { force: true });
+    arriving(owner);
   }
 
   // Signing in without a password, one key per device.
@@ -84,13 +91,12 @@ export function books({ db, get, all, run, atomic, directory, quota = 5120, larg
     use(token) {
       if (!isHash(token)) return null;
       const row = get(
-        "select u.*,t.id as token from tokens t join users u on u.id=t.user where t.key=? and u.disabled=0 and u.reset=0",
+        "select u.*,t.id as token from tokens t join accounts u on u.id=t.user where t.key=? and u.disabled=0 and u.reset=0",
         digest(token),
       );
       if (row) run("update tokens set used=? where id=?", now(), row.token);
       return row ?? null;
     },
-    drop: (user) => run("delete from tokens where user=?", user),
   };
 
   const ops = (me) => ({
@@ -117,7 +123,7 @@ export function books({ db, get, all, run, atomic, directory, quota = 5120, larg
         me.id,
       ),
       used: used(me.id),
-      quota: quota * MB,
+      quota: license.terms(me).storage,
     }),
     bookOn(a) {
       requireValue(isID(a.book), "Heft fehlt.", 400);
@@ -125,6 +131,7 @@ export function books({ db, get, all, run, atomic, directory, quota = 5120, larg
       return atomic(() => {
         const old = get("select born from sync_books where owner=? and id=?", me.id, a.book);
         if (old) return { born: old.born };
+        license.needBook(me);
         const born = next(me.id);
         run("insert into sync_books values(?,?,?,?,?)", me.id, a.book, title, born, now());
         return { born };
@@ -171,7 +178,9 @@ export function books({ db, get, all, run, atomic, directory, quota = 5120, larg
       return atomic(() => {
         const b = book(me.id, a.book);
         requireValue(b.born === a.born, "Dieses Heft wird nicht mehr abgeglichen.", 410);
-        let size = used(me.id);
+        // Full of media, a notebook can still be written on. Only text beyond the limit is refused.
+        let size = license.text(me.id);
+        const room = license.terms(me).storage;
         const before = get(
           "select coalesce(max(seq),0) as n from sync_entries where owner=? and book=?", me.id, a.book,
         ).n;
@@ -192,8 +201,9 @@ export function books({ db, get, all, run, atomic, directory, quota = 5120, larg
           });
           const old = get("select seq,body from sync_entries where owner=? and book=? and id=?", me.id, a.book, e.id);
           if ((old?.seq ?? 0) !== e.base) return { id: e.id, conflict: true };
-          size += (e.body?.length ?? 0) - (old?.body?.length ?? 0);
-          requireValue(size <= quota * MB || e.body === null, "Dein Speicherplatz auf dem Server ist voll.", 507);
+          const grown = Buffer.byteLength(e.body ?? "") - Buffer.byteLength(old?.body ?? "");
+          size += grown;
+          if (size > room && grown > 0) license.full();
           const seq = next(me.id);
           // Remembers what the picture of the page still shows.
           run(
@@ -244,7 +254,8 @@ export function books({ db, get, all, run, atomic, directory, quota = 5120, larg
       req.resume();
       return { done: true };
     }
-    requireValue(used(me.id) + size <= quota * MB, "Dein Speicherplatz auf dem Server ist voll.", 507);
+    // What is there of this file is part of its size.
+    if (used(me.id) + arriving(me.id) - offset + size > license.terms(me).storage) license.full();
     const key = me.id + hash;
     requireValue(!busy.has(key), "Diese Datei wird gerade übertragen.", 409);
     busy.add(key);

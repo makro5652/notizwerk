@@ -276,6 +276,7 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   db.exec("PRAGMA busy_timeout=3000;BEGIN");
   for (let i = 0; i < 30; i++) {
     db.prepare("insert into users(id,login,name,role,pass) values(?,?,?,'student','x')").run("s" + i, "kind" + i, `Kind ${i + 10} Muster`);
+    db.prepare("insert into people(user,org) select ?,id from orgs").run("s" + i);
     db.prepare("insert into members values(?,?)").run(big, "s" + i);
   }
   db.exec("COMMIT");
