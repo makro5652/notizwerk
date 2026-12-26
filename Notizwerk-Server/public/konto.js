@@ -9,7 +9,7 @@ function signup(site) {
   const org = site.signupOrg;
   card("Konto erstellen", !site.signup
     ? '<p>Die Registrierung ist zurzeit geschlossen.</p><p><a href="/">Zur Anmeldung</a></p>'
-    : `<p>Kostenlos mit ${esc(planLine(site.plans.find((p) => p.id === "frei") ?? site.plans[0]))}.</p>` +
+    : `<p>Kostenlos: ${esc(planLine(site.plans.find((p) => p.id === "frei") ?? site.plans[0]))}.</p>` +
       form("signup",
         (org ? `<label>Für wen?<select name="kind"><option value="private">Für mich</option><option value="org">Für eine Schule oder Einrichtung</option></select></label>
           <div id="org" hidden>${field("title", "Name der Einrichtung", 'maxlength="150"')}${field("handle", "Kürzel", 'maxlength="30" pattern="[A-Za-z0-9\\-]{2,30}"', "Steht in allen Kontonamen, zum Beispiel anna.mueller@kuerzel.")}</div>` : "") +
@@ -32,9 +32,10 @@ const forgot = () =>
 const meter = (label, used, limit, show) =>
   `<div class="row line"><span class="grow">${label}</span><strong>${show(used)}${limit === null ? "" : " von " + show(limit)}</strong>${limit === null ? "" : `<progress max="${limit || 1}" value="${Math.min(used, limit)}" aria-label="${label}"></progress>`}</div>`;
 async function overview() {
-  let site;
-  [{ user }, account, site] = await Promise.all([api("me"), api("account"), api("site")]);
+  ({ user } = await api("me"));
   if (user.reset) return (location.href = "/");
+  const [own, site] = await Promise.all([api("account"), api("site")]);
+  account = own;
   navigate(user);
   const l = account.license, may = account.billing.may;
   const plans = may ? site.plans.filter((p) => p.audience === (user.org ? "org" : "private")) : [];

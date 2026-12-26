@@ -237,7 +237,7 @@ export async function app({
         bad("Zu viele Versuche. Später erneut versuchen.", 429);
       attempts.set(key, v);
       // Many names from one address. Success does not count, a whole school may share it.
-      const back = known ? null : failures(visitor(req), 300);
+      const back = known ? null : failures(visitor(req), 1000);
       const ok = await guarded(() => valid(a.password, user?.pass ?? dummy));
       requireValue(
         ok &&

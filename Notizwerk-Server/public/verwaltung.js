@@ -2,7 +2,7 @@
 import { $, actions, api, check, day, esc, euro, featureNames, field, msg, navigate, ownPassword, run, select, size, stateNames } from "/gemeinsam.js";
 const main = $("main");
 const tabs = { start: "Übersicht", einrichtungen: "Einrichtungen", konten: "Konten", tarife: "Tarife", einstellungen: "Einstellungen", texte: "Rechtstexte", protokoll: "Protokoll" };
-const GB = 1024 ** 3;
+const MB = 1024 ** 2;
 const btn = (label, action, id = "", css = "") => `<button type="button" data-do="${action}" data-id="${esc(id)}" class="${css}">${esc(label)}</button>`;
 const form = (name, body, label, id = "") => `<form class="fields" data-form="${name}" data-id="${esc(id)}">${body}<button type="submit">${label}</button></form>`;
 const number = (name, label, value, hint = "", more = "") => field(name, label, `type="number" min="0" step="any" value="${value ?? ""}" ${more}`, hint);
@@ -18,7 +18,7 @@ function licenseForm(x, isOrg) {
     field("until", "Gilt bis einschließlich", `type="date" value="${l.until ? new Date((l.until - 1) * 1000).toLocaleDateString("sv") : ""}" ${off}`, "Leer: ohne Ende") +
     (isOrg ? number("seats", "Plätze", l.assigned ? l.seats : 30, "Leer: unbegrenzt", off) : "") +
     field("note", "Notiz", `maxlength="500" value="${esc(l.note)}" placeholder="zum Beispiel Rechnungsnummer"`) +
-    `<fieldset><legend>Abweichend vom Tarif</legend>${check("ownBooks", "Eigene Anzahl Notizbücher", c.books !== undefined)}${number("books", "Notizbücher", c.books, "Leer: unbegrenzt")}${number("storage", "Speicher je Konto in GB", c.storage === undefined ? "" : c.storage / GB, "Leer: wie im Tarif")}
+    `<fieldset><legend>Abweichend vom Tarif</legend>${check("ownBooks", "Eigene Anzahl Notizbücher", c.books !== undefined)}${number("books", "Notizbücher", c.books, "Leer: unbegrenzt")}${number("storage", "Speicher je Konto in MB", c.storage === undefined ? "" : c.storage / MB, "Leer: wie im Tarif")}
      ${check("ownFeatures", "Eigene Funktionen", !!c.features)}${Object.entries(featureNames).map(([k, t]) => check("features", t, (c.features ?? l.features).includes(k), k)).join("")}</fieldset>`,
     "Lizenz speichern", x.id)}</details>`;
 }
@@ -49,7 +49,7 @@ function planForm(p = {}) {
     number("price", "Endpreis in Euro", p.price == null ? "" : p.price / 100, "Leer: auf Anfrage, nicht buchbar") +
     select("interval", "Abrechnung", [["month", "im Monat"], ["year", "im Jahr"]], p.interval) +
     number("books", "Notizbücher je Konto", p.books, "Leer: unbegrenzt") +
-    number("storage", "Speicher je Konto in GB", p.storage == null ? "" : +(p.storage / GB).toFixed(3), "Leer: SYNC_QUOTA_MB des Servers") +
+    number("storage", "Speicher je Konto in MB", p.storage == null ? "" : p.storage / MB, "Leer: SYNC_QUOTA_MB des Servers") +
     `<fieldset><legend>Funktionen</legend>${Object.entries(featureNames).map(([k, t]) => check("features", t, p.features?.includes(k), k)).join("")}</fieldset>` +
     field("text", "Beschreibung", `maxlength="500" value="${esc(p.text)}"`) + check("public", "Öffentlich anbieten", p.public),
     "Tarif speichern", p.id)}</details>`;
@@ -129,7 +129,7 @@ actions(
     async license(d, f) {
       const custom = {};
       if (d.has("ownBooks")) custom.books = amount(d, "books");
-      if (d.get("storage")) custom.storage = amount(d, "storage", GB);
+      if (d.get("storage")) custom.storage = amount(d, "storage", MB);
       if (d.has("ownFeatures")) custom.features = d.getAll("features");
       const x = shown.find((e) => e.id === f.dataset.id);
       // The chosen day still counts.
@@ -140,7 +140,7 @@ actions(
     async plan(d, f) {
       await api("operatorSavePlan", {
         id: f.dataset.id || d.get("id"), title: d.get("title"), audience: d.get("audience"), interval: d.get("interval"), text: d.get("text"),
-        price: amount(d, "price", 100), books: amount(d, "books"), storage: amount(d, "storage", GB), features: d.getAll("features"), public: d.has("public"),
+        price: amount(d, "price", 100), books: amount(d, "books"), storage: amount(d, "storage", MB), features: d.getAll("features"), public: d.has("public"),
       });
       await saved();
     },

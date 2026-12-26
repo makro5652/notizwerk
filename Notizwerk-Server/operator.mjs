@@ -91,7 +91,7 @@ export function operator({ get, all, run, atomic, hash, guarded, signOut, org, l
           const home = isOrg ? org.addOrg(title, handle) : null;
           const id = org.addAccount({ login, name, role: isOrg ? "admin" : "student", pass, org: home });
           if (isOrg) license.grant(home, "schule", { until: 0, seats: whole(a.seats ?? 30, 100000) });
-          note("Angelegt", home ?? id, login);
+          note("Angelegt", home ?? id);
           return { login, password };
         });
       },

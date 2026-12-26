@@ -1671,6 +1671,18 @@ progress {
 [data-page="konto"] .login .check input {
   flex: none;
 }
+[data-page="konto"] .login .check span {
+  display: block;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 400;
+}
+.login a:not(.button, .legal a) {
+  color: var(--link);
+}
 [data-page="konto"] .login #org {
   display: grid;
   gap: 15px;

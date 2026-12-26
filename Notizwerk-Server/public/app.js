@@ -768,7 +768,7 @@ async function show() {
   if (!cid) {
     view.innerHTML = !user.org
       ? `<article class="empty">${art}<h2>Deine Notizbücher</h2><p>Schreibe hier im Browser oder in der App auf Mac und iPad. Melde dich dort mit demselben Konto an.</p>${webapp()}</article>`
-      : `<article class="empty">${art}<h2>Dein Kursbereich</h2>${webapp()}${staff ? "Erstelle deinen ersten Kurs und füge die Klasse hinzu." : "Dir wurde noch kein Kurs zugewiesen."}</article>`;
+      : `<article class="empty">${art}<h2>Dein Kursbereich</h2><p>${staff ? "Erstelle deinen ersten Kurs und füge die Klasse hinzu." : "Dir wurde noch kein Kurs zugewiesen."}</p>${webapp()}</article>`;
     return;
   }
   const n = node(cur);
