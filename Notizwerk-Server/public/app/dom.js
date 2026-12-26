@@ -4,7 +4,7 @@ export function h(tag, props = {}, ...children) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props ?? {})) {
     if (v === undefined || v === null || v === false) continue;
-    if (k === "style") Object.assign(e.style, v);
+    if (k === "style") for (const [n, x] of Object.entries(v)) n.startsWith("--") ? e.style.setProperty(n, x) : (e.style[n] = x);
     else if (k === "class") e.className = v;
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (k in e && k !== "list" && k !== "form") e[k] = v;

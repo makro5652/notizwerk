@@ -181,9 +181,10 @@ function set(book, id, kind, body) {
 // bodies: [id, kind, new content or null]. With `join` it belongs to the step before.
 export function change(book, bodies, join) {
   const step = [];
+  if (!mayWrite()) return hear(null, "Mit diesem Tarif lassen sich Hefte im Browser nur ansehen.");
   for (const [id, kind, body] of bodies) {
     const old = entries.get(id), before = old?.body ?? null, home = old?.body ? old.book : book;
-    if (before === body) continue;
+    if (before === body || before?.v > 1) continue;
     step.push({ book: home, id, kind, before, after: body });
     set(home, id, kind, body);
   }
@@ -510,9 +511,17 @@ export function combine(base, mine, theirs, kind) {
 
 // MARK: Server
 
-let timer, running, again = 0;
+let timer, running, again = 0, stopped = false;
+// Another tab goes on. Nothing may be written from here afterwards.
+export async function stop() {
+  stopped = true;
+  clearTimeout(timer);
+  await running;
+  await flush();
+}
 export function sync() {
   clearTimeout(timer);
+  if (stopped) return Promise.resolve();
   return (running ??= round().finally(() => (running = null)));
 }
 async function round() {
@@ -536,7 +545,7 @@ async function round() {
   if (state.failed) again = state.failed.code === "license" || state.failed.status === 507 ? 600 : Math.min(60, again * 2 || 4);
   clearTimeout(timer);
   // A window in the background does not ask for news.
-  if (!document.hidden || unsaved()) timer = setTimeout(sync, (state.failed ? again : unsaved() ? 1.2 : 20) * 1000);
+  if (!stopped && (!document.hidden || unsaved())) timer = setTimeout(sync, (state.failed ? again : unsaved() ? 1.2 : 20) * 1000);
   hear(state.failed && state.failed.message !== before?.message ? state.failed : null);
 }
 async function fetchAll() {

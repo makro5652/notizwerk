@@ -78,6 +78,7 @@ const holder = () => {
   return n.kind === "Abschnitt" ? n.parent : n.id;
 };
 const trash = guard(async (id) => {
+  if (!S.mayWrite()) throw Error("Mit diesem Tarif lassen sich Hefte im Browser nur ansehen.");
   const name = S.title(id), kind = S.entries.get(id).body.node?.kind ?? "Seite", book = id === state.book || S.entries.get(id).body.node?.kind === "Heft";
   if (book && !(await confirmed("Heft löschen", `„${name}“ verschwindet auf allen Geräten und liegt 30 Tage im Archiv dieses Browsers.`, "Löschen", true))) return;
   T.finishEdit();
@@ -272,10 +273,10 @@ function drawSide() {
   $(".outline", side).hidden = directory || !state.book;
   if (directory || !state.book) return drawDirectory();
   const t = S.tree(state.book), n = t.treePages().length, pinned = board.pins.includes(state.book);
-  $(".bookhead").replaceChildren(
+  $(".bookhead").replaceChildren(...[
     h("button", { type: "button", class: "title", onclick: (e) => rowMenuBook(e.currentTarget) }, h("i", { class: "round", style: { background: "#" + S.colorOf(state.book) } }), renaming === state.book ? nameField(state.book) : h("b", {}, S.title(state.book)), icon("down")),
-    btn("pin", pinned ? "Heft lösen" : "Heft anheften", () => T.set({ pins: pinned ? board.pins.filter((x) => x !== state.book) : [...board.pins, state.book] }), { on: pinned }),
-    btn("left", "Spalte einklappen", () => T.set({ side: false })));
+    narrow() && btn("book", "Alle Hefte", showBooks), btn("pin", pinned ? "Heft lösen" : "Heft anheften", () => T.set({ pins: pinned ? board.pins.filter((x) => x !== state.book) : [...board.pins, state.book] }), { on: pinned }),
+    btn("left", "Spalte einklappen", () => T.set({ side: false }))].filter(Boolean));
   $(".starfilter").classList.toggle("on", starOnly);
   $(".treehead").replaceChildren(
     drop("Gliedern", () => [["Neuer Abschnitt", () => add("Abschnitt", holder()), { icon: "section", disabled: !S.mayWrite() }], ["Neuer Ordner", () => add("Ordner", holder()), { icon: "folder", disabled: !S.mayWrite() }], "-", ["Alles aufklappen", () => T.set({ open: { ...board.open, ...Object.fromEntries([...t.nodes.keys()].map((k) => [k, true])) } })], ["Alles einklappen", () => T.set({ open: {} })]], { class: "drop plain" }),
@@ -286,7 +287,7 @@ const rowMenuBook = (a) => rowMenu(a, state.book);
 let bookQuery = "";
 function drawDirectory() {
   const list = $(".directory .list"), all = S.library().filter((id) => S.title(id).toLowerCase().includes(bookQuery.toLowerCase())), l = state.license;
-  $(".directory h2").replaceChildren("Notizhefte ", h("small", { class: "dim" }, l?.books != null ? `${S.books.size} von ${l.books}` : String(S.library().length)));
+  $(".directory h2").replaceChildren("Notizhefte ", h("small", { class: "dim" }, l?.books != null ? `${S.library().length} von ${l.books}` : String(S.library().length)));
   $(".directory .icon").hidden = !state.book;
   if (list.contains(document.activeElement) && document.activeElement.matches("input")) return;
   list.replaceChildren(...all.sort((a, b) => board.pins.includes(b) - board.pins.includes(a)).map((id) => {
@@ -419,7 +420,12 @@ function drawFloat() {
     if (key && key === floatKey) return;
     floatKey = key;
     if (box.contains(document.activeElement) && document.activeElement.matches("input")) return;
-    return box.replaceChildren(...(ed.table ? ed.bar() : textBar()).filter(Boolean));
+    box.replaceChildren(...(ed.table ? ed.bar() : textBar()).filter(Boolean));
+    // The bar must not cover what is being written.
+    const place = $(".edit,.grid")?.getBoundingClientRect(), low = box.getBoundingClientRect().bottom + 22;
+    if (place && ed.shown !== true && place.top < low) V.panBy(0, low - place.top, true);
+    ed.shown = true;
+    return;
   }
   const key = JSON.stringify([list.map((t) => [t.id, t.hidden, t.index, t.group, t.ink.color, t.angle, t.sx]), I.playing()]);
   if (key === floatKey) return;
@@ -444,6 +450,7 @@ function drawFloat() {
 }
 function drawChip() {
   const l = state.book ? S.tree(state.book).treePages() : [], i = l.indexOf(state.page), chip = $(".chip");
+  if (!chip) return; // Another tab took over.
   chip.hidden = !T.current();
   chip.children[1].textContent = Math.round(V.view.z * 100) + " %";
   chip.children[2].disabled = i <= 0;

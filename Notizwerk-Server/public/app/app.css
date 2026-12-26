@@ -113,7 +113,7 @@ input.name{min-height:30px!important;padding:3px 6px!important;min-width:0}
 .locked{background:#fbe9c1;color:#5c4300;padding:7px 14px;font-size:13px}
 .empty{position:absolute;inset:0;display:grid;place-content:center;gap:12px;justify-items:center;background:var(--back)}
 .float{position:absolute;background:color-mix(in srgb,var(--float) 94%,transparent);border-radius:14px;box-shadow:var(--shadow);z-index:3}
-.float.top{top:8px;left:50%;transform:translateX(-50%);max-width:calc(100% - 16px);height:auto;padding:4px 10px;display:block;border:0}
+.float.top{top:8px;left:8px;right:8px;margin:auto;width:fit-content;max-width:calc(100% - 16px);height:auto;padding:4px 10px;display:block;border:0}
 .row{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .float .row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 .float .row>*{flex:none}

@@ -112,7 +112,7 @@ function ring(p, r) {
 }
 function drawLaser() {
   const now = performance.now();
-  laser = laser.map((l) => l.filter((q) => !l.end || now - l.end < 700)).filter((l) => l.length);
+  laser = laser.filter((l) => !l.end || now - l.end < 700);
   oc.save();
   oc.lineCap = oc.lineJoin = "round";
   for (const l of laser) {
@@ -143,7 +143,7 @@ function drawLaser() {
 // MARK: View. Above and to the left of the start view a second swipe is needed.
 
 const wide = () => (g.paperBox(T.current()) ?? [0, 0, 700])[2];
-const open = [false, false], armed = [0, 0];
+const open = [false, false], armed = [-1e9, -1e9];
 function limit() {
   const p = T.current(), b = p && g.extent(p), z = view.z;
   const l = [Math.max(18, (view.w - wide() * z) / 2), 50];

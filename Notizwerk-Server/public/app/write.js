@@ -394,6 +394,7 @@ export function edit(t, at) {
   });
   root.addEventListener("input", (e) => {
     if (e.isComposing) return;
+    ed.range = range(root);
     // Firefox leaves the root without a block when everything is deleted.
     if (!root.childNodes.length || root.firstChild.nodeType === 3 || root.firstChild.nodeName === "BR") {
       const text = root.textContent;

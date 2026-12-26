@@ -47,6 +47,7 @@ async function begin() {
   V.start();
   Object.assign(V.hooks, { text: (t, at) => editText(t, at), open: I.open, reflow });
   T.onRefresh(() => {
+    if (left) return;
     U.draw();
     share(channel);
   });
@@ -61,9 +62,9 @@ async function begin() {
     if (data.hello) share(channel, true);
     if (!data.take) return;
     T.finishEdit();
-    await S.flush();
-    release();
     left = true;
+    await S.stop();
+    release();
     wall("Notizwerk läuft jetzt in einem anderen Tab.", "Hier weiterarbeiten", () => location.reload());
   };
   const first = S.library();
