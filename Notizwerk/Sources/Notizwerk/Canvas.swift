@@ -47,6 +47,7 @@ struct Surface: NSViewRepresentable {
 }
 final class Canvas: NSView {
   var middleDrag: CGPoint?
+  private var grab: CGPoint?, follow: Timer?, wheelTime = 0.0
   var warpStart: CGPoint?
   var needsWarpCheckpoint = true
   var symmetryCenter: CGPoint {
@@ -390,7 +391,10 @@ final class Canvas: NSView {
       return
     }
     panning = space || m.tool == .hand
-    if panning { return }
+    if panning {
+      m.panBegan()
+      return
+    }
     let p = start
     if m.cropping != nil {
       cropGrip = gripCrop(p)
@@ -543,7 +547,7 @@ final class Canvas: NSView {
     let pos = local(e)
     let p = world(pos)
     if panning {
-      m.offset = CGPoint(x: m.offset.x + pos.x - last.x, y: m.offset.y + pos.y - last.y)
+      m.pan(pos.x - last.x, pos.y - last.y)
       last = pos
       return
     }
@@ -559,7 +563,11 @@ final class Canvas: NSView {
     }
     if !lasso.isEmpty { lasso.append(p) }
     if gap != nil { gap = p }
-    if !moving.isEmpty { last = pos }
+    if !moving.isEmpty {
+      if grab == nil { grab = CGPoint(x: start.x * m.scale + m.offset.x, y: start.y * m.scale + m.offset.y) }
+      last = pos
+      followDrag()
+    }
     if laser != nil {
       laser = p
       trail.points.append(p)
@@ -601,7 +609,35 @@ final class Canvas: NSView {
     super.flagsChanged(with: event)
   }
   #endif
+  // Objects held at the edge of the view take the view along, also past the start of the page.
+  private var followStep: CGPoint {
+    guard !moving.isEmpty, grip == .move, let grab else { return .zero }
+    func step(_ now: CGFloat, _ from: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
+      if now < low + 36 && now < from - 8 { return min(1, (low + 36 - now) / 36) * 12 }
+      if now > high - 36 && now > from + 8 { return -min(1, (now - high + 36) / 36) * 12 }
+      return 0
+    }
+    return CGPoint(
+      x: step(last.x, grab.x, bounds.minX, bounds.maxX), y: step(last.y, grab.y, bounds.minY, bounds.maxY))
+  }
+  private func followDrag() {
+    guard follow == nil, followStep != .zero else { return }
+    let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] t in
+      guard let self, self.followStep != .zero else {
+        t.invalidate()
+        self?.follow = nil
+        return
+      }
+      let d = self.followStep
+      self.m.offset = CGPoint(x: self.m.offset.x + d.x, y: self.m.offset.y + d.y)
+    }
+    follow = timer
+    RunLoop.main.add(timer, forMode: .common)
+  }
   func cancelInput() {
+    follow?.invalidate()
+    follow = nil
+    grab = nil
     #if os(macOS)
       NSEvent.isMouseCoalescingEnabled = true
     #endif
@@ -630,6 +666,7 @@ final class Canvas: NSView {
       if let back { m.reopen(back.0, back.1) }
       m.updateTextBar()
     }
+    if panning { m.panEnded() }
     if panning || m.cropping != nil { return }
     let p = world(local(e))
     if m.reading.picking {
@@ -721,6 +758,7 @@ final class Canvas: NSView {
     m.finishInline()
     window?.makeFirstResponder(self)
     middleDrag = local(e)
+    m.panBegan()
     NSCursor.closedHand.set()
   }
   override func otherMouseDragged(with e: NSEvent) {
@@ -729,7 +767,7 @@ final class Canvas: NSView {
       return
     }
     let point = local(e)
-    m.offset = CGPoint(x: m.offset.x + point.x - old.x, y: m.offset.y + point.y - old.y)
+    m.pan(point.x - old.x, point.y - old.y)
     middleDrag = point
     needsDisplay = true
   }
@@ -739,6 +777,7 @@ final class Canvas: NSView {
       return
     }
     middleDrag = nil
+    m.panEnded()
     window?.invalidateCursorRects(for: self)
     resetPointer()
   }
@@ -751,7 +790,15 @@ final class Canvas: NSView {
       let delta = e.scrollingDeltaY * direction * (precise ? 0.012 : 0.12)
       m.zoom(exp(min(0.65, max(-0.65, delta))), at: local(e))
     } else {
-      m.offset = CGPoint(x: m.offset.x + e.scrollingDeltaX, y: m.offset.y + e.scrollingDeltaY)
+      // Devices without gesture phases: a pause separates two swipes.
+      if !gesture && e.timestamp - wheelTime > 0.25 {
+        m.panEnded()
+        m.panBegan()
+      }
+      wheelTime = e.timestamp
+      if e.phase.contains(.began) { m.panBegan() }
+      m.pan(e.scrollingDeltaX, e.scrollingDeltaY)
+      if !e.phase.isDisjoint(with: [.ended, .cancelled]) { m.panEnded() }
     }
     needsDisplay = true
   }

@@ -49,6 +49,13 @@ test("Eigenes Heft im Browser beschreiben", { skip: missing && "Firefox fehlt" }
   assert.equal(await colour(250, 100), red);
   assert.ok(await p.js("(c=>c.height/c.width>1.9)(document.querySelector('.sheet canvas'))"), "Platz unter dem Inhalt");
 
+  // The button at the bottom right leads back to the standard view.
+  const wide = await p.js("document.querySelector('.sheet').clientWidth");
+  await p.press("+ Größer", ".tools");
+  await p.until(`document.querySelector('.sheet').clientWidth>${wide}`);
+  await p.js("document.querySelector('#view .center').click()");
+  await p.until("document.querySelector('.sheet').clientWidth===document.querySelector('.sheets').clientWidth");
+
   // Without a tool nothing is written.
   await p.drag([0.2, 0.5], [0.6, 0.5]);
   await p.press("Stift", ".pens");

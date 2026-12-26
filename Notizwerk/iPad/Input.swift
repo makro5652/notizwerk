@@ -80,9 +80,11 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
       if fingers.count == 2 {
         cancel()
         pan = nil
+        m.panBegan()
       } else if fingers.count < 2 {
         if t.type == .direct && drawing && !Self.fingerDraws {
           pan = t
+          m.panBegan()
         } else {
           active = t
           pressed = false
@@ -138,10 +140,12 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
   private func drop(_ touches: Set<UITouch>) {
     if let t = pan, touches.contains(t) {
       pan = nil
+      m.panEnded()
       if t.phase == .ended, t.tapCount == 1 { m.tapTitle(canvas.world(t.location(in: canvas))) }
     }
     if fingers.contains(where: touches.contains) {
       // Remaining fingers of a zoom must not start to draw.
+      if fingers.count >= 2 { m.panEnded() }
       fingers = fingers.filter { !touches.contains($0) }
     }
   }
@@ -151,10 +155,12 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
     pressed = false
   }
   private func shift(_ dx: CGFloat, _ dy: CGFloat) {
-    m.offset = CGPoint(x: m.offset.x + dx, y: m.offset.y + dy)
+    m.pan(dx, dy)
     canvas.needsDisplay = true
   }
   @objc private func scroll(_ g: UIPanGestureRecognizer) {
+    if g.state == .began { m.panBegan() }
+    defer { if g.state == .ended { m.panEnded() } }
     let d = g.translation(in: canvas)
     g.setTranslation(.zero, in: canvas)
     if g.modifierFlags.contains(.command) {

@@ -1549,3 +1549,10 @@ button:disabled[data-do="peer"] {
     display: none !important;
   }
 }
+#view .center {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 3;
+  box-shadow: 0 2px 9px #0004;
+}

@@ -240,6 +240,7 @@ extension Board {
     if let v = positions[page.id] {
       scale = v.0
       offset = v.1
+      edge = PanEdge()
     } else {
       standardView()
     }

@@ -936,6 +936,7 @@ struct Desk: View {
       ZoomButton(m: m, level: m.zoomLevel)
       icon("plus", "Vergrößern") { m.zoom(1.25) }
       icon("arrow.up.left.and.arrow.down.right", "Alles zeigen") { m.fit() }
+      icon("dot.viewfinder", "Ansicht zentrieren") { m.standardView() }
       icon("questionmark.circle", "Kurzhilfe") { help.toggle() }.popover(isPresented: $help) {
         Text(
           helpText

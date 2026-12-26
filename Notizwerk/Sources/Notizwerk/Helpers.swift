@@ -253,3 +253,54 @@ extension Board {
     return lib.colors?[book] ?? palette[book.utf8.reduce(0) { ($0 * 31 + Int($1)) % palette.count }]
   }
 }
+
+// Above and to the left of its start the page holds still. A second swipe in the same direction,
+// begun there within a second, lets the view go on.
+struct PanEdge {
+  var openX = false, openY = false
+  fileprivate var armedX = false, armedY = false, atX = false, atY = false
+  fileprivate var pulled = CGPoint.zero, last = 0.0, armedAt = 0.0
+}
+extension Board {
+  // The farthest offset without a second swipe. Content above or left of the page stays in reach.
+  func panLimit(_ z: CGFloat, for p: CGPoint) -> CGPoint {
+    guard let canvas, canvas.bounds.width > 1 else { return CGPoint(x: CGFloat.infinity, y: .infinity) }
+    let width = page.paper == .free ? 700 : page.paper.size.width
+    var limit = CGPoint(
+      x: max(18, (canvas.bounds.width - width * z) / 2), y: max(50, canvas.coveredTop + 18))
+    // Going through all objects is only needed at the edge.
+    if p.x > limit.x - 1 || p.y > limit.y - 1 {
+      let b = page.extent
+      if !b.isNull {
+        limit.x = max(limit.x, 18 - min(0, b.minX) * z)
+        limit.y = max(limit.y, max(50, canvas.coveredTop + 18) - min(0, b.minY) * z)
+      }
+    }
+    return limit
+  }
+  func panBegan() {
+    let limit = panLimit(scale, for: offset)
+    let again = ProcessInfo.processInfo.systemUptime - edge.armedAt < 1
+    edge.openX = (edge.openX && offset.x > limit.x + 0.5) || (again && edge.armedX)
+    edge.openY = (edge.openY && offset.y > limit.y + 0.5) || (again && edge.armedY)
+    edge.atX = !edge.openX && offset.x >= limit.x - 0.5
+    edge.atY = !edge.openY && offset.y >= limit.y - 0.5
+    (edge.armedX, edge.armedY, edge.pulled) = (false, false, .zero)
+  }
+  func pan(_ dx: CGFloat, _ dy: CGFloat) {
+    edge.pulled.x += dx
+    edge.pulled.y += dy
+    edge.last = ProcessInfo.processInfo.systemUptime
+    var p = CGPoint(x: offset.x + dx, y: offset.y + dy)
+    let limit = panLimit(scale, for: p)
+    if !edge.openX && dx > 0 { p.x = min(p.x, max(offset.x, limit.x)) }
+    if !edge.openY && dy > 0 { p.y = min(p.y, max(offset.y, limit.y)) }
+    offset = p
+  }
+  func panEnded() {
+    let d = edge.pulled
+    edge.armedX = edge.atX && d.x > 20 && d.x * 2 > abs(d.y)
+    edge.armedY = edge.atY && d.y > 20 && d.y * 2 > abs(d.x)
+    edge.armedAt = edge.last
+  }
+}

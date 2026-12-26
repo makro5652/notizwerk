@@ -697,6 +697,64 @@ import SwiftUI
     canvas.otherMouseDragged(with: middle(.otherMouseDragged, 202, 151))
     canvas.otherMouseUp(with: middle(.otherMouseUp, 202, 151))
     precondition(abs(m.offset.x - old.x - 62) < 0.01 && abs(abs(m.offset.y - old.y) - 31) < 0.01)
+    // Past the start of the page only the second swipe in the same direction moves the view.
+    m.page.paper = .portrait
+    let kept = m.page.items
+    m.page.items = []
+    func swipe(_ dx: CGFloat, _ dy: CGFloat) {
+      m.panBegan()
+      for _ in 0..<10 { m.pan(dx / 10, dy / 10) }
+      m.panEnded()
+    }
+    func home() -> CGPoint {
+      m.standardView()
+      return m.offset
+    }
+    var rest = home()
+    swipe(0, 100)
+    precondition(m.offset == rest, "erstes Wischen nach oben hält")
+    swipe(0, 100)
+    precondition(m.offset.y == rest.y + 100 && m.offset.x == rest.x, "zweites Wischen geht weiter")
+    swipe(0, 50)
+    precondition(abs(m.offset.y - rest.y - 150) < 0.01, "danach frei")
+    swipe(0, -200)
+    swipe(0, 100)
+    precondition(m.offset == rest, "zurück auf der Seite wieder gesperrt")
+    rest = home()
+    swipe(100, 0)
+    swipe(0, 100)
+    precondition(m.offset == rest, "andere Richtung zählt nicht")
+    rest = home()
+    swipe(100, 0)
+    try await Task.sleep(nanoseconds: 1_100_000_000)
+    swipe(100, 0)
+    precondition(m.offset == rest, "zu spät")
+    swipe(100, 0)
+    precondition(abs(m.offset.x - rest.x - 100) < 0.01, "nach links")
+    rest = home()
+    m.zoom(0.8)
+    precondition(m.offset.y == rest.y && m.offset.x >= rest.x, "Verkleinern bleibt oben")
+    // Dragged objects take the view along without a second swipe.
+    let card = Item(kind: .rect, box: CGRect(x: 100, y: 60, width: 80, height: 60))
+    m.page.items = [card]
+    rest = home()
+    m.tool = .select
+    m.selection = [card.id]
+    let grab = CGPoint(x: rest.x + 140 * m.scale, y: rest.y + 90 * m.scale)
+    canvas.mouseDown(with: event(.leftMouseDown, grab.x, grab.y))
+    canvas.mouseDragged(with: event(.leftMouseDragged, grab.x, 6))
+    precondition(!canvas.moving.isEmpty, "Objekt gegriffen")
+    try await settled("Ansicht läuft beim Verschieben mit") { m.offset.y > rest.y + 60 }
+    canvas.mouseUp(with: event(.leftMouseUp, grab.x, 6))
+    let stopped = m.offset
+    try await Task.sleep(nanoseconds: 200_000_000)
+    precondition(m.offset == stopped && m.offset.x == rest.x, "nach dem Loslassen steht die Ansicht")
+    precondition(m.page.items[0].box.minY < -30 && abs(m.page.items[0].box.minX - 100) < 8, "\(m.page.items[0].box)")
+    m.page.items = kept
+    m.selection = []
+    m.page.paper = .free
+    m.standardView()
+    print("Rand, doppeltes Wischen und Mitlaufen OK")
     let zoom = m.scale
     let wheel = CGEvent(
       scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 1, wheel2: 0, wheel3: 0)!

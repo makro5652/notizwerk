@@ -1148,7 +1148,7 @@ async function openPage(data) {
  ${feedback ? '<article class="body"><b>Rückmeldung</b><br>' + esc(feedback) + "</article>" : ""}
  ${correction?.stale ? '<p class="warn">Die Korrektur bezieht sich auf einen älteren Stand dieser Seite.</p>' : ""}
  <article><p id="body" class="body"></p><div class="tools">${btn("‹ Vorige", "prev")}<b id="number"></b>${btn("Nächste ›", "next")}${btn("− Kleiner", "out")}${btn("+ Größer", "in")}${tools ? (correcting ? "<b>Korrektur</b>" : "") + btn("Stift", "pen", "", "active") + btn("Text", "text") + '<input id="insertText" maxlength="1000" placeholder="Text eingeben, dann platzieren" hidden>' + btn("Radierer", "erase") + `<input type="color" value="${correcting ? "#c8102e" : "#000000"}" aria-label="Farbe"><input type="range" min="1" max="16" value="3" aria-label="Strichbreite">` + btn("Rückgängig", "undo") : ""}${correction ? box("layer", "1", "Korrektur zeigen", true) : ""}${btn("Drucken", "print")}</div>
- <div class="paper"><div class="sheet"><canvas width="1600" class="${tools ? "edit" : ""}"></canvas></div></div><label>Antwort<textarea maxlength="50000" id="answers" ${edit ? "" : "readonly"}></textarea></label></article>
+ <div class="paper"><div class="sheet"><canvas width="1600" class="${tools ? "edit" : ""}"></canvas></div></div>${btn("⌖ Zentrieren", "center", "", "center")}<label>Antwort<textarea maxlength="50000" id="answers" ${edit ? "" : "readonly"}></textarea></label></article>
  ${review ? '<article><h2>Rückmeldung</h2><textarea id="feedback" maxlength="10000" aria-label="Rückmeldung">' + esc(drafts.get(job.id) ?? feedback) + "</textarea>" + snippetsHTML() + btn("Überarbeiten lassen", "returned") + " " + btn("Korrektur abschließen", "reviewed", "", "primary") + "</article>" : ""}${statusHTML(job.id)}`;
   const canvas = $("canvas"),
     ctx = canvas.getContext("2d"),
@@ -1350,6 +1350,12 @@ async function openPage(data) {
       if (a === "in" || a === "out") {
         zoom = Math.min(300, Math.max(50, zoom + (a === "in" ? 25 : -25)));
         $(".sheet").style.width = zoom + "%";
+      }
+      if (a === "center") {
+        zoom = 100;
+        $(".sheet").style.width = "";
+        $(".paper").scrollTo(0, 0);
+        $(".paper").closest("article").scrollIntoView();
       }
       if (a === "print") window.print();
       if (["pen", "text", "erase"].includes(a)) {

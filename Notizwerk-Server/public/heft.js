@@ -147,11 +147,13 @@ function show(data, first) {
     tool("Vorige Seite", "‹ Vorige", () => step(-1)), tool("Nächste Seite", "Nächste ›", () => step(1)),
     tool("Kleiner", "− Kleiner", () => size(1 / 1.25)), tool("Größer", "+ Größer", () => size(1.25)),
     ...(coded ? [] : [tool("Seite als PDF speichern", "PDF speichern", save)]));
+  const centered = tool("Ansicht zentrieren", "⌖ Zentrieren", center);
+  centered.className = "center";
   const small = matchMedia("(max-width: 800px)").matches;
   main.replaceChildren(
     el("div", { className: "grid" },
       el("aside", { hidden: !mine && sorted.length === 1 && !book.nodes.length }, el("details", { className: "sidebar", open: !small }, el("summary", { textContent: "Inhalt" })), el("div", {}, search, list, ...(mine ? [adder()] : []))),
-      el("section", { id: "view" }, el("p", { className: "eyebrow", textContent: book.title + (coded ? until(book.left) : "") }), el("h1"), bar, ...(mine ? [penBar(tool)] : []), el("div", { className: "sheets" }))),
+      el("section", { id: "view" }, el("p", { className: "eyebrow", textContent: book.title + (coded ? until(book.left) : "") }), el("h1"), bar, ...(mine ? [penBar(tool)] : []), el("div", { className: "sheets" }), centered)),
   );
   $("nav").replaceChildren(...(mine ? [el("a", { href: "/", textContent: "Zur Übersicht" })] : []));
   if (sorted.length) go(sorted.find((p) => p.id === first) ?? sorted[0], false);
@@ -244,6 +246,11 @@ async function size(by) {
   zoom = Math.min(4, Math.max(0.5, zoom * by));
   if (coded) widen();
   else if (doc || ed) await draw();
+}
+async function center() {
+  await size(1 / zoom);
+  $(".sheets").scrollLeft = 0;
+  $("#view").scrollIntoView();
 }
 let drawing = 0, sheets = [];
 async function draw() {

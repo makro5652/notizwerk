@@ -291,6 +291,7 @@ final class Board: ObservableObject {
     }
   }
   var offset = CGPoint(x: 50, y: 50) { didSet { viewMoved() } }
+  var edge = PanEdge()
   private func viewMoved() {
     canvas?.needsDisplay = true
     positionInline()
@@ -614,6 +615,7 @@ final class Board: ObservableObject {
       x: (space - width * scale) / 2 - start.x * scale,
       y: max(50, (canvas?.coveredTop ?? 0) + 18) - start.y * scale)
     unplaced = !known
+    edge = PanEdge()
   }
   func fit() {
     let size = canvas?.bounds.size ?? CGSize(width: 900, height: 700)
@@ -636,7 +638,13 @@ final class Board: ObservableObject {
   func zoom(_ factor: CGFloat, at: CGPoint? = nil) {
     let p = at ?? CGPoint(x: (canvas?.bounds.midX ?? 400), y: (canvas?.bounds.midY ?? 300))
     let z = min(12, max(0.001, scale * factor))
-    offset = CGPoint(x: p.x + (offset.x - p.x) * z / scale, y: p.y + (offset.y - p.y) * z / scale)
+    let moved = CGPoint(x: p.x + (offset.x - p.x) * z / scale, y: p.y + (offset.y - p.y) * z / scale)
+    // Zooming must not slip past the start of the page either.
+    let before = panLimit(scale, for: offset)
+    let after = panLimit(z, for: moved)
+    offset = CGPoint(
+      x: !edge.openX && offset.x <= before.x + 0.5 ? min(moved.x, after.x) : moved.x,
+      y: !edge.openY && offset.y <= before.y + 0.5 ? min(moved.y, after.y) : moved.y)
     scale = z
   }
   func changeSelected(_ f: (inout Item) -> Void) {
