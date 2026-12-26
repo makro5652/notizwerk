@@ -312,6 +312,7 @@ struct CodeView: View {
       if minutes == 0 {
         DatePicker("Gültig bis", selection: $until, in: Date.now...Date.now.addingTimeInterval(365 * 86400))
       }
+      if !school.allows("codes") { NotIncluded() }
       if !problem.isEmpty { Text(problem).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
       HStack {
         Spacer()
@@ -329,7 +330,7 @@ struct CodeView: View {
             if !code.isEmpty { args["code"] = code }
             show(try await school.call("setCode", args))
           }
-        }.buttonStyle(.borderedProminent)
+        }.buttonStyle(.borderedProminent).disabled(!school.allows("codes"))
       }
     }.padding(24).frame(width: 520).disabled(school.busy || working)
       .task {
@@ -661,37 +662,33 @@ struct SchoolView: View {
   @ObservedObject var m: Board
   @ObservedObject var school: School
   @Binding var show: Bool
+  @Binding var account: Bool
+  let syncBooks: () -> Void
   @State var courseName = ""
-  @State var login = ""
-  @State var password = ""
   @State var group: JSON?
   @State var titles: String?
   @State var sheet: CourseSheet?
   @State var before: UUID?
-  @AppStorage("NWAngemeldetBleiben") var stay = true
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       HStack {
-        Label("Kursnotizbücher", systemImage: "person.3.fill").font(.title2.bold())
+        if account || school.user.isEmpty {
+          Label("Konto", systemImage: "person.crop.circle").font(.title2.bold())
+        } else {
+          Label("Kursnotizbücher", systemImage: "person.3.fill").font(.title2.bold())
+        }
         Spacer()
         if !school.user.isEmpty {
-          Text(school.syncStatus).font(.caption).foregroundStyle(.secondary)
-          Text(school.user.text("name"))
-          Button("Aktualisieren") { school.run { try await school.sync(m, all: true) } }
-          Button("Abmelden") {
-            school.run {
-              let device = school.device
-              defer {
-                school.reset()
-                school.session.invalidateAndCancel()
-                school.session = URLSession(
-                  configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
-              }
-              DeviceKey.write(school.server, nil)
-              school.device = nil
-              if let device { _ = try? await school.call("unlinkDevice", ["id": device]) }
-              _ = try await school.call("logout")
-            }
+          if account {
+            Button("Kurse") { account = false }
+          } else {
+            Text(school.syncStatus).font(.caption).foregroundStyle(.secondary)
+            Button("Aktualisieren") { school.run { try await school.sync(m, all: true) } }
+            Button {
+              account = true
+            } label: {
+              Label(school.user.text("name"), systemImage: "person.crop.circle")
+            }.help("Konto und Abmelden")
           }
         }
         Button("Zum Heft") { show = false }.keyboardShortcut(.cancelAction)
@@ -701,7 +698,13 @@ struct SchoolView: View {
         Text(school.notice).foregroundStyle(.orange).textSelection(.enabled)
       }
       Divider()
-      if school.user.isEmpty { entrance } else { courses }
+      if school.user.isEmpty {
+        SignIn(m: m, school: school) { show = false }
+      } else if account {
+        AccountPanel(school: school, syncBooks: syncBooks)
+      } else {
+        courses
+      }
     }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).disabled(school.busy)
       .sheet(item: $sheet) { s in
         if s == .tasks {
@@ -714,49 +717,6 @@ struct SchoolView: View {
           RaffleView(school: school) { sheet = nil }
         }
       }
-  }
-  var entrance: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      Label("KURSZUGANG", systemImage: "network").font(.caption.bold()).tracking(1.5)
-        .foregroundStyle(Color.accentColor)
-      Text("Mit Schulserver verbinden").font(.title.bold())
-      TextField("https://kurse.beispiel.de", text: $school.server)
-      TextField("Benutzername", text: $login)
-      SecureField("Passwort", text: $password)
-      Toggle("Auf diesem Gerät angemeldet bleiben", isOn: $stay)
-        .help("Nur auf eigenen Geräten einschalten. Der Zugang liegt im Schlüsselbund.")
-      Button("Anmelden") {
-        school.run {
-          defer { password = "" }
-          school.server = school.server.trimmingCharacters(in: .whitespacesAndNewlines)
-          if school.server.hasSuffix("/") { school.server.removeLast() }
-          let result = try await school.call("login", ["login": login, "password": password])
-          guard let u = result["user"] as? JSON else { throw SchoolError("Konto fehlt") }
-          if u["reset"] as? Bool == true {
-            _ = try await school.call("logout")
-            throw SchoolError("Bitte das Startpasswort zuerst im Browser ändern.")
-          }
-          school.user = u
-          UserDefaults.standard.set(school.server, forKey: "Kursserver")
-          await school.remember(stay)
-          do { try await school.sync(m, all: true) } catch {
-            if school.courses.isEmpty { school.reset() }
-            throw error
-          }
-        }
-      }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-      Text(
-        "Danach stehen deine Kurse in der Heftliste, und du kannst eigene Hefte abgleichen. Geladene Seiten bleiben auch ohne Verbindung auf diesem Gerät."
-      ).foregroundStyle(.secondary)
-    }.textFieldStyle(.roundedBorder).controlSize(.large).padding(32).frame(width: 454)
-      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
-      .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.accentColor.opacity(0.2)))
-      .shadow(color: Color.blue.opacity(0.14), radius: 24, y: 12).frame(
-        maxWidth: .infinity, maxHeight: .infinity
-      ).background(
-        RadialGradient(
-          colors: [Color.blue.opacity(0.2), Color.clear], center: .center, startRadius: 40,
-          endRadius: 520))
   }
   var courses: some View {
     HStack(alignment: .top, spacing: 22) {
@@ -784,7 +744,8 @@ struct SchoolView: View {
                 school.cid = response.text("id")
                 try await school.refresh(all: true)
               }
-            }.disabled(courseName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }.disabled(courseName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !school.allows("courses"))
+            if !school.allows("courses") { NotIncluded() }
             if school.modern == true { ArchivedCourses(m: m, school: school) }
           }
           if let url = URL(string: school.server) {

@@ -431,12 +431,14 @@ extension School {
 
   private func remote(_ id: UUID) -> String { id.uuidString.lowercased() }
   func push(_ board: Board, force: Bool = false) async throws {
+    if force { refused = [:] }
     let active = Set(courses.map { $0.text("id") })
     func mine(_ t: CourseTag?) -> Bool {
       t.map { $0.account == account && active.contains($0.course) } ?? false
     }
     // New sections and folders, outer ones first.
-    var failed = Set<UUID>()
+    var failed = Set(refused.keys)
+    var problem: Error?
     while true {
       let tags = Dictionary(
         (board.lib.nodes ?? []).compactMap { n in n.course.map { (n.id, $0) } },
@@ -461,6 +463,11 @@ extension School {
           board.lib.renumber(n.id, UUID())
         }
         continue
+      } catch let e where SchoolError.refused(e) {
+        refused[n.id] = e.localizedDescription
+        failed.insert(n.id)
+        problem = e
+        continue
       }
       t.heading = false
       t.fixed = false
@@ -470,11 +477,13 @@ extension School {
         failed.insert(n.id)
       }
     }
-    var problem: Error?
-    for id in board.lib.pages.map(\.id) {
+    for id in board.lib.pages.map(\.id) where refused[id] == nil {
       do { try await push(board, id, force: force, mine) } catch let e as SchoolError where e.status == 409 {
         continue  // The next comparison with the server decides.
-      } catch { problem = error }
+      } catch {
+        if SchoolError.refused(error) { refused[id] = error.localizedDescription }
+        problem = error
+      }
     }
     if let problem { throw problem }
   }
@@ -587,6 +596,7 @@ extension School {
 
   func sync(_ board: Board, all: Bool = false) async throws {
     guard !user.isEmpty, !board.damaged, !board.copying, !board.editingInline else { return }
+    if all { halted = false }
     var problem: Error?
     do { try await push(board, force: all) } catch { problem = error }
     await sendSeen()

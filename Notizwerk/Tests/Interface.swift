@@ -114,6 +114,34 @@ import SwiftUI
     desk("Aqua Modern", false)
     m.open(UUID(uuidString: ids[1])!)
     try await shoot("Kurs-Bibliotheksseite", 1280, 860)
+    // The account in every design, signed out too.
+    let member = School()
+    member.server = s.server
+    member.take([
+      "user": ["id": "x", "name": "Kim Beispiel", "login": "kim.beispiel@musterschule", "role": "admin",
+        "org": ["id": "o", "title": "Musterschule Neustadt", "handle": "musterschule"]] as JSON,
+      "license": ["plan": "frei", "title": "Frei", "state": "trial", "until": 1_800_000_000, "books": 3, "booksUsed": 3,
+        "storage": 524_288_000, "used": 73_400_320, "features": ["sync", "webapp"]] as JSON,
+    ])
+    let guest = School()
+    guest.server = s.server
+    func accountDesk(_ design: String, _ dark: Bool, _ school: School) {
+      desk(design, dark)
+      window.contentView = NSHostingView(
+        rootView: Desk(m: m, school: school, courses: true, account: true).tint(teal)
+          .environment(\.colorScheme, dark || design == "Revu" ? .dark : .light))
+    }
+    for design in visualStyles {
+      let short = "Konto-" + design.replacingOccurrences(of: " ", with: "-")
+      for dark in design == "Revu" ? [true] : [false, true] {
+        accountDesk(design, dark, member)
+        try await shoot(short + (dark ? "-dunkel" : ""), 1280, 860)
+        accountDesk(design, dark, guest)
+        try await shoot(short + "-Anmelden" + (dark ? "-dunkel" : ""), 1000, 620)
+      }
+    }
+    accountDesk("Kompakt", false, member)
+    try await shoot("Konto-iPad-hoch", 834, 1100)
     window.contentView = old
     window.appearance = nil
     UserDefaults.standard.set("Aqua Modern", forKey: "NWDesign")
@@ -171,7 +199,16 @@ import SwiftUI
     for dark in [false, true] {
       try await picture("Aufgaben-Lernende" + (dark ? "-dunkel" : ""), tasks, dark, TasksView(m: m, school: pupil, done: {}))
     }
-    try await picture("Kursverwaltung", CGSize(width: 1000, height: 860), false, SchoolView(m: m, school: s, show: .constant(true)))
+    try await picture("Kursverwaltung", CGSize(width: 1000, height: 860), false, SchoolView(m: m, school: s, show: .constant(true), account: .constant(false)) {})
+    guest.server = "http://127.0.0.1:9"
+    try await picture("Konto-geschlossen", CGSize(width: 560, height: 560), false, SignIn(m: m, school: guest, signup: false) {})
+    m.fresh = true
+    try await picture("Konto-Willkommen", CGSize(width: 560, height: 400), false, SignIn(m: m, school: guest) {})
+    m.fresh = false
+    let syncer = BookSyncer()
+    syncer.attach(m, member)
+    try await picture("Abgleich-Tarif", CGSize(width: 600, height: 560), false, SyncPanel(m: m, school: member, sync: syncer, show: .constant(true), connect: {}))
+    try await picture("Codes-gesperrt", CGSize(width: 520, height: 420), false, CodeView(m: m, school: member, source: library, done: {}, embedded: true))
     try await picture("Codes-und-Kurs", CGSize(width: 700, height: 520), false,
       VStack(alignment: .leading, spacing: 16) {
         ActiveCodes(m: m, school: s, codes: [ids[1]: "ETHAN2026", ids[2]: "K7MNPQ4R"])

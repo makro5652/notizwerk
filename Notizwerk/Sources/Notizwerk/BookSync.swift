@@ -43,6 +43,8 @@ enum DeviceKey {
   @Published var used = 0.0
   @Published var quota = 0.0
   @Published private(set) var running = false
+  private(set) var halted = false  // Refused because of the licence. Until the user asks for it or comes back.
+  private var refused = Set<String>(), refusal = ""  // Media the server has no room for.
   @Published private(set) var web = [String: String]()  // Notebooks shown in the browser, with their shared address.
   var device = DeviceKey.name
   private var seen = -1, done = -1, changedAt = Date.distantPast, checked = Date.distantPast
@@ -70,7 +72,7 @@ enum DeviceKey {
 
   // Called every second. Sends after a pause in writing and looks for news now and then.
   func tick() {
-    guard let board, !running, !active.isEmpty, idle else { return }
+    guard let board, !running, !halted, !active.isEmpty, idle else { return }
     if board.generation != seen {
       seen = board.generation
       changedAt = .now
@@ -81,7 +83,7 @@ enum DeviceKey {
     }
     let mine = seen != done && Date.now.timeIntervalSince(changedAt) > 4
     guard mine || Date.now.timeIntervalSince(checked) > 20 else { return }
-    Task { await run() }
+    Task { await run(again: false) }
   }
   // The app is about to be suspended, or is back.
   func hurry() {
@@ -115,9 +117,14 @@ enum DeviceKey {
     }
     throw CancellationError()
   }
-  func run() async {
+  // Again: also what was refused before.
+  func run(again: Bool = true) async {
     guard !running, online, let board else { return }
     running = true
+    if again {
+      halted = false
+      refused = []
+    }
     defer {
       running = false
       progress = nil
@@ -131,10 +138,16 @@ enum DeviceKey {
       }
       // Whatever was written in the meantime starts the next round.
       done = max(start, applied)
-      status = active.isEmpty ? "" : "Abgeglichen · " + Date.now.formatted(date: .omitted, time: .shortened)
+      status =
+        active.isEmpty
+        ? ""
+        : refused.isEmpty
+          ? "Abgeglichen · " + Date.now.formatted(date: .omitted, time: .shortened)
+          : "Seiten mit neuen Medien nicht gesendet · " + refusal
     } catch is CancellationError {
       status = "Wartet auf eine Schreibpause"
     } catch {
+      halted = SchoolError.refused(error)
       status = "Abgleich pausiert · " + error.localizedDescription
     }
   }
@@ -144,6 +157,7 @@ enum DeviceKey {
 
   func refresh() async throws {
     guard let school else { return }
+    await school.renew()
     let d = try await school.call("books")
     remote = d.rows("books")
     used = (d["used"] as? NSNumber)?.doubleValue ?? 0
@@ -296,7 +310,7 @@ enum DeviceKey {
     let lib = board.lib
     let states = active
     let scan = scan
-    let list = try await Task.detached(priority: .utility) { () throws -> [Outgoing] in
+    var list = try await Task.detached(priority: .utility) { () throws -> [Outgoing] in
       let o = Outline(lib)
       var list = [Outgoing]()
       for (book, state) in states {
@@ -316,9 +330,11 @@ enum DeviceKey {
         }
       }
       return list.sorted { ($0.book, $0.rank, $0.id.uuidString) < ($1.book, $1.rank, $1.id.uuidString) }
-    }.value
+    }.value.filter { $0.media.isDisjoint(with: refused) }
     guard !list.isEmpty else { return true }
     let known = try await upload(list.reduce(into: Set<String>()) { $0.formUnion($1.media) })
+    // Without room for new media everything else still goes out.
+    list.removeAll { !$0.media.isDisjoint(with: refused) }
     let folder = bases(board)
     var clean = true
     var rest = list[...]
@@ -397,12 +413,19 @@ enum DeviceKey {
       repeat {
         try handle.seek(toOffset: UInt64(offset))
         let data = try handle.read(upToCount: chunk) ?? Data()
-        try await school.sendBlob(item.hash, offset, size, data)
+        do { try await school.sendBlob(item.hash, offset, size, data) } catch let error where SchoolError.refused(error) {
+          await self.refuse(known.filter { $0.value == item.hash }.map(\.key), error)
+          return
+        }
         offset += data.count
         if data.isEmpty && offset < size { throw SchoolError("Datei konnte nicht gelesen werden.") }
       } while offset < size
     }
     return known
+  }
+  private func refuse(_ names: [String], _ error: Error) {
+    refused.formUnion(names)
+    refusal = error.localizedDescription
   }
   private func download(_ wanted: [String: String]) async throws {
     guard let board, let school else { return }
@@ -610,7 +633,9 @@ extension School {
     r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
     let (answer, response) = try await session.upload(for: r, from: data)
     guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-      throw SchoolError((try? JSONSerialization.jsonObject(with: answer) as? JSON)?.text("error") ?? "Datei wurde nicht angenommen.")
+      throw SchoolError(
+        (try? JSONSerialization.jsonObject(with: answer) as? JSON)?.text("error") ?? "Datei wurde nicht angenommen.",
+        status: (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
   }
   // The result lies next to the system's temporary files and belongs to the caller.
@@ -628,8 +653,8 @@ extension School {
     guard let token = DeviceKey.read(server) else { return false }
     do {
       let d = try await call("resume", ["token": token])
-      guard let u = d["user"] as? JSON else { return false }
-      user = u
+      guard d["user"] is JSON else { return false }
+      take(d)
       return true
     } catch let e as SchoolError where e.status == 401 {
       DeviceKey.write(server, nil)

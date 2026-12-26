@@ -135,6 +135,7 @@ struct Desk: View {
   @State var syncing = false
   @Environment(\.scenePhase) var phase
   @State var courses = false
+  @State var account = false  // Together with courses: the account instead of the courses.
   @State var sharing: ShareRequest?
   @State var courseSheet: CourseSheet?
   @State var jump = false
@@ -255,8 +256,10 @@ struct Desk: View {
             hint: pick == .link ? "Linkziel suchen" : "Verschieben nach")
         }
         if courses {
-          SchoolView(m: m, school: school, show: $courses).background(
-            Color(nsColor: .windowBackgroundColor))
+          SchoolView(m: m, school: school, show: $courses, account: $account) {
+            courses = false
+            syncing = true
+          }.background(Color(nsColor: .windowBackgroundColor))
         }
         if let preview {
           VStack {
@@ -280,11 +283,12 @@ struct Desk: View {
       .onAppear {
         school.attach(m)
         sync.attach(m, school)
+        if m.fresh && School.saved == nil { openAccount() } else { m.fresh = false }
       }
       .task {
         var wait = 0
         while !Task.isCancelled {
-          if school.user.isEmpty && !school.busy && !school.server.isEmpty && !courses {
+          if school.user.isEmpty && !school.busy && School.saved != nil && !courses {
             // Offline at the start: try again every half minute.
             if wait <= 0 {
               _ = try? await school.resume()
@@ -296,9 +300,13 @@ struct Desk: View {
           do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
         }
       }
-      .onChange(of: phase) { _, now in if now != .inactive { sync.hurry() } }
+      .onChange(of: phase) { _, now in
+        guard now != .inactive else { return }
+        school.halted = false
+        sync.hurry()
+      }
       .sheet(isPresented: $syncing) {
-        SyncPanel(m: m, school: school, sync: sync, show: $syncing) { courses = true }
+        SyncPanel(m: m, school: school, sync: sync, show: $syncing) { openAccount() }
       }
       .sheet(item: $sharing) { request in
         ShareView(m: m, school: school, request: request) {
@@ -327,6 +335,10 @@ struct Desk: View {
         school.act { try await school.load(m, id) }
       }
       .onChange(of: courses) { _, open in
+        if !open {
+          account = false
+          m.fresh = false
+        }
         if open && !school.busy && !school.user.isEmpty {
           if let id = school.courseID(m) { school.cid = id }
           school.run { try await school.sync(m) }
@@ -335,14 +347,18 @@ struct Desk: View {
       .task {
         while !Task.isCancelled {
           do { try await Task.sleep(nanoseconds: 12_000_000_000) } catch { return }
-          guard !school.busy, !school.user.isEmpty, !m.copying, !m.editingInline else { continue }
+          guard !school.busy, !school.halted, !school.user.isEmpty, !m.copying, !m.editingInline else { continue }
           if !courses, sharing == nil, courseSheet == nil, let id = school.courseID(m), school.cid != id { school.cid = id }
           school.busy = true
           do {
             try await school.sync(m)
             school.syncStatus =
-              "Aktualisiert · " + Date.now.formatted(date: .omitted, time: .shortened)
-          } catch { school.syncStatus = "Sync pausiert · " + error.localizedDescription }
+              school.refused.values.first.map { "Nicht alles gesendet · " + $0 }
+              ?? "Aktualisiert · " + Date.now.formatted(date: .omitted, time: .shortened)
+          } catch {
+            school.syncStatus = "Sync pausiert · " + error.localizedDescription
+            school.halted = SchoolError.refused(error) && school.refused.isEmpty
+          }
           school.busy = false
         }
       }
@@ -494,6 +510,11 @@ struct Desk: View {
       }.fixedSize().controlSize(.large)
     }.padding(.horizontal, 16).frame(height: design == "Revu" ? 45 : 60)
       .background { if design == "Revu" { Color.black } else { AquaChrome() } }
+  }
+  func openAccount() {
+    m.finishInline()
+    account = true
+    courses = true
   }
   func togglePrivacy() {
     m.finishInline()

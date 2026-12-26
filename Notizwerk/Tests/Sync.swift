@@ -13,9 +13,9 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     m = Board(root: dir)
     sync.device = name
   }
-  func login(_ user: String, _ password: String) async throws {
-    school.server = CommandLine.arguments[1]
-    school.user = try await school.call("login", ["login": user, "password": password])["user"] as! JSON
+  func login(_ user: String, _ password: String, _ server: String = CommandLine.arguments[1]) async throws {
+    school.server = server
+    school.take(try await school.call("login", ["login": user, "password": password]))
     sync.attach(m, school)
   }
   func run(line: Int = #line) async {
@@ -49,6 +49,76 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
   t.points = (0...12).map { CGPoint(x: 10.123 + CGFloat($0) * 7.7, y: y + 0.1) }
   t.finish()
   return t
+}
+// What the licence refuses is not asked again and again, and nothing here gets lost.
+@MainActor func licence(_ old: School, _ password: String) async throws {
+  check(School().server == School.home && School.saved == nil, "Voreingestellter Server")
+  check(old.license.isEmpty && old.allows("courses") && !old.booksFull, "Server ohne Tarife: alles wie bisher")
+  let c = Device("Tarif"), gate = CommandLine.arguments[2]
+  defer { try? FileManager.default.removeItem(at: c.dir) }
+  // Sets what is refused, returns how often that happened so far.
+  @discardableResult func deny(_ ops: String) async throws -> Int {
+    let (d, _) = try await URLSession.shared.data(from: URL(string: gate + "/test?" + ops)!)
+    return (try JSONSerialization.jsonObject(with: d) as! JSON)["refused"] as! Int
+  }
+  try await c.login("lehrer", password, gate)
+  let s = c.school
+  check(s.booksText == "2 von 2" && s.booksFull && s.allows("sync") && !s.allows("courses"), "Tarif gelesen")
+  let book = c.m.newNode(.book, "Tarif", in: nil)!
+  func mark(_ id: UUID) -> SyncMark? { c.m.lib.sync?[book.uuidString]?.marks[id.uuidString] }
+
+  try await deny("bookOn")
+  do {
+    try await c.sync.turnOn(book, "Tarif")
+    check(false, "Heft über der Grenze")
+  } catch { check(SchoolError.refused(error) && error.localizedDescription.contains("Tarif"), "\(error)") }
+  check(!c.sync.isOn(book) && c.m.outline.nodes[book] != nil, "Heft bleibt nur hier")
+  try await deny("")
+  try await c.sync.turnOn(book, "Tarif")
+
+  // No room for a picture: text still goes out, the page with the picture waits.
+  var before = try await deny("upload")
+  let picture = UUID().uuidString + ".png"
+  try Data(repeating: 7, count: 5000).write(to: c.m.assets.appendingPathComponent(picture))
+  let text = c.add("Text", in: book), image = c.add("Bild", in: book)
+  c.edit("Bild") { $0.items = [Item(kind: .image, box: CGRect(x: 0, y: 0, width: 9, height: 9), asset: picture)] }
+  await c.sync.run()
+  check(mark(text) != nil && mark(image) == nil && c.sync.status.contains("nicht gesendet"), c.sync.status)
+  await c.sync.run(again: false)
+  var count = try await deny("")
+  check(count == before + 1 && c.page("Bild")?.items.count == 1, "Bild nur einmal versucht")
+  await c.run()
+  check(mark(image) != nil, "Nachgeholt")
+
+  // Refused altogether: waits instead of trying every second.
+  before = try await deny("pull")
+  c.edit("Text") { $0.items.append(stroke(10)) }
+  let pages = c.m.lib.pages
+  await c.sync.run()
+  c.sync.tick()
+  try await Task.sleep(nanoseconds: 4_500_000_000)
+  c.sync.tick()
+  try await Task.sleep(nanoseconds: 300_000_000)
+  count = try await deny("")
+  check(c.sync.halted && count == before + 1 && c.m.lib.pages == pages, "Keine Wiederholung: \(count - before)")
+  await c.run()
+  check(!c.sync.halted, "Weiter nach Aufforderung")
+
+  // The same for a course.
+  s.attach(c.m)
+  s.cid = try await s.call("createCourse", ["title": "Tarif"]).text("id")
+  try await s.sync(c.m, all: true)
+  before = try await deny("createNode")
+  // The new section starts a round by itself.
+  let section = c.m.newNode(.section, "Neu", in: s.heading(s.cid, "prep"))!
+  for _ in 0..<100 where s.busy || s.refused.isEmpty { try await Task.sleep(nanoseconds: 50_000_000) }
+  check(s.refused[section] != nil && c.m.error?.contains("Tarif") == true, "Abschnitt abgelehnt und gemeldet")
+  try await s.sync(c.m)
+  count = try await deny("")
+  check(count == before + 1 && c.m.outline.nodes[section] != nil, "Kurs fragt nur einmal: \(count - before)")
+  try await s.sync(c.m, all: true)
+  check(c.m.outline.nodes[section]?.course != nil && s.refused.isEmpty, "Kurs nachgeholt")
+  print("✓ Tarif und Status 402")
 }
 @main struct SyncTest {
   @MainActor static func main() async throws {
@@ -321,6 +391,7 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
     await b.run()
     check(!b.sync.isOn(bio) && b.page("Zellkern") != nil && b.m.error == nil, "Überall beendet, Inhalt bleibt")
     print("✓ Schalter")
+    try await licence(a.school, password)
 
     // An older app does not touch what a newer one wrote.
     var newer = try SyncBody(page: Sheet()).encoded()

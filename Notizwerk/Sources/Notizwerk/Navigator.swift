@@ -16,6 +16,7 @@ extension Desk {
     var a = [
       Jump("Kursnotizbücher", "person.3", "Unterricht") { courses = true },
       Jump("Abgleich mit dem Server", "arrow.triangle.2.circlepath", "Unterricht") { syncing = true },
+      Jump("Konto", "person.crop.circle", "Unterricht") { openAccount() },
       Jump("PDF importieren", "doc.badge.plus", "Einfügen") { m.choose(.pdf) },
       Jump("Tabelle einfügen", "tablecells", "Einfügen") { m.table() },
       Jump("Bild importieren", "photo", "Einfügen") { m.choose(.image) },

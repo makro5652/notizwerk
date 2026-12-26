@@ -37,14 +37,15 @@ struct SyncPanel: View {
       if sync.online {
         HStack(spacing: 10) {
           Text("Angemeldet als " + school.user.text("name")).font(.callout.weight(.medium))
-          Text(sync.status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+          Text(sync.status).font(.caption).foregroundStyle(.secondary).lineLimit(3)
         }
+        if school.license.number("books") != nil { Text("Hefte in deinem Tarif: " + school.booksText).font(.callout) }
         if let p = sync.progress { ProgressView(value: p) }
       } else {
         HStack {
-          Text("Zum Abgleichen bitte mit deinem Server verbinden.")
+          Text("Zum Abgleichen bitte mit deinem Konto anmelden.")
           Spacer()
-          Button("Verbinden …") {
+          Button("Anmelden …") {
             show = false
             connect()
           }.buttonStyle(.borderedProminent)
@@ -70,7 +71,7 @@ struct SyncPanel: View {
                   Spacer()
                   if busy == uuid { ProgressView().controlSize(.small) }
                   Button("Auf dieses Gerät holen") { act(uuid) { try await sync.turnOn(uuid, b.text("title")) } }
-                    .disabled(busy != nil || sync.running)
+                    .disabled(busy != nil || sync.running || !school.allows("sync"))
                 }.padding(.vertical, 5)
               }
             }
@@ -79,7 +80,7 @@ struct SyncPanel: View {
       }
       if sync.online && sync.quota > 0 {
         Text(
-          "Speicher auf dem Server: \(size(sync.used)) von \(size(sync.quota)). Wer den Server betreibt, kann die Inhalte technisch lesen."
+          "Speicher auf dem Server: \(School.size(sync.used)) von \(School.size(sync.quota)). Wer den Server betreibt, kann die Inhalte technisch lesen."
         ).font(.caption).foregroundStyle(.secondary)
       }
     }.padding(20).frame(minWidth: 480, idealWidth: 600, minHeight: 440, idealHeight: 580)
@@ -100,6 +101,9 @@ struct SyncPanel: View {
   }
   private func row(_ n: Node) -> some View {
     let foreign = sync.foreign(n.id)
+    // Notebooks that are on the server already do not count again.
+    let full = school.booksFull && !sync.remote.contains { $0.text("id").uppercased() == sync.key(n.id) }
+    let locked = sync.online && !sync.isOn(n.id) && (full || !school.allows("sync"))
     return HStack {
       Toggle(
         isOn: Binding(
@@ -110,10 +114,16 @@ struct SyncPanel: View {
       ) {
         VStack(alignment: .leading) {
           Text(n.title)
-          Text(foreign ? "Gehört zu einem anderen Konto" : pages(m.outline.treePages(n.id).count))
+          Text(
+            foreign
+              ? "Gehört zu einem anderen Konto"
+              : !locked
+                ? pages(m.outline.treePages(n.id).count)
+                : school.allows("sync") ? "Alle Hefte deines Tarifs sind belegt" : School.missing
+          )
             .font(.caption).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading)
-      }.toggleStyle(.switch).disabled(!sync.online || foreign || busy != nil || sync.running)
+      }.toggleStyle(.switch).disabled(!sync.online || foreign || locked || busy != nil || sync.running)
       if busy == n.id { ProgressView().controlSize(.small) }
       if sync.isOn(n.id) && sync.online && !foreign {
         Button {
@@ -156,6 +166,7 @@ struct SyncPanel: View {
             }
           }
         }
+        if !school.allows("share") { NotIncluded() }
         HStack {
           SecureField("Passwort für dieses Heft (ab 8 Zeichen)", text: $password).textFieldStyle(.roundedBorder)
           Button(sync.address(n.id) == nil ? "Freigeben" : "Passwort ändern") {
@@ -164,7 +175,7 @@ struct SyncPanel: View {
               password = ""
             }
           }.disabled(password.count < 8 || busy != nil)
-        }
+        }.disabled(!school.allows("share"))
         Text(
           "Wer Adresse und Passwort hat, kann das ganze Heft ohne Konto lesen. Namen und Leistungen von Lernenden gehören nicht hinein."
         ).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -172,7 +183,6 @@ struct SyncPanel: View {
     }.padding(12).background(teal.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
   }
   private func pages(_ n: Int) -> String { n == 1 ? "1 Seite" : "\(n) Seiten" }
-  private func size(_ bytes: Double) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
   private func act(_ id: UUID?, _ step: @escaping @MainActor () async throws -> Void) {
     busy = id
     Task {

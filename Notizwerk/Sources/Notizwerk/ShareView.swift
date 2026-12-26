@@ -96,6 +96,8 @@ struct ShareView: View {
           "Zur Anmeldung")
       } else if !school.teacher {
         explain("Teilen können nur Lehrkräfte.", nil)
+      } else if school.courses.isEmpty && !school.allows("courses") {
+        explain("Teilen geht über einen Kurs. Kursnotizbücher sind nicht in deinem Tarif enthalten.", nil)
       } else if school.courses.isEmpty {
         explain("Es gibt noch keinen Kurs. Lege zuerst einen an.", "Kurs anlegen")
       } else {

@@ -317,6 +317,7 @@ extension Desk {
         ForEach((m.lib.versions ?? []).reversed()) { s in Button(s.name) { m.restore(s) } }
       }
       Button("Abgleich …") { syncing = true }
+      Button("Konto …") { openAccount() }
       Button("Archiv …") { archive = true }
       Toggle("Einrasten", isOn: $m.snap)
     }
