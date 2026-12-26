@@ -76,6 +76,8 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
   @Published var busy = false
   var session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
   var teacher: Bool { user.text("role") != "student" }
+  // Private people belong to no organisation and share their own notebooks.
+  var mayShare: Bool { teacher || user["org"] is NSNull }
   func allows(_ feature: String) -> Bool { (license["features"] as? [String])?.contains(feature) ?? true }
   var booksFull: Bool { license.number("books").map { (license.number("booksUsed") ?? 0) >= $0 } ?? false }
   var booksText: String {

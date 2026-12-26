@@ -98,7 +98,9 @@ export function orgs({ db, get, run, atomic, directory }) {
       return "";
     }
   }
-  const note = (actor, action, target = "", detail = "") =>
+  const note = (actor, action, target = "", detail = "") => {
+    run("delete from audit where at<?", now() - 365 * 86400);
     run("insert into audit(at,actor,action,target,detail) values(?,?,?,?,?)", now(), actor, action, target, detail);
+  };
   return { adopt, addOrg, handleName, freeHandle, addAccount, setting, set, secret, setSecret, note };
 }

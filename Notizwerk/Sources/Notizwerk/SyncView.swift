@@ -148,7 +148,7 @@ struct SyncPanel: View {
       Text(
         "Nach der Anmeldung steht das Heft auf \(school.server) unter „Meine Notizbücher“. Als privat markierte Objekte und ausgeblendete Ebenen fehlen dort. Änderungen erscheinen etwa eine halbe Minute nach dem Schreiben."
       ).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-      if sync.isShown(n.id) && school.teacher {
+      if sync.isShown(n.id) && school.mayShare {
         Divider()
         if let address = sync.address(n.id) {
           HStack(alignment: .top, spacing: 14) {

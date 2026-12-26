@@ -92,6 +92,11 @@ actions(
       await api("forgot", { email: d.get("email") });
       card("Nachricht unterwegs", "<p>Falls es ein Konto mit dieser Adresse gibt, ist ein Link unterwegs. Er gilt eine Stunde.</p>");
     },
+    async confirm(d) {
+      const { login } = await api("confirm", { token: location.hash.slice(1), password: d.get("password") });
+      history.replaceState(null, "", path);
+      done("Adresse bestätigt", `Melde dich mit <strong>${esc(login)}</strong> und deinem Passwort an.`);
+    },
     async recover(d) {
       await api("recover", { token: location.hash.split("/")[1], password: d.get("password") });
       history.replaceState(null, "", "/konto");
@@ -127,13 +132,7 @@ async function start() {
     main.innerHTML = `<article class="legalText"><h1>${title}</h1><div class="body">${text === null ? "Diese Seite folgt noch." : esc(text)}</div></article>`;
   } else if (path === "/registrieren") {
     if (!hash) return signup(await api("site"));
-    history.replaceState(null, "", path);
-    card("Adresse bestätigen", "<p>Einen Moment …</p>");
-    const { login } = await api("confirm", { token: hash }).catch((e) => {
-      card("Adresse nicht bestätigt", `<p>${esc(e.message)}</p><p><a href="/registrieren">Zur Registrierung</a></p>`);
-      return {};
-    });
-    if (login) done("Adresse bestätigt", `Melde dich mit <strong>${esc(login)}</strong> und deinem Passwort an.`);
+    card("Adresse bestätigen", "<p>Gib das Passwort deines Notizwerk-Kontos ein. Bei einem neuen Konto ist es das, das du eben gewählt hast.</p>" + form("confirm", ownPassword(), "Bestätigen"));
   } else if (hash === "vergessen") forgot();
   else if (hash.startsWith("neu/")) card("Neues Passwort", form("recover", newPassword(), "Passwort speichern"));
   else {

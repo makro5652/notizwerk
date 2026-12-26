@@ -42,7 +42,7 @@ Versand von E-Mails (Bestätigung, neues Passwort, Hinweise zum Konto): [Name un
 ${payment ? `Zahlung: Bezahlte Tarife laufen über den Zahlungsdienst Stripe. Zahlungsdaten gibst du direkt dort ein. Notizwerk speichert die Kundennummer, die Nummer und den Stand des Abos. An Stripe gehen E-Mail-Adresse, Tarif und Anzahl der Konten. [Angaben zu Stripe, Vertrag und Übermittlung in Drittländer]
 ` : ""}
 Speicherdauer
-Private Konten kannst du unter „Konto“ selbst löschen. Konto, Hefte und Medien werden dann aus dem laufenden System entfernt. In Sicherungen bleiben sie bis zu [Dauer]. Protokolleinträge bleiben [Dauer].${payment ? " Rechnungen werden nach den gesetzlichen Fristen aufbewahrt: [Fristen]." : ""}
+Private Konten kannst du unter „Konto“ selbst löschen. Konto, Hefte und Medien werden dann aus dem laufenden System entfernt. In Sicherungen bleiben sie bis zu [Dauer]. Protokolleinträge werden nach einem Jahr gelöscht.${payment ? " Rechnungen werden nach den gesetzlichen Fristen aufbewahrt: [Fristen]." : ""}
 
 Deine Rechte
 Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch. Deine Daten kannst du unter „Konto“ herunterladen. Beschweren kannst du dich bei einer Datenschutz-Aufsichtsbehörde, zum Beispiel: [zuständige Aufsichtsbehörde]

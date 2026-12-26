@@ -245,8 +245,9 @@ test("Registrierung, Passwort vergessen, Adresse ändern, Konto löschen", async
   await c("login", { login: "kim@example.org", password: person.password }, 401);
   const first = token();
   assert.equal(w.sql("select count(*) as n from mail_tokens where key=?", first)[0].n, 0, "Nur der Prüfwert liegt in der Datenbank");
-  await c("confirm", { token: first });
-  await c("confirm", { token: first }, 410);
+  await c("confirm", { token: first, password: "passwort-der-fremden" }, 403);
+  await c("confirm", { token: first, password: person.password });
+  await c("confirm", { token: first, password: person.password }, 410);
   const { user, license } = await c("login", { login: "kim@example.org", password: person.password });
   assert.deepEqual([user.org, user.role, user.operator, license.plan], [null, "student", false, "frei"]);
   // Known and unknown addresses get the same answers.
@@ -276,7 +277,7 @@ test("Registrierung, Passwort vergessen, Adresse ändern, Konto löschen", async
   await c("changeEmail", { email: "neu@example.org", password: "falsches-passwort" }, 403);
   await c("changeEmail", { email: "neu@example.org", password: "kims-passwort-2" });
   assert.equal(w.mails.at(-1).to, "neu@example.org");
-  await c("confirm", { token: token() });
+  await c("confirm", { token: token(), password: "kims-passwort-2" });
   assert.equal(w.mails.at(-1).to, "kim@example.org");
   assert.equal((await c("me")).user.login, "neu@example.org");
 
@@ -295,7 +296,7 @@ test("Registrierung, Passwort vergessen, Adresse ändern, Konto löschen", async
   // Organisations as soon as the operator wants them.
   await w.admin("operatorSaveSettings", { ...settings, signupOrg: true });
   await c("signup", { ...person, email: "leitung@example.org", kind: "org", title: "Schule", handle: "sss" });
-  await c("confirm", { token: token() });
+  await c("confirm", { token: token(), password: person.password });
   const head = await c("login", { login: "leitung@example.org", password: person.password });
   assert.deepEqual([head.user.role, head.user.org.handle, head.user.operator, head.license.state, head.license.seats], ["admin", "sss", false, "trial", 30]);
   // A backup without the key file: the password has to be entered again.

@@ -71,17 +71,26 @@ export function signup({ db, get, all, run, atomic, directory, hash, valid, guar
       else
         await post.send({
           to: login, subject: "Notizwerk: E-Mail-Adresse bestätigen",
-          text: `Bitte bestätige deine Adresse, dann ist dein Konto bereit:\n\n${base(req)}/registrieren#${token("confirm", login, data, 48 * 3600)}\n\nDer Link gilt 48 Stunden. Wenn du dich nicht registriert hast, öffne ihn nicht.\n`,
+          text: `Bitte bestätige deine Adresse, dann ist dein Konto bereit:\n\n${base(req)}/registrieren#${token("confirm", login, data, 48 * 3600)}\n\nDer Link gilt 48 Stunden. Wenn du dich nicht registriert hast, kannst du diese Nachricht ignorieren.\n`,
         });
       return {};
     },
     // A new account, or the new address of an existing one.
-    confirm(a, req) {
+    // The password shows that whoever opens the mail also asked for it. Otherwise a stranger could
+    // sign up with somebody else's address and keep access to the account.
+    async confirm(a, req) {
       count("token" + visitor(req), 60);
-      const result = atomic(() => {
+      const find = () => {
         const t = get("select kind from mail_tokens where key=?", digest(str(a.token, 64)))?.kind === "address"
           ? waiting("address", a.token) : waiting("confirm", a.token);
-        const d = JSON.parse(t.data);
+        return [t, JSON.parse(t.data)];
+      };
+      const [, asked] = find();
+      const pass = asked.pass ?? get("select pass from users where id=?", asked.user)?.pass ?? bad(expired, 410);
+      count("token:" + digest(a.token), 10);
+      requireValue(await guarded(() => valid(a.password, pass)), "Das Passwort stimmt nicht.", 403);
+      const result = atomic(() => {
+        const [t, d] = find();
         run("delete from mail_tokens where kind=? and login=?", t.kind, t.login);
         if (get("select 1 from users where login=?", t.login)) bad("Diese Adresse hat schon ein Konto.", 409);
         if (t.kind === "address") {
